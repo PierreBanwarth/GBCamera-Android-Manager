@@ -32,6 +32,7 @@ import androidx.core.content.ContextCompat;
 
 import android.os.Handler;
 import android.text.method.ScrollingMovementMethod;
+import android.util.Log;
 import android.view.LayoutInflater;
 
 import android.view.View;
@@ -55,6 +56,7 @@ import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.driver.CdcAcmSerialDriver;
+import com.hoho.android.usbserial.driver.Ch34xSerialDriver;
 import com.hoho.android.usbserial.driver.ProbeTable;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
@@ -64,6 +66,7 @@ import com.mraulio.gbcameramanager.ui.importFile.ImagesImportDialog;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.ui.importFile.HexToTileData;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
@@ -77,6 +80,7 @@ import com.mraulio.gbcameramanager.ui.importFile.ImportFragment;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.OutputStreamWriter;
 import java.math.BigInteger;
 import java.security.MessageDigest;
@@ -90,6 +94,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * By Mraulio
@@ -224,6 +229,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         gridView = view.findViewById(R.id.gridView);
         gridView.setNumColumns(2);//To see the images bigger in case there is corruption extracting with gbxcart
         tv = view.findViewById(R.id.textV);
+        GBxCartCommands.setDiagnosticListener(message -> tv.post(() -> {
+            tv.append("\n" + message);
+            if (tv.getText().length() > 60000) {
+                CharSequence text = tv.getText();
+                tv.setText(text.subSequence(text.length() - 30000, text.length()));
+            }
+        }));
         tvMode = view.findViewById(R.id.tvMode);
         rbGroup = view.findViewById(R.id.rbGroup);
         tv.setMovementMethod(new ScrollingMovementMethod());
@@ -651,6 +663,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         stopGbxCartLiveCamera(false);
     }
 
+    @Override
+    public void onDestroyView() {
+        GBxCartCommands.setDiagnosticListener(null);
+        super.onDestroyView();
+    }
+
     private void resumePendingUsbAction() {
         PendingUsbAction action = pendingUsbAction;
         pendingUsbAction = PendingUsbAction.NONE;
@@ -711,7 +729,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
             port.setDTR(true);
             port.setRTS(true);
-            GBxCartCommands.readFirmwareInfo(port);
+            if (!GBxCartCommands.readFirmwareInfo(port)) {
+                throw new IOException("GBFlash firmware identification failed. Check the diagnostic log above and reconnect the device.");
+            }
             pendingUsbAction = PendingUsbAction.NONE;
             return true;
         } catch (IllegalStateException e) {
@@ -1626,42 +1646,56 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void completeReadRomName() {
-        Handler handler = new Handler();
-        handler.postDelayed(new Runnable() {
+        tv.setText("GBFlash ROM diagnostic");
+        new AppTask<Void, String, String>() {
             @Override
-            public void run() {
-                GBxCartCommands.powerOff(port, getContext());
+            protected String doInBackground(Void... voids) {
+                if (port == null || !port.isOpen()) {
+                    throw new IllegalStateException("GBFlash serial port is not open");
+                }
+                try {
+                    publishProgress("1/5 Powering cartridge off...");
+                    if (!GBxCartCommands.powerOff(port, getContext())) {
+                        throw new IllegalStateException("GBFlash did not acknowledge power off");
+                    }
+                    Thread.sleep(100);
+
+                    publishProgress("2/5 Configuring DMG mode and 5V...");
+                    if (!GBxCartCommands.setCartType(port, getContext())) {
+                        throw new IllegalStateException("GBFlash did not acknowledge cartridge mode setup");
+                    }
+                    Thread.sleep(100);
+
+                    publishProgress("3/5 Powering cartridge on...");
+                    if (!GBxCartCommands.powerOn(port, getContext())) {
+                        throw new IllegalStateException("GBFlash did not acknowledge power on");
+                    }
+                    Thread.sleep(100);
+
+                    publishProgress("4/5 Reading cartridge title...");
+                    String detectedName = GBxCartCommands.ReadRomName(port, getContext(), tv);
+                    if (detectedName == null || detectedName.isEmpty()) {
+                        throw new IllegalStateException("ROM title read failed; see protocol diagnostics above");
+                    }
+                    romName = detectedName;
+                    return detectedName;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("ROM detection was interrupted", e);
+                } finally {
+                    publishProgress("5/5 Powering cartridge off...");
+                    GBxCartCommands.powerOff(port, getContext());
+                }
             }
-        }, 100);
-        handler.postDelayed(new Runnable() {
+
             @Override
-            public void run() {
-                GBxCartCommands.setCartType(port, getContext());
+            protected void onProgressUpdate(String... values) {
+                tv.append("\n" + values[0]);
             }
-        }, 100);
-        handler.postDelayed(new Runnable() {
+
             @Override
-            public void run() {
-                GBxCartCommands.powerOn(port, getContext());
-            }
-        }, 100);
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                romName = GBxCartCommands.ReadRomName(port, getContext(), tv);
-                tv.setText(getString(R.string.rom_name) + romName);
-                //Changing the Spinner if the rom is International, Japanese or Hello Kitty
-            }
-        }, 200);
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                GBxCartCommands.powerOff(port, getContext());
-            }
-        }, 200);
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
+            protected void onPostExecute(String name) {
+                tv.append("\n" + getString(R.string.rom_name) + romName);
                 if (romName.startsWith("PHOTO")) {
                     btnFullRom.setVisibility(View.VISIBLE);
                     isPhotoSave = true;
@@ -1677,7 +1711,17 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     spSaveType.setSelection(saveTypes.indexOf("Hello Kitty"));
                 }
             }
-        }, 200);
+
+            @Override
+            protected void onError(Throwable throwable) {
+                Log.e("UsbSerial", "ROM detection failed", throwable);
+                tv.append("\nERROR: " + throwable);
+                toast(getContext(), "ROM detection failed: " + throwable.getMessage());
+                romName = "";
+                btnFullRom.setVisibility(View.GONE);
+                isPhotoSave = false;
+            }
+        }.execute();
     }
 
     private void fullRomDump() {
@@ -1852,6 +1896,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         // Open a connection to the first available driver.
         UsbSerialDriver driver = availableDrivers.get(0);
         UsbDevice device = driver.getDevice();
+        String usbIdentity = String.format(Locale.US, "driver=%s VID=%04X PID=%04X ports=%d serial=%s",
+                driver.getClass().getSimpleName(), device.getVendorId(), device.getProductId(),
+                driver.getPorts().size(), device.getSerialNumber());
+        Log.i("UsbSerial", "Opening " + usbIdentity);
+        tv.append("\nOpening USB: " + usbIdentity);
         if (!manager.hasPermission(device)) {
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -1868,14 +1917,21 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             throw new IllegalArgumentException("Connection is null");
         }
 
-        port = driver.getPorts().get(0); // Most devices have just one port (port 0)
+        if (driver instanceof Ch34xSerialDriver) {
+            port = new CompatibleCh34xSerialPort((Ch34xSerialDriver) driver, device, 0);
+            Log.w("UsbSerial", "Using tolerant CH34x initialization for GBFlash-compatible hardware");
+            tv.append("\nUsing CH34x compatibility initialization");
+        } else {
+            port = driver.getPorts().get(0);
+        }
         try {
             if (port.isOpen()) port.close();
             port.open(connection);
 //            port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
 
         } catch (Exception e) {
-            tv.append(e.toString());
+            Log.e("UsbSerial", "Failed to open " + usbIdentity, e);
+            tv.append("\nUSB init failed for " + usbIdentity + ": " + e);
             Toast.makeText(getContext(), "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
             throw new IllegalStateException(e);
         }
