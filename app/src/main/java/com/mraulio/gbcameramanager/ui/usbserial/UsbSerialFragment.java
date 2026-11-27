@@ -176,6 +176,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private int picNRecEffectiveLastImageIndex = 0;
     private int picNRecPreviewImageNumber = PicNRecCommands.FIRST_IMAGE_SLOT;
     private PendingUsbAction pendingUsbAction = PendingUsbAction.NONE;
+    private boolean usbPermissionRequestInFlight = false;
+    private UsbDevice pendingPermissionDevice;
     private boolean usbReceiverRegistered = false;
     private PicoGbSerialCommands.ReceivePicoGbSerialAsyncTask picoGbSerialReceiveTask;
     private GBxCartCommands.LiveCameraAsyncTask gbxCartLiveCameraTask;
@@ -211,12 +213,27 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
 
             if (!intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
+                usbPermissionRequestInFlight = false;
                 pendingUsbAction = PendingUsbAction.NONE;
                 tv.setText("USB permission denied");
                 toast(requireContext(), "USB permission denied");
                 return;
             }
 
+            UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            if (device == null || manager == null || !manager.hasPermission(device)) {
+                Log.w("UsbSerial", "USB permission callback arrived before permission became visible; retrying");
+                new Handler().postDelayed(this::onUsbPermissionReady, 250);
+                return;
+            }
+            usbPermissionRequestInFlight = false;
+            onUsbPermissionReady();
+        }
+
+        private void onUsbPermissionReady() {
+            if (!isAdded()) {
+                return;
+            }
             resumePendingUsbAction();
         }
     };
@@ -734,7 +751,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
             pendingUsbAction = PendingUsbAction.NONE;
             return true;
+        } catch (SecurityException e) {
+            handleUsbSecurityException(e);
+            return false;
         } catch (IllegalStateException e) {
+            if (containsSecurityException(e)) {
+                handleUsbSecurityException(e);
+                return false;
+            }
             tv.setText(e.getMessage());
             return false;
         } catch (Exception e) {
@@ -762,7 +786,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             tv.append(getString(R.string.tv_connected));
             pendingUsbAction = PendingUsbAction.NONE;
             return true;
+        } catch (SecurityException e) {
+            handleUsbSecurityException(e);
+            return false;
         } catch (IllegalStateException e) {
+            if (containsSecurityException(e)) {
+                handleUsbSecurityException(e);
+                return false;
+            }
             tv.setText(e.getMessage());
             return false;
         } catch (Exception e) {
@@ -801,7 +832,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             tv.append(getString(R.string.tv_connected));
             pendingUsbAction = PendingUsbAction.NONE;
             return true;
+        } catch (SecurityException e) {
+            handleUsbSecurityException(e);
+            return false;
         } catch (IllegalStateException e) {
+            if (containsSecurityException(e)) {
+                handleUsbSecurityException(e);
+                return false;
+            }
             tv.setText(e.getMessage());
             return false;
         } catch (Exception e) {
@@ -1896,23 +1934,24 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         // Open a connection to the first available driver.
         UsbSerialDriver driver = availableDrivers.get(0);
         UsbDevice device = driver.getDevice();
-        String usbIdentity = String.format(Locale.US, "driver=%s VID=%04X PID=%04X ports=%d serial=%s",
+        pendingPermissionDevice = device;
+        String usbIdentity = String.format(Locale.US, "driver=%s VID=%04X PID=%04X ports=%d",
                 driver.getClass().getSimpleName(), device.getVendorId(), device.getProductId(),
-                driver.getPorts().size(), device.getSerialNumber());
+                driver.getPorts().size());
         Log.i("UsbSerial", "Opening " + usbIdentity);
         tv.append("\nOpening USB: " + usbIdentity);
         if (!manager.hasPermission(device)) {
-            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags |= PendingIntent.FLAG_MUTABLE;
-            }
-            Intent permissionBroadcast = new Intent(ACTION_USB_PERMISSION).setPackage(requireContext().getPackageName());
-            PendingIntent permissionIntent = PendingIntent.getBroadcast(getContext(), 0, permissionBroadcast, flags);
-            manager.requestPermission(device, permissionIntent);
+            requestUsbPermission(device);
             throw new IllegalStateException("USB permission requested. Try again after accepting it.");
         }
         closeCurrentUsbConnection();
-        connection = manager.openDevice(driver.getDevice());
+        try {
+            connection = manager.openDevice(device);
+        } catch (SecurityException e) {
+            Log.w("UsbSerial", "UsbManager permission changed before open; requesting it again", e);
+            requestUsbPermission(device);
+            throw new IllegalStateException("USB permission is not active yet. Accept the Android permission dialog.");
+        }
         if (connection == null) {
             throw new IllegalArgumentException("Connection is null");
         }
@@ -1938,6 +1977,48 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
         //USE IN ARDUINO MODE ONLY
         usbIoManager = new SerialInputOutputManager(port, this);
+    }
+
+    private void requestUsbPermission(UsbDevice device) {
+        if (usbPermissionRequestInFlight) {
+            Log.d("UsbSerial", "USB permission request is already displayed for " + device.getDeviceName());
+            return;
+        }
+        usbPermissionRequestInFlight = true;
+        int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            flags |= PendingIntent.FLAG_MUTABLE;
+        }
+        Intent permissionBroadcast = new Intent(ACTION_USB_PERMISSION)
+                .putExtra(UsbManager.EXTRA_DEVICE, device)
+                .setPackage(requireContext().getPackageName());
+        PendingIntent permissionIntent = PendingIntent.getBroadcast(
+                requireContext(), device.getDeviceId(), permissionBroadcast, flags);
+        Log.i("UsbSerial", "Requesting USB permission for " + device.getDeviceName()
+                + " (VID=" + device.getVendorId() + ", PID=" + device.getProductId() + ")");
+        tv.append("\nWaiting for Android USB permission...");
+        manager.requestPermission(device, permissionIntent);
+    }
+
+    private static boolean containsSecurityException(Throwable throwable) {
+        for (Throwable current = throwable; current != null; current = current.getCause()) {
+            if (current instanceof SecurityException) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void handleUsbSecurityException(Throwable throwable) {
+        Log.e("UsbSerial", "Android rejected USB access despite the previous permission check", throwable);
+        if (pendingPermissionDevice == null) {
+            tv.setText("USB permission denied: no pending USB device");
+            toast(requireContext(), "USB device permission is required");
+            return;
+        }
+        usbPermissionRequestInFlight = false;
+        requestUsbPermission(pendingPermissionDevice);
+        tv.setText("Waiting for Android USB permission...");
     }
 
     private void closeCurrentUsbConnection() {

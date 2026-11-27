@@ -316,13 +316,45 @@ public class GBxCartCommands {
             purgeInput(port);
             port.write(command, TIMEOUT);
 
-            byte[] buffer = new byte[64];
-            int len = port.read(buffer, TIMEOUT);
-            if (len < 4) {
-                throw new IOException("Firmware query returned " + len + " byte(s), expected at least 4");
+            ByteArrayOutputStream response = new ByteArrayOutputStream();
+            long deadline = System.currentTimeMillis() + TIMEOUT;
+            boolean ackSeen = false;
+            while (System.currentTimeMillis() < deadline) {
+                byte[] chunk = new byte[64];
+                int chunkLength = port.read(chunk, Math.max(1, (int) (deadline - System.currentTimeMillis())));
+                if (chunkLength <= 0) {
+                    break;
+                }
+                diagnostic(Log.DEBUG, "Firmware", "RX chunk " + chunkLength + " byte(s): "
+                        + bytesToHex(chunk, chunkLength), null);
+                if (!ackSeen && chunkLength == 1 && ((chunk[0] & 0xFF) == 0x01 || (chunk[0] & 0xFF) == 0x03)) {
+                    ackSeen = true;
+                    diagnostic(Log.DEBUG, "Firmware", "Consumed command ACK 0x"
+                            + String.format(Locale.ROOT, "%02X", chunk[0] & 0xFF), null);
+                    continue;
+                }
+                response.write(chunk, 0, chunkLength);
+                byte[] partial = response.toByteArray();
+                if (partial.length >= 4) {
+                    int partialFirmware = ((partial[2] & 0xFF) << 8) | (partial[3] & 0xFF);
+                    if (partialFirmware < 12) {
+                        break;
+                    }
+                    if (partial.length >= 10) {
+                        int expectedLength = 12 + (partial[9] & 0xFF);
+                        if (partial.length >= expectedLength) {
+                            break;
+                        }
+                    }
+                }
             }
-            byte[] data = Arrays.copyOf(buffer, len);
-            diagnostic(Log.DEBUG, "Firmware", "RX " + len + " byte(s): " + bytesToHex(data, len), null);
+            byte[] data = normalizeFirmwarePayload(response.toByteArray());
+            int len = data.length;
+            if (len < 4) {
+                throw new IOException("Firmware query returned " + len + " payload byte(s)"
+                        + (ackSeen ? " plus ACK" : "") + ", expected at least 4");
+            }
+            diagnostic(Log.DEBUG, "Firmware", "RX payload " + len + " byte(s): " + bytesToHex(data, len), null);
 
             int firmware = ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
             if (firmware > 999) {
@@ -369,19 +401,39 @@ public class GBxCartCommands {
         }
     }
 
+    private static byte[] normalizeFirmwarePayload(byte[] payload) {
+        for (int offset = 0; offset <= payload.length - 12; offset++) {
+            if (payload[offset] == 0x08 && (payload[offset + 1] & 0xFF) == 0x4C) {
+                int deviceNameLength = payload[offset + 9] & 0xFF;
+                int expectedLength = 12 + deviceNameLength;
+                if (deviceNameLength > 0 && payload.length - offset >= expectedLength) {
+                    if (offset > 0) {
+                        diagnostic(Log.DEBUG, "Firmware", "Skipped " + offset
+                                + " leading CH34x padding byte(s): " + bytesToHex(payload, offset), null);
+                    }
+                    return Arrays.copyOfRange(payload, offset, payload.length);
+                }
+            }
+        }
+        return payload;
+    }
+
     private static boolean waitForAck(UsbSerialPort port) {
-        byte[] ack = new byte[1];
+        byte[] ack = new byte[64];
         try {
             diagnostic(Log.DEBUG, "ACK", "Waiting for 0x01 or 0x03 (timeout=" + TIMEOUT + "ms)", null);
             int len = port.read(ack, TIMEOUT);
-            if (len == 1) {
-                byte ackByte = ack[0];
-                int value = ackByte & 0xFF;
-                diagnostic(Log.DEBUG, "ACK", "RX 0x" + String.format(Locale.ROOT, "%02X", value), null);
-                if (value == 0x01 || value == 0x03) {
-                    return true;
+            if (len > 0) {
+                diagnostic(Log.DEBUG, "ACK", "RX packet " + bytesToHex(ack, len), null);
+                for (int index = 0; index < len; index++) {
+                    int value = ack[index] & 0xFF;
+                    if (value == 0x01 || value == 0x03) {
+                        diagnostic(Log.DEBUG, "ACK", "Valid ACK 0x"
+                                + String.format(Locale.ROOT, "%02X", value) + " at byte " + index, null);
+                        return true;
+                    }
                 }
-                diagnostic(Log.ERROR, "ACK", "Invalid ACK 0x" + String.format(Locale.ROOT, "%02X", value), null);
+                diagnostic(Log.ERROR, "ACK", "No valid ACK in " + len + "-byte packet", null);
             } else if (len == 0) {
                 diagnostic(Log.ERROR, "ACK", "Timeout: no ACK received", null);
             } else {
@@ -553,10 +605,13 @@ public class GBxCartCommands {
                 throw new IOException("Failed to issue ROM read command");
             }
             byte[] data = readExact(port, 0x10, TIMEOUT);
+            if (isAllZero(data)) {
+                throw new IOException("Cartridge returned 16 zero bytes. Set the physical switch to the Photo ROM / flash side, then unplug and reconnect the GBFlash");
+            }
             diagnostic(Log.INFO, "ROM Name", "RX 16 byte(s): " + bytesToHex(data, data.length), null);
             String romName = new String(data, StandardCharsets.US_ASCII).replace('\0', ' ').trim();
             if (romName.isEmpty()) {
-                throw new IOException("Cartridge title payload is empty");
+                throw new IOException("Cartridge title payload is empty; check the physical ROM/Camera switch");
             }
             diagnostic(Log.INFO, "ROM Name", "Decoded title: \"" + romName + "\"", null);
             return romName;
@@ -564,6 +619,15 @@ public class GBxCartCommands {
             diagnostic(Log.ERROR, "ROM Name", "Detection failed; reconnect the GBFlash and retry", e);
             return "";
         }
+    }
+
+    private static boolean isAllZero(byte[] data) {
+        for (byte value : data) {
+            if (value != 0) {
+                return false;
+            }
+        }
+        return true;
     }
 
     public static void Cart_write(int address, int value, UsbSerialPort port, Context context) {
@@ -749,6 +813,8 @@ public class GBxCartCommands {
         try {
             diagnostic(Log.DEBUG, "USB", "Purging pending input bytes", null);
             port.purgeHwBuffers(true, false);
+        } catch (UnsupportedOperationException e) {
+            diagnostic(Log.DEBUG, "USB", "Input-buffer purge is unsupported by this serial driver", null);
         } catch (Exception e) {
             diagnostic(Log.WARN, "USB", "Could not purge input buffer", e);
         }
@@ -1238,7 +1304,9 @@ public class GBxCartCommands {
             try {
                 fos = new FileOutputStream(file);
                 bos = new BufferedOutputStream(fos);
+                int totalNonZeroBytes = 0;
                 for (int i = 0; i < 16; i++) {
+                    int bankNonZeroBytes = 0;
                     // Set SRAM bank
                     Cart_write(0x4000, i, port, context);
                     // Set ADDRESS once per bank switch
@@ -1248,12 +1316,19 @@ public class GBxCartCommands {
                         byte[] readLength = new byte[64];
                         CartRead_RAM(j * 64, 64, port, context);
                         int len = port.read(readLength, TIMEOUT);
-
-                        try {
-                            outputStream.write(Arrays.copyOf(readLength, len));
-                            outputStream.flush();
-                        } catch (IOException e) {
+                        if (len <= 0) {
+                            throw new IOException("No SRAM data at bank " + i + ", offset 0x"
+                                    + Integer.toHexString(j * 64));
                         }
+                        byte[] chunk = Arrays.copyOf(readLength, len);
+                        for (byte value : chunk) {
+                            if (value != 0) {
+                                bankNonZeroBytes++;
+                                totalNonZeroBytes++;
+                            }
+                        }
+
+                        outputStream.write(chunk);
 
                         int totalIterations = 16 * 128;
                         int currentIteration = i * 128 + j + 1;
@@ -1261,9 +1336,18 @@ public class GBxCartCommands {
 
                         publishProgress(progress);
                     }
+                    diagnostic(bankNonZeroBytes == 0 ? Log.WARN : Log.DEBUG, "SRAM",
+                            "Bank " + i + ": " + bankNonZeroBytes + " non-zero byte(s)", null);
                 }
-                bos.write(outputStream.toByteArray());
+                byte[] savedData = outputStream.toByteArray();
+                bos.write(savedData);
                 bos.close();
+                diagnostic(totalNonZeroBytes == 0 ? Log.ERROR : Log.INFO, "SRAM",
+                        "Dump complete: " + savedData.length + " byte(s), "
+                                + totalNonZeroBytes + " non-zero byte(s)"
+                                + (totalNonZeroBytes == 0
+                                ? "; check the physical Photo ROM / Camera switch"
+                                : ""), null);
             } catch (Exception e) {
                 Log.e(TAG, "RAM dump failed", e);
                 Utils.toast(context, "Error en READRAM\n" + e);
@@ -1313,7 +1397,8 @@ public class GBxCartCommands {
             }
 
             if (!magicIsReal(fileBytes)) {
-                tv.append(context.getString(R.string.no_valid_file));
+                tv.append(context.getString(R.string.no_valid_file)
+                        + "\nGBFlash received no valid Game Boy Camera data. Check the cartridge physical Photo ROM / Camera switch and retry.");
                 return;
             }
 

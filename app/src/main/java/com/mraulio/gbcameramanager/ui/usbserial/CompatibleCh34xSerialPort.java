@@ -6,6 +6,7 @@ import android.util.Log;
 import com.hoho.android.usbserial.driver.Ch34xSerialDriver;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Locale;
 
 final class CompatibleCh34xSerialPort extends Ch34xSerialDriver.Ch340SerialPort {
@@ -63,5 +64,24 @@ final class CompatibleCh34xSerialPort extends Ch34xSerialDriver.Ch340SerialPort 
             throw new IOException(String.format(Locale.ROOT, "%s failed: request=0x%02X, result=%d", stage, request, length));
         }
         Log.d(TAG, String.format(Locale.ROOT, "%s accepted: request=0x%02X", stage, request));
+    }
+
+    @Override
+    public int read(byte[] destination, int timeout) throws IOException {
+        if (!isOpen()) {
+            throw new IOException("Connection closed");
+        }
+        int packetSize = Math.max(mReadEndpoint.getMaxPacketSize(), destination.length);
+        byte[] packet = packetSize == destination.length ? destination : new byte[packetSize];
+        int length = mConnection.bulkTransfer(mReadEndpoint, packet, packet.length, timeout);
+        if (length < 0) {
+            Log.d(TAG, "CH34x bulk read returned no data (timeout=" + timeout + "ms)");
+            return 0;
+        }
+        Log.d(TAG, "CH34x RX " + length + " byte(s): " + Arrays.toString(Arrays.copyOf(packet, Math.min(length, 64))));
+        if (packet != destination) {
+            System.arraycopy(packet, 0, destination, 0, Math.min(length, destination.length));
+        }
+        return Math.min(length, destination.length);
     }
 }
