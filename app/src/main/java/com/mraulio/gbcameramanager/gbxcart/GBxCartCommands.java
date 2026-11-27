@@ -345,12 +345,33 @@ public class GBxCartCommands {
     private static boolean waitForAck(UsbSerialPort port) {
         byte[] ack = new byte[1];
         try {
+            Log.d("waitForAck", "Waiting for ACK byte (timeout=" + TIMEOUT + "ms)...");
             int len = port.read(ack, TIMEOUT);
-            if (len == 1 && (ack[0] == 1 || ack[0] == 3)) {
-                return true;
+            Log.d("waitForAck", "ACK read result: len=" + len);
+            
+            if (len == 1) {
+                byte ackByte = ack[0];
+                Log.d("waitForAck", "Received byte: 0x" + String.format("%02X", ackByte));
+                
+                if (ackByte == 1 || ackByte == 3) {
+                    Log.d("waitForAck", "✓ Valid ACK received (0x01 or 0x03)");
+                    return true;
+                } else {
+                    Log.w("waitForAck", "✗ Invalid ACK byte: 0x" + String.format("%02X", ackByte) + " (expected 0x01 or 0x03)");
+                    return false;
+                }
+            } else if (len == 0) {
+                Log.w("waitForAck", "✗ Timeout: No ACK received (len=0)");
+                return false;
+            } else {
+                Log.e("waitForAck", "✗ Unexpected read result: len=" + len);
+                return false;
             }
-        } catch (Exception ignored) {}
-        return false;
+        } catch (Exception e) {
+            Log.e("waitForAck", "✗ Exception while waiting for ACK: " + e.toString());
+            Log.e("waitForAck", "Exception type: " + e.getClass().getName());
+            return false;
+        }
     }
 
     private static void delay(int ms) {
@@ -457,24 +478,39 @@ public class GBxCartCommands {
     }
 
     private static void setFwVariable(String key, int value, UsbSerialPort port, Context context) {
+        Log.d("setFwVariable", "Setting variable: " + key + " = 0x" + String.format("%08X", value) + " (" + value + ")");
+        
         int size = 0;
         int keyInt = 0;
         for (Map.Entry<String, int[]> entry : GBxCartConstants.DEVICE_VAR.entrySet()) {
             String k = entry.getKey();
             int[] v = entry.getValue();
             if (k.contains(key)) {
+                Log.d("setFwVariable", "Found variable definition: " + k);
                 if (v[0] == 8) {
                     size = 1;
+                    Log.d("setFwVariable", "Variable size: 8 bits (1 byte)");
                 } else if (v[0] == 16) {
                     size = 2;
+                    Log.d("setFwVariable", "Variable size: 16 bits (2 bytes)");
                 } else if (v[0] == 32) {
                     size = 4;
+                    Log.d("setFwVariable", "Variable size: 32 bits (4 bytes)");
                 }
                 keyInt = v[1];
+                Log.d("setFwVariable", "Variable key ID: 0x" + String.format("%02X", keyInt));
                 break;
             }
         }
+        
+        if (keyInt == 0) {
+            Log.e("setFwVariable", "✗ Variable not found: " + key);
+            return;
+        }
+        
         int temp = GBxCartConstants.DEVICE_CMD.get("SET_VARIABLE");
+        Log.d("setFwVariable", "SET_VARIABLE command ID: 0x" + String.format("%02X", temp));
+        
         ByteBuffer bb = ByteBuffer.allocate(10);
         bb.order(ByteOrder.BIG_ENDIAN);
         bb.put((byte) temp);
@@ -482,27 +518,44 @@ public class GBxCartCommands {
         bb.putInt(keyInt);
         bb.putInt(value);
         byte[] byteArray = bb.array();
+        
+        Log.d("setFwVariable", "Sending command bytes: " + Arrays.toString(byteArray));
+        Log.d("setFwVariable", "Firmware version: " + firmwareVersion);
+        
         try {
             if (firmwareVersion < 12) {
+                Log.d("setFwVariable", "Firmware < 12: Sending without ACK wait");
                 port.write(byteArray, TIMEOUT);
                 delay(10);
             } else {
+                Log.d("setFwVariable", "Firmware >= 12: Sending and waiting for ACK");
                 port.write(byteArray, TIMEOUT);
-                waitForAck(port);
+                boolean ackReceived = waitForAck(port);
+                if (ackReceived) {
+                    Log.d("setFwVariable", "✓ Variable set successfully");
+                } else {
+                    Log.w("setFwVariable", "⚠ ACK not received for variable: " + key);
+                }
             }
         } catch (Exception e) {
+            Log.e("setFwVariable", "✗ Exception while setting variable: " + key);
+            Log.e("setFwVariable", "Error: " + e.toString());
+            Log.e("setFwVariable", "Exception type: " + e.getClass().getName());
 //            Toast.makeText(context, "ErrorsetFwVariable" + e.toString(), Toast.LENGTH_LONG).show();
         }
     }
 
     private static byte[] CartRead_ROM(int length, UsbSerialPort port, Context context, TextView tv) {
         int max_length = 64;
+        Log.d("CartRead_ROM", "Starting CartRead_ROM with length=" + length + ", firmwareVersion=" + firmwareVersion);
 
         if (length > max_length) {
             length = max_length;
+            Log.d("CartRead_ROM", "Length truncated to max_length=" + max_length);
         }
         int num = (int) Math.ceil((double) length / (double) max_length);
         byte[] buffer = new byte[num * length];
+        Log.d("CartRead_ROM", "Buffer size=" + buffer.length + ", num iterations=" + num);
 
         byte[] commandByte = new byte[1];
 
@@ -512,32 +565,77 @@ public class GBxCartCommands {
             for (int i = 0; i < num; i++) {
                 int x = GBxCartConstants.DEVICE_CMD.get(command);
                 commandByte[0] = (byte) x;
+                Log.d("CartRead_ROM", "Iteration " + i + ": Writing command byte 0x" + String.format("%02X", commandByte[0]));
                 port.write(commandByte, TIMEOUT);
+                
+                if (firmwareVersion >= 12) {
+                    Log.d("CartRead_ROM", "Firmware v" + firmwareVersion + " >= 12, waiting for ACK...");
+                    boolean ackReceived = waitForAck(port);
+                    Log.d("CartRead_ROM", "ACK received: " + ackReceived);
+                    if (!ackReceived) {
+                        Log.w("CartRead_ROM", "WARNING: No ACK received from device (expected for firmware >= 12)");
+                    }
+                } else {
+                    Log.d("CartRead_ROM", "Firmware v" + firmwareVersion + " < 12, skipping ACK wait");
+                }
             }
+            Log.d("CartRead_ROM", "CartRead_ROM completed successfully");
         } catch (Exception e) {
+            Log.e("CartRead_ROM", "ERROR during CartRead_ROM: " + e.toString());
+            Log.e("CartRead_ROM", "Exception type: " + e.getClass().getName());
+            e.printStackTrace();
 //            Toast.makeText(context, "Error en cartReadRom\n" + e.toString(), Toast.LENGTH_LONG).show();
         }
         return buffer;
     }
 
     public static String ReadRomName(UsbSerialPort port, Context context, TextView tv) {
+        Log.d("ReadRomName", "=== Starting ROM Name Detection ===");
         byte[] readLength = new byte[0x10];
         byte[] receivedData = new byte[0x10];
 
         try {
+            Log.d("ReadRomName", "Setting up firmware variables...");
+            Log.d("ReadRomName", "Setting TRANSFER_SIZE to 0x10");
             setFwVariable("TRANSFER_SIZE", 0x10, port, context);
+            Log.d("ReadRomName", "Setting DMG_ACCESS_MODE to 1");
             setFwVariable("DMG_ACCESS_MODE", 1, port, context);
+            Log.d("ReadRomName", "Setting DMG_READ_CS_PULSE to 1");
             setFwVariable("DMG_READ_CS_PULSE", 1, port, context);
+            Log.d("ReadRomName", "Setting ADDRESS to 0x134 (ROM name location)");
             setFwVariable("ADDRESS", 0x134, port, context);
 
+            Log.d("ReadRomName", "Firmware variables setup complete, calling CartRead_ROM...");
             CartRead_ROM(0x10, port, context, tv);
-            int len = port.read(readLength, TIMEOUT);//Intento leer manualmente
-            receivedData = (Arrays.copyOf(readLength, len));
+            
+            Log.d("ReadRomName", "Attempting to read 16 bytes from device (timeout=" + TIMEOUT + "ms)...");
+            int len = port.read(readLength, TIMEOUT);
+            
+            Log.d("ReadRomName", "Read result: len=" + len + " bytes");
+            if (len > 0) {
+                Log.d("ReadRomName", "Data received successfully, len=" + len);
+                Log.d("ReadRomName", "Raw bytes: " + Arrays.toString(Arrays.copyOf(readLength, len)));
+                receivedData = Arrays.copyOf(readLength, len);
+                String romName = new String(receivedData);
+                Log.d("ReadRomName", "ROM Name decoded: '" + romName + "'");
+                return romName;
+            } else {
+                Log.e("ReadRomName", "No data received from device (len=0)");
+                Log.e("ReadRomName", "Device may not be responding or not connected properly");
+                return "";
+            }
 
         } catch (Exception e) {
+            Log.e("ReadRomName", "=== EXCEPTION CAUGHT ===");
+            Log.e("ReadRomName", "Exception type: " + e.getClass().getName());
+            Log.e("ReadRomName", "Error message: " + e.getMessage());
+            Log.e("ReadRomName", "Full error: " + e.toString());
+            Log.e("ReadRomName", "Stack trace:");
+            e.printStackTrace();
+            Log.e("ReadRomName", "=== END EXCEPTION ===");
 //            Toast.makeText(context, "Error en PowerOn\n" + e.toString(), Toast.LENGTH_LONG).show();
+            return "";
         }
-        return new String(receivedData);
     }
 
     public static void Cart_write(int address, int value, UsbSerialPort port, Context context) {
