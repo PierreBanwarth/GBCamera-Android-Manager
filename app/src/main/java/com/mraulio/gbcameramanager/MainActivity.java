@@ -178,7 +178,7 @@ public class MainActivity extends AppCompatActivity {
 
         String currentVersion = BuildConfig.VERSION_NAME;
 
-        if (Float.valueOf(currentVersion) > Float.valueOf(previousVersion)) {
+        if (isNewerVersion(currentVersion, previousVersion)) {
             //App has been updated, do something if necessary
 //            deleteImageCache(getBaseContext());
             // Update version name for future comparisons
@@ -273,6 +273,32 @@ public class MainActivity extends AppCompatActivity {
 
         Utils.makeDirs();
         createNotificationChannel(getBaseContext());
+    }
+
+    static boolean isNewerVersion(String candidate, String previous) {
+        String[] candidateParts = candidate.split("\\.");
+        String[] previousParts = previous == null ? new String[0] : previous.split("\\.");
+        int componentCount = Math.max(candidateParts.length, previousParts.length);
+        for (int index = 0; index < componentCount; index++) {
+            int candidateComponent = parseVersionComponent(candidateParts, index);
+            int previousComponent = parseVersionComponent(previousParts, index);
+            if (candidateComponent != previousComponent) {
+                return candidateComponent > previousComponent;
+            }
+        }
+        return false;
+    }
+
+    private static int parseVersionComponent(String[] parts, int index) {
+        if (index >= parts.length) {
+            return 0;
+        }
+        try {
+            String numericPrefix = parts[index].replaceAll("\\D.*$", "");
+            return numericPrefix.isEmpty() ? 0 : Integer.parseInt(numericPrefix);
+        } catch (NumberFormatException ignored) {
+            return 0;
+        }
     }
 
     private void requestPermissions() {
