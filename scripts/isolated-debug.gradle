@@ -1,0 +1,3 @@
+gradle.projectsEvaluated {
+    gradle.rootProject.project(':app').android.buildTypes.debug.applicationIdSuffix = '.isolatedtest'
+}

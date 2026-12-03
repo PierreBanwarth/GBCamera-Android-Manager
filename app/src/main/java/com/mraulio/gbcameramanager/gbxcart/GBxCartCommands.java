@@ -20,8 +20,6 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.mraulio.gbcameramanager.R;
-import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
-import com.mraulio.gbcameramanager.gameboycameralib.constants.IndexedPalette;
 import com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment;
 import com.mraulio.gbcameramanager.utils.Utils;
 import java.io.BufferedOutputStream;
@@ -42,6 +40,10 @@ import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 public class GBxCartCommands {
     //Class that contains the methods to communicate with the GBxCart
@@ -54,8 +56,8 @@ public class GBxCartCommands {
         private static final int CAMERA_READ_CHUNK_SIZE = 64;
             private static final int CAMERA_LIVE_FRAME_ADDRESS = 0xA100;
             public static final int CAMERA_LIVE_FRAME_SIZE = 16 * 14 * 16;
-        private static final int CAMERA_LIVE_FRAME_WIDTH = 128;
-        private static final int CAMERA_LIVE_FRAME_HEIGHT = 112;
+        public static final int CAMERA_LIVE_FRAME_WIDTH = 128;
+        public static final int CAMERA_LIVE_FRAME_HEIGHT = 112;
             public static final int MIN_EXPOSURE_MICROSECONDS = 256;
             public static final int MAX_EXPOSURE_MICROSECONDS = 1048560;
             public static final int MIN_VOLTAGE_OUT_MILLIVOLTS = -992;
@@ -180,7 +182,7 @@ public class GBxCartCommands {
         }
 
         public static LiveCameraSettings defaultSettings() {
-            return new LiveCameraSettings(6000, 0, 192, 0, true, 0, 3, 1, false, 8, 1, true);
+            return new LiveCameraSettings(MIN_EXPOSURE_MICROSECONDS, 0, 192, 0, true, 0, 3, 1, false, 8, 1, true);
         }
 
         public LiveCameraSettings constrain() {
@@ -232,6 +234,14 @@ public class GBxCartCommands {
             return new LiveCameraSettings(exposureMicroseconds, gainIndex, voltageOutMillivolts, edgeOperation, edgeExclusive, edgeRatioIndex, voltageReferenceIndex, zeroPointIndex, invertOutput, contrastLevel, ditherPattern, ditherHighLight).constrain();
         }
 
+        public LiveCameraSettings withDitherPattern(int pattern) {
+            return new LiveCameraSettings(exposureMicroseconds, gainIndex, voltageOutMillivolts, edgeOperation, edgeExclusive, edgeRatioIndex, voltageReferenceIndex, zeroPointIndex, invertOutput, contrastLevel, pattern, ditherHighLight).constrain();
+        }
+
+        public LiveCameraSettings withEdgeOperation(int edge) {
+            return new LiveCameraSettings(exposureMicroseconds, gainIndex, voltageOutMillivolts, edge, edgeExclusive, edgeRatioIndex, voltageReferenceIndex, zeroPointIndex, invertOutput, contrastLevel, ditherPattern, ditherHighLight).constrain();
+        }
+
         public LiveCameraSettings withExposureBand(int voltageOutMillivolts, int gainIndex) {
             return new LiveCameraSettings(exposureMicroseconds, gainIndex, voltageOutMillivolts, 0, true, edgeRatioIndex, voltageReferenceIndex, zeroPointIndex, invertOutput, contrastLevel, ditherPattern, ditherHighLight).constrain();
         }
@@ -251,8 +261,27 @@ public class GBxCartCommands {
 
     public interface LiveCameraSettingsController {
         LiveCameraSettings getSettings();
+        LivePalette getPalette();
+        LiveEffect getEffect();
         boolean isAutomaticAdjustmentEnabled();
         void onAutomaticSettings(LiveCameraSettings settings);
+    }
+
+    public static final class LivePalette {
+        public final String id;
+        private final int[] colors;
+
+        public LivePalette(String id, int[] colors) {
+            if (id == null || colors == null || colors.length != 4) {
+                throw new IllegalArgumentException("A live palette must have an ID and four colors");
+            }
+            this.id = id;
+            this.colors = Arrays.copyOf(colors, colors.length);
+        }
+
+        public int[] getColors() {
+            return Arrays.copyOf(colors, colors.length);
+        }
     }
 
     public interface LiveCameraProgressListener {
@@ -897,9 +926,31 @@ public class GBxCartCommands {
         }
     }
 
-    private static Bitmap renderLiveCameraFrame(byte[] frame) {
-        ImageCodec imageCodec = new ImageCodec(CAMERA_LIVE_FRAME_WIDTH, CAMERA_LIVE_FRAME_HEIGHT);
-        return imageCodec.decodeWithPalette(IndexedPalette.EVEN_DIST_PALETTE, frame, false);
+    static Bitmap renderLiveCameraFrame(byte[] frame, LivePalette palette) {
+        int[] pixels = new int[CAMERA_LIVE_FRAME_WIDTH * CAMERA_LIVE_FRAME_HEIGHT];
+        decodeLiveCameraFrame(frame, palette, pixels);
+        return Bitmap.createBitmap(pixels, CAMERA_LIVE_FRAME_WIDTH, CAMERA_LIVE_FRAME_HEIGHT, Bitmap.Config.ARGB_8888);
+    }
+
+    static void decodeLiveCameraFrame(byte[] frame, LivePalette palette, int[] pixels) {
+        if (frame.length != CAMERA_LIVE_FRAME_SIZE
+                || pixels.length != CAMERA_LIVE_FRAME_WIDTH * CAMERA_LIVE_FRAME_HEIGHT) {
+            throw new IllegalArgumentException("Invalid live camera frame size");
+        }
+        int[] colors = palette.colors;
+        for (int tile = 0; tile < 16 * 14; tile++) {
+            int tileX = (tile % 16) * 8;
+            int tileY = (tile / 16) * 8;
+            for (int y = 0; y < 8; y++) {
+                int low = frame[tile * 16 + y * 2] & 255;
+                int high = frame[tile * 16 + y * 2 + 1] & 255;
+                int offset = (tileY + y) * CAMERA_LIVE_FRAME_WIDTH + tileX;
+                for (int x = 0; x < 8; x++) {
+                    int bit = 7 - x;
+                    pixels[offset + x] = colors[((high >> bit & 1) << 1) | (low >> bit & 1)];
+                }
+            }
+        }
     }
 
     private static String frameStats(byte[] frame, int frameCount) {
@@ -1039,13 +1090,25 @@ public class GBxCartCommands {
         public final String status;
         public final int frameCount;
         public final LiveCameraSettings settings;
+        public final LivePalette palette;
+        public final LiveEffect effect;
 
         public LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount, LiveCameraSettings settings) {
+            this(bitmap, frame, status, frameCount, settings, null);
+        }
+
+        public LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount, LiveCameraSettings settings, LivePalette palette) {
+            this(bitmap, frame, status, frameCount, settings, palette, null);
+        }
+
+        public LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount, LiveCameraSettings settings, LivePalette palette, LiveEffect effect) {
             this.bitmap = bitmap;
             this.frame = frame;
             this.status = status;
             this.frameCount = frameCount;
             this.settings = settings;
+            this.palette = palette;
+            this.effect = effect;
         }
     }
 
@@ -1055,6 +1118,34 @@ public class GBxCartCommands {
         private final LiveCameraSettingsController settingsController;
         private final LiveCameraProgressListener progressListener;
         private final LiveCameraRecording recording;
+        private final ExecutorService previewWorker = Executors.newSingleThreadExecutor();
+        private final AtomicReference<PreviewFrame> pendingPreview = new AtomicReference<>();
+        private final AtomicBoolean previewScheduled = new AtomicBoolean();
+        private volatile boolean previewClosed;
+        private volatile RuntimeException previewFailure;
+        private TemporalTrail previewTrail;
+        private LiveEffect previewEffect;
+        private final int[] previewPixels = new int[CAMERA_LIVE_FRAME_WIDTH * CAMERA_LIVE_FRAME_HEIGHT];
+
+        private static final class PreviewFrame {
+            final byte[] frame;
+            final LivePalette palette;
+            final String status;
+            final int frameCount;
+            final LiveCameraSettings settings;
+            final LiveEffect effect;
+            final long captureTimeUs;
+
+            PreviewFrame(byte[] frame, LivePalette palette, String status, int frameCount, LiveCameraSettings settings, LiveEffect effect, long captureTimeUs) {
+                this.frame = frame;
+                this.palette = palette;
+                this.status = status;
+                this.frameCount = frameCount;
+                this.settings = settings;
+                this.effect = effect;
+                this.captureTimeUs = captureTimeUs;
+            }
+        }
 
         public LiveCameraAsyncTask(UsbSerialPort port, Context context, LiveCameraSettingsController settingsController,
                                    LiveCameraProgressListener progressListener, LiveCameraRecording recording) {
@@ -1082,6 +1173,7 @@ public class GBxCartCommands {
                 double fps = 0;
 
                 while (!isCancelled() && !Thread.currentThread().isInterrupted()) {
+                    if (previewFailure != null) throw previewFailure;
                     if (!settingsController.isAutomaticAdjustmentEnabled()) {
                         settings = settingsController.getSettings().constrain();
                     }
@@ -1097,15 +1189,16 @@ public class GBxCartCommands {
                         fpsFrames = 0;
                         fpsStart += elapsed;
                     }
-                    Bitmap bitmap = renderLiveCameraFrame(frame);
-                    recording.onFrame(bitmap, captureTimeUs);
-                    String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f FPS", fps);
+                    LivePalette palette = settingsController.getPalette();
+                    recording.onFrame(frame, palette, captureTimeUs);
+                    String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f capture FPS", fps);
                     if (settingsController.isAutomaticAdjustmentEnabled()) {
                         settings = adjustLiveCameraSettings(frame, settings).constrain();
                         settingsController.onAutomaticSettings(settings);
                         status += "\nAuto: " + settings.exposureMicroseconds + " us";
                     }
-                    publishProgress(new LiveCameraProgress(bitmap, Arrays.copyOf(frame, frame.length), status, frameCount, settings));
+                    queuePreview(new PreviewFrame(frame, palette, status, frameCount, settings,
+                            settingsController.getEffect(), captureTimeUs));
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -1113,6 +1206,11 @@ public class GBxCartCommands {
                 Log.e(TAG, "Live camera failed", e);
                 publishProgress(new LiveCameraProgress(null, null, "GBxCart live camera error: " + e, frameCount, settings));
             } finally {
+                synchronized (this) {
+                    previewClosed = true;
+                    pendingPreview.set(null);
+                    previewWorker.shutdown();
+                }
                 recording.finish();
                 try {
                     powerOff(port, context);
@@ -1120,6 +1218,51 @@ public class GBxCartCommands {
                 }
             }
             return null;
+        }
+
+        private synchronized void queuePreview(PreviewFrame frame) {
+            if (previewClosed || previewFailure != null) return;
+            pendingPreview.set(frame);
+            if (previewScheduled.compareAndSet(false, true)) previewWorker.execute(this::renderPreview);
+        }
+
+        private void renderPreview() {
+            try {
+                while (!previewClosed) {
+                    PreviewFrame frame = pendingPreview.getAndSet(null);
+                    if (frame == null) break;
+                    if (frame.effect != previewEffect) {
+                        previewTrail = null;
+                        previewEffect = frame.effect;
+                    }
+                    Bitmap bitmap;
+                    if (frame.effect.mode == LiveEffect.Mode.TRAIL) {
+                        if (previewTrail == null) previewTrail = new TemporalTrail(previewPixels.length);
+                        decodeLiveCameraFrame(frame.frame, frame.palette, previewPixels);
+                        previewTrail.add(previewPixels, frame.captureTimeUs);
+                        previewTrail.render(previewPixels, frame.effect.strength);
+                        bitmap = Bitmap.createBitmap(previewPixels, CAMERA_LIVE_FRAME_WIDTH,
+                                CAMERA_LIVE_FRAME_HEIGHT, Bitmap.Config.ARGB_8888);
+                    } else {
+                        bitmap = renderLiveCameraFrame(frame.frame, frame.palette);
+                    }
+                    if (!previewClosed) {
+                        publishProgress(new LiveCameraProgress(bitmap, frame.frame, frame.status,
+                                frame.frameCount, frame.settings, frame.palette, frame.effect));
+                    }
+                }
+            } catch (RuntimeException e) {
+                Log.e(TAG, "Live camera preview failed", e);
+                previewFailure = e;
+            } finally {
+                synchronized (this) {
+                    previewScheduled.set(false);
+                    if (!previewClosed && pendingPreview.get() != null && previewFailure == null
+                            && previewScheduled.compareAndSet(false, true)) {
+                        previewWorker.execute(this::renderPreview);
+                    }
+                }
+            }
         }
 
         @Override

@@ -41,7 +41,7 @@ final class LiveVideoLibrary {
         }
     }
 
-    static List<Video> load(Context context) throws IOException {
+    static synchronized List<Video> load(Context context) throws IOException {
         Map<String, Video> videos = new TreeMap<>(Collections.reverseOrder());
         List<Video> oldVideos = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

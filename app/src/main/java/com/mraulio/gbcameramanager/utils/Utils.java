@@ -883,6 +883,11 @@ public class Utils {
                 Environment.DIRECTORY_MOVIES + "/" + MAIN_FOLDER_NAME + "/", displayName, "video/mp4");
     }
 
+    public static SavedExportEntry saveLiveFrameToDeviceGallery(Context context, InputStream input, String displayName) throws IOException {
+        return writeFileToSharedMedia(context, input, MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                Environment.DIRECTORY_PICTURES + "/" + MAIN_FOLDER_NAME + "/", displayName, "image/png");
+    }
+
     private static SavedExportEntry writeFileToSharedMedia(Context context, InputStream inputStream, Uri collection,
                                                             String relativePath, String displayName, String mimeType) throws IOException {
         ContentResolver resolver = context.getContentResolver();
@@ -1274,4 +1279,3 @@ public class Utils {
         return timesPaletteUsed;
     }
 }
-

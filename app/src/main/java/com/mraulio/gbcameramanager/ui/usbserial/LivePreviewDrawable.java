@@ -1,0 +1,121 @@
+package com.mraulio.gbcameramanager.ui.usbserial;
+
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
+/** Continues an interrupted fade from the image actually displayed. */
+final class LivePreviewDrawable extends Drawable {
+    interface Clock {
+        long uptimeMillis();
+    }
+
+    private static final long FADE_MS = 200;
+    private static final long FRAME_INTERVAL_MS = 16;
+    private final Paint paint = new Paint();
+    private final Clock clock;
+    private final Runnable nextFrame = this::invalidateSelf;
+    private Bitmap previous;
+    private Bitmap target;
+    private Bitmap bufferA;
+    private Bitmap bufferB;
+    private Canvas canvasA;
+    private Canvas canvasB;
+    private long startedMs;
+    private boolean fading;
+
+    LivePreviewDrawable() {
+        this(SystemClock::uptimeMillis);
+    }
+
+    LivePreviewDrawable(Clock clock) {
+        this.clock = clock;
+        paint.setFilterBitmap(false);
+    }
+
+    void setFrame(@NonNull Bitmap frame, boolean blend) {
+        long now = clock.uptimeMillis();
+        unscheduleSelf(nextFrame);
+        if (!blend || target == null || target.getWidth() != frame.getWidth()
+                || target.getHeight() != frame.getHeight()) {
+            previous = null;
+            target = frame;
+            fading = false;
+        } else {
+            if (fading && now - startedMs < FADE_MS) {
+                Bitmap snapshot = snapshotBuffer(frame.getWidth(), frame.getHeight());
+                drawFrames(snapshot == bufferA ? canvasA : canvasB, now);
+                previous = snapshot;
+            } else {
+                previous = target;
+            }
+            target = frame;
+            startedMs = now;
+            fading = true;
+        }
+        invalidateSelf();
+    }
+
+    private Bitmap snapshotBuffer(int width, int height) {
+        if (bufferA == null || bufferA.getWidth() != width || bufferA.getHeight() != height) {
+            bufferA = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            bufferB = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            canvasA = new Canvas(bufferA);
+            canvasB = new Canvas(bufferB);
+        }
+        return previous == bufferA ? bufferB : bufferA;
+    }
+
+    private int alpha(long now) {
+        return (int) (Math.max(0, Math.min(FADE_MS, now - startedMs)) * 255 / FADE_MS);
+    }
+
+    private void drawFrames(Canvas canvas, long now) {
+        paint.setAlpha(255);
+        canvas.drawBitmap(previous, 0, 0, paint);
+        paint.setAlpha(alpha(now));
+        canvas.drawBitmap(target, 0, 0, paint);
+        paint.setAlpha(255);
+    }
+
+    @Override
+    public void draw(@NonNull Canvas canvas) {
+        if (target == null) return;
+        long now = clock.uptimeMillis();
+        canvas.save();
+        canvas.translate(getBounds().left, getBounds().top);
+        canvas.scale((float) getBounds().width() / target.getWidth(),
+                (float) getBounds().height() / target.getHeight());
+        if (fading && now - startedMs < FADE_MS) {
+            drawFrames(canvas, now);
+            scheduleSelf(nextFrame, now + FRAME_INTERVAL_MS);
+        } else {
+            fading = false;
+            previous = null;
+            paint.setAlpha(255);
+            canvas.drawBitmap(target, 0, 0, paint);
+        }
+        canvas.restore();
+    }
+
+    @Override
+    public int getIntrinsicWidth() {
+        return target == null ? 128 : target.getWidth();
+    }
+
+    @Override
+    public int getIntrinsicHeight() {
+        return target == null ? 112 : target.getHeight();
+    }
+
+    @Override public void setAlpha(int alpha) {}
+    @Override public void setColorFilter(@Nullable ColorFilter colorFilter) {}
+    @Override public int getOpacity() { return PixelFormat.OPAQUE; }
+}

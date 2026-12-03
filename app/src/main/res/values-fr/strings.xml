@@ -1,12 +1,71 @@
 <!-- Translation/traduction: Raphaël BOICHOT -->
 <resources>
     <string name="app_name">GBCamera Manager</string>
+    <string name="menu_camera">Appareil photo</string>
+    <string name="live_camera_connection_error">Connexion au GBxCart impossible : %1$s</string>
+    <string name="live_camera_retry">Réessayer maintenant</string>
+    <string name="live_camera_connecting">Connexion au lecteur…</string>
+    <string name="live_camera_waiting_usb">En attente de l’autorisation USB Android…</string>
+    <string name="live_camera_permission_denied">Autorisation USB refusée. Appuyez sur Réessayer pour recommencer.</string>
+    <string name="live_camera_retrying">Connexion perdue : %1$s\nNouvelle tentative dans 5 secondes.</string>
+    <string name="live_camera_waiting_reader">Lecteur non détecté. Rebranchez-le ; nouvelle tentative dans 5 secondes.</string>
     <string name="live_video_start">Enregistrer une vidéo</string>
+    <string name="live_video_microphone">Enregistrer le son avec le micro du téléphone</string>
+    <string name="live_video_microphone_denied">L’autorisation du micro est nécessaire pour enregistrer le son. Désactivez le micro pour une vidéo silencieuse.</string>
+    <string name="live_camera_preview">Aperçu de la caméra en direct</string>
+    <string name="live_video_play">Lire la vidéo</string>
+    <string name="live_video_extract">Extraire une image</string>
+    <string name="live_video_frame_hint">Choisissez un instant avec le lecteur, puis enregistrez l’image actuelle au format PNG.</string>
+    <string name="live_video_frame_save">Enregistrer l’image</string>
+    <string name="live_video_frame_saved">Image enregistrée : %1$s</string>
+    <string name="live_video_frame_error">Impossible d’extraire l’image : %1$s</string>
+    <string name="live_grid_show">Afficher la grille de cadrage</string>
+    <string name="live_grid_hide">Masquer la grille de cadrage</string>
+    <string name="live_camera_dither">Trame</string>
+    <string name="live_camera_dither_high">Trame : lumière forte</string>
+    <string name="live_camera_edge">Contours</string>
+    <string-array name="live_camera_dither_options">
+        <item>Désactivée</item><item>Par défaut</item><item>2x2</item><item>Grille</item><item>Labyrinthe</item>
+        <item>Nid</item><item>Flou</item><item>Verticale</item><item>Horizontale</item><item>Mélange</item>
+    </string-array>
+    <string-array name="live_camera_edge_options">
+        <item>2D</item><item>Horizontaux</item><item>Verticaux</item><item>Aucun</item>
+    </string-array>
+    <string name="live_camera_blend">Transitions fluides (pour la vidéo, réglage au démarrage)</string>
+    <string name="live_effect_title">Effet temporel</string>
+    <string name="live_effect_none">Aucun (image brute)</string>
+    <string name="live_effect_fade">Transitions fluides</string>
+    <string name="live_effect_trail">Traînée temporelle (expérimental)</string>
+    <string name="live_effect_strength_initial">Intensité de la traînée : 50 %</string>
+    <string name="live_effect_strength">Intensité de la traînée : %1$d %%</string>
+    <string name="live_effect_strength_accessibility">Intensité de la traînée</string>
+    <string name="live_effect_recording_hint">La vidéo conserve l’effet et l’intensité choisis au démarrage.</string>
+    <string name="live_camera_auto">Réglage automatique</string>
+    <string name="live_camera_default_preset">Rétablir les réglages par défaut</string>
+    <string name="live_camera_default_preset_applied">Réglages par défaut appliqués (exposition manuelle : 256 µs)</string>
+    <string name="live_camera_exposure_snap">Limiter l’exposition aux valeurs gb-photo</string>
+    <string name="live_camera_photo">Photo</string>
+    <string name="live_camera_photo_saved">Photo enregistrée dans la galerie.</string>
+    <string name="live_camera_photo_error">Impossible d’enregistrer la photo : %1$s</string>
+    <string name="live_camera_show_settings">Réglages</string>
+    <string name="live_camera_hide_settings">Masquer réglages</string>
+    <string name="live_camera_close">Fermer</string>
+    <string name="live_camera_palette">Palette</string>
+    <string name="live_camera_no_palettes">Aucune palette disponible.</string>
+    <string name="live_camera_palette_error">Cette palette n’est pas valide.</string>
+    <string name="live_torch_off">Flash éteint</string>
+    <string name="live_torch_on">Flash allumé</string>
+    <string name="live_torch_unavailable">Flash du téléphone indisponible</string>
+    <string name="live_torch_error">Erreur du flash du téléphone : %1$s</string>
     <string name="live_video_stop">Arrêter l’enregistrement</string>
     <string name="live_video_saving">Enregistrement de la vidéo…</string>
     <string name="live_video_saved">Vidéo enregistrée : %1$s</string>
     <string name="live_video_error">Échec de l’enregistrement vidéo : %1$s</string>
     <string name="live_videos_title">Vidéos live</string>
+    <string name="live_videos_previous">Vidéos précédentes</string>
+    <string name="live_videos_next">Vidéos suivantes</string>
+    <string name="live_videos_page">%1$d / %2$d</string>
+    <string name="live_video_thumbnail">Ouvrir la vidéo live %1$s</string>
     <string name="live_videos_empty">Aucune vidéo live trouvée.</string>
     <string name="live_videos_load_error">Impossible de charger les vidéos : %1$s</string>
     <string name="live_videos_open_error">Impossible d’ouvrir la vidéo : %1$s</string>

@@ -21,6 +21,7 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.content.res.Resources;
 import android.graphics.Color;
+import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import com.mraulio.gbcameramanager.utils.AppTask;
@@ -68,6 +69,7 @@ import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.ui.gbstorage.GoogleDriveSyncManager;
 import com.mraulio.gbcameramanager.ui.importFile.JsonReader;
+import com.mraulio.gbcameramanager.ui.usbserial.CameraUsbDevices;
 
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -85,6 +87,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     NavController mNavController;
     boolean mAnyImage = true;
     boolean mOpenedFromUsb = false;
+    private boolean autoCameraOnLaunch;
     LoadingDialog mLoadDialog;
     public static boolean pressBack = true;
     public static boolean doneLoading = false;
@@ -216,6 +219,8 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 .build();
 
         handleIncomingIntent(getIntent());
+        autoCameraOnLaunch = savedInstanceState == null
+                && Intent.ACTION_MAIN.equals(getIntent().getAction());
 
 
         binding = ActivityMainBinding.inflate(getLayoutInflater());
@@ -331,15 +336,32 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     }
 
     private void openingFromIntent(NavController navController) {
-
         if (openedFromFile) {
             Bundle bundle = new Bundle();
             bundle.putString("fileUri", mUri.toString());
             navController.navigate(R.id.nav_import, bundle);
             openedFromFile = false;
+            autoCameraOnLaunch = false;
         } else if (mOpenedFromUsb) {
-            navController.navigate(R.id.nav_usbserial);
+            UsbDevice device = getIntent().getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            if (CameraUsbDevices.isCandidate(device)) {
+                Bundle args = new Bundle();
+                args.putString("cameraUsbDeviceName", device.getDeviceName());
+                navController.navigate(R.id.nav_camera, args);
+            } else {
+                navController.navigate(R.id.nav_usbserial);
+            }
             mOpenedFromUsb = false;
+            autoCameraOnLaunch = false;
+        } else if (autoCameraOnLaunch) {
+            NavDestination current = navController.getCurrentDestination();
+            UsbManager usbManager = (UsbManager) getSystemService(Context.USB_SERVICE);
+            if (CameraUsbDevices.shouldAutoOpen(autoCameraOnLaunch,
+                    current != null && current.getId() == R.id.nav_gallery,
+                    CameraUsbDevices.hasCandidate(usbManager))) {
+                navController.navigate(R.id.nav_camera);
+            }
+            autoCameraOnLaunch = false;
         }
     }
 

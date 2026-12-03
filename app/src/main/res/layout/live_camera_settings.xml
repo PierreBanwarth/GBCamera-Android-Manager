@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/layoutGbxCartLiveSettings"
+    android:layout_width="match_parent"
+    android:layout_height="220dp"
+    android:layout_gravity="bottom"
+    android:background="#F2252525"
+    android:fillViewport="true"
+    android:visibility="gone">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="10dp"
+        android:theme="@style/ThemeOverlay.MaterialComponents.Dark">
+
+        <Button
+            android:id="@+id/btnLiveCameraDefaultPreset"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/live_camera_default_preset" />
+        <CheckBox
+            android:id="@+id/cbGbxCartLiveCameraAuto"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/live_camera_auto" />
+        <CheckBox
+            android:id="@+id/cbLiveVideoMicrophone"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/live_video_microphone" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/live_effect_title" />
+        <RadioGroup
+            android:id="@+id/liveEffectMode"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checkedButton="@id/liveEffectNone">
+            <RadioButton
+                android:id="@+id/liveEffectNone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/live_effect_none" />
+            <RadioButton
+                android:id="@+id/liveEffectFade"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/live_effect_fade" />
+            <RadioButton
+                android:id="@+id/liveEffectTrail"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="@string/live_effect_trail" />
+        </RadioGroup>
+        <TextView
+            android:id="@+id/liveEffectStrengthLabel"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/live_effect_strength_initial" />
+        <SeekBar
+            android:id="@+id/liveEffectStrength"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:max="100"
+            android:progress="50"
+            android:contentDescription="@string/live_effect_strength_accessibility" />
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/live_effect_recording_hint"
+            android:textSize="12sp" />
+        <CheckBox
+            android:id="@+id/cbGbxCartLiveCameraExposureSnap"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="@string/live_camera_exposure_snap" />
+        <TextView
+            android:id="@+id/tvGbxCartLiveCameraExposure"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Exposure" />
+        <SeekBar
+            android:id="@+id/sbGbxCartLiveCameraExposure"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/tvGbxCartLiveCameraGain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Gain" />
+        <SeekBar
+            android:id="@+id/sbGbxCartLiveCameraGain"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/tvGbxCartLiveCameraVoltage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Voltage out" />
+        <SeekBar
+            android:id="@+id/sbGbxCartLiveCameraVoltage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <TextView
+            android:id="@+id/tvGbxCartLiveCameraContrast"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="Contrast" />
+        <SeekBar
+            android:id="@+id/sbGbxCartLiveCameraContrast"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content" />
+        <CheckBox
+            android:id="@+id/cbGbxCartLiveCameraDitherHigh"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checked="true"
+            android:text="@string/live_camera_dither_high" />
+    </LinearLayout>
+</ScrollView>

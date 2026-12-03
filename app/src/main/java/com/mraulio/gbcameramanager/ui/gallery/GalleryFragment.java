@@ -44,6 +44,8 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -56,9 +58,11 @@ import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
+import android.media.MediaMetadataRetriever;
 
 import android.os.Bundle;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -69,6 +73,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.GridView;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.NumberPicker;
 import android.widget.RadioButton;
 import android.widget.SeekBar;
@@ -79,6 +84,7 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.TooltipCompat;
 import androidx.fragment.app.Fragment;
+import androidx.core.content.ContextCompat;
 
 import com.flask.colorpicker.ColorPickerView;
 import com.flask.colorpicker.builder.ColorPickerClickListener;
@@ -88,6 +94,7 @@ import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
+import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.ui.gbstorage.GbStorageSyncManager;
 import com.mraulio.gbcameramanager.ui.usbserial.PrintOverArduino;
 import com.mraulio.gbcameramanager.utils.AnimatedGifEncoder;
@@ -129,6 +136,14 @@ import javax.xml.transform.Result;
 import pl.droidsonroids.gif.GifDrawable;
 
 public class GalleryFragment extends Fragment implements SerialInputOutputManager.Listener {
+    private int liveVideoLoadGeneration;
+    private int liveVideoPage;
+    private final BroadcastReceiver liveVideoSavedReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (getView() != null) loadLiveVideoThumbnails(getView());
+        }
+    };
     private static final String MP4_MIME_TYPE = MediaFormat.MIMETYPE_VIDEO_AVC;
     private static final long MP4_CODEC_TIMEOUT_US = 10_000L;
     private static final int MAX_GIF_EXPORT_FRAMES = 200;
@@ -172,6 +187,20 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     public GalleryFragment() {
     }
 
+    @Override
+    public void onStart() {
+        super.onStart();
+        ContextCompat.registerReceiver(requireContext(), liveVideoSavedReceiver,
+                new IntentFilter(LiveCameraRecording.ACTION_VIDEO_SAVED), ContextCompat.RECEIVER_NOT_EXPORTED);
+        if (getView() != null) loadLiveVideoThumbnails(getView());
+    }
+
+    @Override
+    public void onStop() {
+        requireContext().unregisterReceiver(liveVideoSavedReceiver);
+        super.onStop();
+    }
+
     public View onCreateView(@NonNull LayoutInflater inflater,
                              ViewGroup container, Bundle savedInstanceState) {
         galleryActivity = getActivity();
@@ -193,8 +222,16 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         Button btnNextPage = view.findViewById(R.id.btnNextPage);
         Button btnFirstPage = view.findViewById(R.id.btnFirstPage);
         Button btnLastPage = view.findViewById(R.id.btnLastPage);
-        Button btnLiveVideos = view.findViewById(R.id.btnLiveVideos);
-        btnLiveVideos.setOnClickListener(v -> showLiveVideos(btnLiveVideos));
+        view.findViewById(R.id.btnPreviousVideos).setOnClickListener(v -> {
+            if (liveVideoPage > 0) {
+                liveVideoPage--;
+                loadLiveVideoThumbnails(view);
+            }
+        });
+        view.findViewById(R.id.btnNextVideos).setOnClickListener(v -> {
+            liveVideoPage++;
+            loadLiveVideoThumbnails(view);
+        });
 
         tv_page = view.findViewById(R.id.tv_page);
         setTooltip(btnFirstPage, R.string.tooltip_first_page);
@@ -366,53 +403,193 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         return view;
     }
 
-    private void showLiveVideos(Button button) {
-        button.setEnabled(false);
+    private static final class VideoThumbnail {
+        final LiveVideoLibrary.Video video;
+        final Bitmap bitmap;
+
+        VideoThumbnail(LiveVideoLibrary.Video video, Bitmap bitmap) {
+            this.video = video;
+            this.bitmap = bitmap;
+        }
+    }
+
+    private static final class VideoPage {
+        final List<VideoThumbnail> thumbnails;
+        final int page;
+        final int pageCount;
+
+        VideoPage(List<VideoThumbnail> thumbnails, int page, int pageCount) {
+            this.thumbnails = thumbnails;
+            this.page = page;
+            this.pageCount = pageCount;
+        }
+    }
+
+    private void loadLiveVideoThumbnails(View view) {
         Context context = requireContext().getApplicationContext();
-        new AppTask<Void, Void, List<LiveVideoLibrary.Video>>() {
+        int generation = ++liveVideoLoadGeneration;
+        int requestedPage = liveVideoPage;
+        view.findViewById(R.id.btnPreviousVideos).setEnabled(false);
+        view.findViewById(R.id.btnNextVideos).setEnabled(false);
+        new AppTask<Void, Void, VideoPage>() {
             @Override
-            protected List<LiveVideoLibrary.Video> doInBackground(Void... params) {
+            protected VideoPage doInBackground(Void... params) {
+                List<VideoThumbnail> result = new ArrayList<>();
                 try {
-                    return LiveVideoLibrary.load(context);
+                    List<LiveVideoLibrary.Video> videos = LiveVideoLibrary.load(context);
+                    int page = LiveVideoPaging.clampPage(requestedPage, videos.size());
+                    int start = page * LiveVideoPaging.PAGE_SIZE;
+                    int end = Math.min(start + LiveVideoPaging.PAGE_SIZE, videos.size());
+                    for (int i = start; i < end; i++) {
+                        LiveVideoLibrary.Video video = videos.get(i);
+                        Bitmap thumbnail = null;
+                        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                        try {
+                            retriever.setDataSource(context, video.uri);
+                            thumbnail = retriever.getFrameAtTime(0);
+                        } catch (IllegalArgumentException | SecurityException | IllegalStateException e) {
+                            Log.w("GalleryFragment", "Could not read video thumbnail " + video.uri, e);
+                        } finally {
+                            try {
+                                retriever.release();
+                            } catch (IOException e) {
+                                Log.w("GalleryFragment", "Could not release video thumbnail reader", e);
+                            }
+                        }
+                        result.add(new VideoThumbnail(video, thumbnail));
+                    }
+                    return new VideoPage(result, page, LiveVideoPaging.pageCount(videos.size()));
                 } catch (IOException e) {
                     throw new IllegalStateException(e);
                 }
             }
 
             @Override
-            protected void onPostExecute(List<LiveVideoLibrary.Video> videos) {
-                if (!isAdded() || getView() == null || getView().findViewById(R.id.btnLiveVideos) != button) return;
-                button.setEnabled(true);
-                if (videos.isEmpty()) {
-                    toast(context, getString(R.string.live_videos_empty));
-                    return;
+            protected void onPostExecute(VideoPage result) {
+                if (!isAdded() || getView() != view || generation != liveVideoLoadGeneration) return;
+                liveVideoPage = result.page;
+                LinearLayout container = view.findViewById(R.id.liveVideoThumbnails);
+                container.removeAllViews();
+                int size = Math.round(100 * getResources().getDisplayMetrics().density);
+                int margin = Math.round(5 * getResources().getDisplayMetrics().density);
+                for (VideoThumbnail item : result.thumbnails) {
+                    android.widget.FrameLayout tile = new android.widget.FrameLayout(requireContext());
+                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(size, size);
+                    params.setMargins(0, 0, margin, 0);
+                    container.addView(tile, params);
+                    ImageView image = new ImageView(requireContext());
+                    image.setBackgroundColor(Color.DKGRAY);
+                    image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                    if (item.bitmap != null) image.setImageBitmap(item.bitmap);
+                    tile.addView(image, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                    TextView play = new TextView(requireContext());
+                    play.setText("▶");
+                    play.setTextColor(Color.WHITE);
+                    play.setTextSize(28);
+                    play.setGravity(android.view.Gravity.CENTER);
+                    play.setBackgroundColor(0x66000000);
+                    tile.addView(play, new android.widget.FrameLayout.LayoutParams(-1, -1));
+                    tile.setContentDescription(getString(R.string.live_video_thumbnail, item.video.name));
+                    tile.setOnClickListener(v -> showLiveVideoActions(context, item.video));
                 }
-                String[] names = new String[videos.size()];
-                for (int i = 0; i < videos.size(); i++) names[i] = videos.get(i).name;
-                new AlertDialog.Builder(requireContext())
-                        .setTitle(R.string.live_videos_title)
-                        .setItems(names, (dialog, position) -> {
-                            Intent intent = new Intent(Intent.ACTION_VIEW);
-                            intent.setDataAndType(videos.get(position).uri, "video/mp4");
-                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                            try {
-                                startActivity(intent);
-                            } catch (ActivityNotFoundException | SecurityException e) {
-                                toast(context, getString(R.string.live_videos_open_error, e.getMessage()));
-                            }
-                        })
-                        .setNegativeButton(R.string.dialog_close_button, null)
-                        .show();
+                view.findViewById(R.id.liveVideoSection).setVisibility(result.pageCount == 0 ? GONE : VISIBLE);
+                view.findViewById(R.id.btnPreviousVideos).setEnabled(result.page > 0);
+                view.findViewById(R.id.btnNextVideos).setEnabled(result.page + 1 < result.pageCount);
+                int pageControlVisibility = result.pageCount > 1 ? VISIBLE : GONE;
+                view.findViewById(R.id.btnPreviousVideos).setVisibility(pageControlVisibility);
+                view.findViewById(R.id.btnNextVideos).setVisibility(pageControlVisibility);
+                view.findViewById(R.id.tvVideoPage).setVisibility(pageControlVisibility);
+                ((TextView) view.findViewById(R.id.tvVideoPage)).setText(
+                        getString(R.string.live_videos_page, result.page + 1, result.pageCount));
+                ((android.widget.HorizontalScrollView) view.findViewById(R.id.liveVideoScroll)).scrollTo(0, 0);
             }
 
             @Override
             protected void onError(Throwable error) {
-                if (!isAdded() || getView() == null || getView().findViewById(R.id.btnLiveVideos) != button) return;
-                button.setEnabled(true);
-                Throwable cause = error.getCause() == null ? error : error.getCause();
-                toast(context, getString(R.string.live_videos_load_error, cause.getMessage()));
+                Log.e("GalleryFragment", "Could not load live videos", error);
+                if (isAdded() && getView() == view && generation == liveVideoLoadGeneration) {
+                    view.findViewById(R.id.liveVideoSection).setVisibility(GONE);
+                    Throwable cause = error.getCause() == null ? error : error.getCause();
+                    toast(context, getString(R.string.live_videos_load_error, cause.getMessage()));
+                }
             }
         }.execute();
+    }
+
+    private void showLiveVideoActions(Context context, LiveVideoLibrary.Video video) {
+        String[] actions = {getString(R.string.live_video_play), getString(R.string.live_video_extract)};
+        new AlertDialog.Builder(requireContext())
+                .setTitle(video.name)
+                .setItems(actions, (dialog, which) -> {
+                    if (which == 0) openLiveVideo(context, video);
+                    else showVideoFramePicker(context, video);
+                })
+                .show();
+    }
+
+    private void showVideoFramePicker(Context context, LiveVideoLibrary.Video video) {
+        View content = getLayoutInflater().inflate(R.layout.live_video_frame_picker, null);
+        android.widget.VideoView player = content.findViewById(R.id.liveVideoFramePlayer);
+        android.widget.MediaController controls = new android.widget.MediaController(requireContext());
+        controls.setAnchorView(player);
+        player.setMediaController(controls);
+        player.setVideoURI(video.uri);
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.live_video_extract)
+                .setView(content)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.live_video_frame_save, null)
+                .create();
+        player.setOnErrorListener((mediaPlayer, what, extra) -> {
+            toast(context, getString(R.string.live_video_frame_error, "MediaPlayer " + what + "/" + extra));
+            dialog.dismiss();
+            return true;
+        });
+        dialog.setOnDismissListener(ignored -> player.stopPlayback());
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                long timestamp = player.getCurrentPosition() * 1000L;
+                player.pause();
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
+                new AppTask<Void, Void, String>() {
+                    @Override
+                    protected String doInBackground(Void... params) {
+                        try {
+                            return LiveVideoFrameExporter.export(context, video.uri, timestamp);
+                        } catch (IOException e) {
+                            throw new IllegalStateException(e);
+                        }
+                    }
+
+                    @Override
+                    protected void onPostExecute(String location) {
+                        dialog.dismiss();
+                        toast(context, context.getString(R.string.live_video_frame_saved, location));
+                    }
+
+                    @Override
+                    protected void onError(Throwable error) {
+                        Log.e("GalleryFragment", "Could not extract video frame", error);
+                        Throwable cause = error.getCause() == null ? error : error.getCause();
+                        toast(context, context.getString(R.string.live_video_frame_error, cause.getMessage()));
+                        if (dialog.isShowing()) dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
+                    }
+                }.execute();
+            });
+        });
+        dialog.show();
+        player.start();
+    }
+
+    private void openLiveVideo(Context context, LiveVideoLibrary.Video video) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(video.uri, "video/mp4");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException e) {
+            toast(context, getString(R.string.live_videos_open_error, e.getMessage()));
+        }
     }
 
     private static void updateTitleText() {
