@@ -6,9 +6,9 @@ import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.btnDelS
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.cbDeleted;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.cbLastSeen;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.layoutCb;
-import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.readSav;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.showImages;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.magicIsReal;
+import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.hasPhotoRollMagic;
 
 import android.content.Context;
 import android.graphics.Bitmap;
@@ -27,21 +27,17 @@ import com.mraulio.gbcameramanager.utils.Utils;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.io.OutputStream;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.text.SimpleDateFormat;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
-import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -54,7 +50,7 @@ public class GBxCartCommands {
 
     private static final int TIMEOUT = 2000;
         private static final int CAMERA_TIMEOUT = 10000;
-        private static final int CAMERA_CLOCK_TOGGLES_PER_POLL = 200000;
+        private static final int CAMERA_CLOCK_TOGGLES_PER_POLL = 35000;
         private static final int CAMERA_READ_CHUNK_SIZE = 64;
             private static final int CAMERA_LIVE_FRAME_ADDRESS = 0xA100;
             public static final int CAMERA_LIVE_FRAME_SIZE = 16 * 14 * 16;
@@ -111,9 +107,6 @@ public class GBxCartCommands {
             };
             private static final int[] DITHER_PATTERN_MIX_MIDDLE = new int[] {0x00, 0x08, 0x04, 0x0C, 0x0D, 0x01, 0x09, 0x05, 0x06, 0x0E, 0x02, 0x0A, 0x0B, 0x07, 0x0F, 0x03};
             private static final int[] DITHER_PATTERN_MIX_HIGH = new int[] {0x00, 0x0A, 0x07, 0x0D, 0x01, 0x0B, 0x04, 0x0E, 0x02, 0x08, 0x05, 0x0F, 0x03, 0x09, 0x06, 0x0C};
-    private static FileOutputStream fos = null;
-    private static BufferedOutputStream bos = null;
-
     private static int firmwareVersion = -1;
     public static boolean powerControlSupport = false;
     public static boolean bootloaderResetSupport = false;
@@ -130,13 +123,16 @@ public class GBxCartCommands {
     }
 
     private static void diagnostic(int priority, String tag, String message, Throwable throwable) {
+        if (priority == Log.DEBUG && !Log.isLoggable(TAG, Log.DEBUG)) {
+            return;
+        }
         String line = "[" + tag + "] " + message;
         Log.println(priority, TAG, line);
         if (throwable != null) {
             Log.println(priority, TAG, Log.getStackTraceString(throwable));
         }
         DiagnosticListener listener = diagnosticListener;
-        if (listener != null) {
+        if (listener != null && priority != Log.DEBUG) {
             listener.onDiagnostic(line + (throwable == null ? "" : "\n" + throwable));
         }
     }
@@ -424,12 +420,16 @@ public class GBxCartCommands {
             diagnostic(Log.DEBUG, "ACK", "Waiting for 0x01 or 0x03 (timeout=" + TIMEOUT + "ms)", null);
             int len = port.read(ack, TIMEOUT);
             if (len > 0) {
-                diagnostic(Log.DEBUG, "ACK", "RX packet " + bytesToHex(ack, len), null);
+                if (Log.isLoggable(TAG, Log.DEBUG)) {
+                    diagnostic(Log.DEBUG, "ACK", "RX packet " + bytesToHex(ack, len), null);
+                }
                 for (int index = 0; index < len; index++) {
                     int value = ack[index] & 0xFF;
                     if (value == 0x01 || value == 0x03) {
-                        diagnostic(Log.DEBUG, "ACK", "Valid ACK 0x"
-                                + String.format(Locale.ROOT, "%02X", value) + " at byte " + index, null);
+                        if (Log.isLoggable(TAG, Log.DEBUG)) {
+                            diagnostic(Log.DEBUG, "ACK", "Valid ACK 0x"
+                                    + String.format(Locale.ROOT, "%02X", value) + " at byte " + index, null);
+                        }
                         return true;
                     }
                 }
@@ -508,7 +508,9 @@ public class GBxCartCommands {
     }
 
     private static boolean setFwVariable(String key, int value, UsbSerialPort port, Context context) {
-        diagnostic(Log.DEBUG, "Variable", "Set " + key + " = 0x" + String.format(Locale.ROOT, "%08X", value), null);
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            diagnostic(Log.DEBUG, "Variable", "Set " + key + " = 0x" + String.format(Locale.ROOT, "%08X", value), null);
+        }
         int size = 0;
         int keyInt = 0;
         boolean found = false;
@@ -542,9 +544,11 @@ public class GBxCartCommands {
         bb.putInt(keyInt);
         bb.putInt(value);
         byte[] byteArray = bb.array();
-        diagnostic(Log.DEBUG, "Variable", "TX " + bytesToHex(byteArray, byteArray.length)
-                + " (key=0x" + String.format(Locale.ROOT, "%02X", keyInt) + ", bytes=" + size
-                + ", firmware=" + firmwareVersion + ")", null);
+        if (Log.isLoggable(TAG, Log.DEBUG)) {
+            diagnostic(Log.DEBUG, "Variable", "TX " + bytesToHex(byteArray, byteArray.length)
+                    + " (key=0x" + String.format(Locale.ROOT, "%02X", keyInt) + ", bytes=" + size
+                    + ", firmware=" + firmwareVersion + ")", null);
+        }
 
         try {
             if (firmwareVersion < 0) {
@@ -594,27 +598,57 @@ public class GBxCartCommands {
     public static String ReadRomName(UsbSerialPort port, Context context, TextView tv) {
         diagnostic(Log.INFO, "ROM Name", "Starting 16-byte cartridge title read at 0x0134", null);
         try {
-            if (!setFwVariable("TRANSFER_SIZE", 0x10, port, context)
-                    || !setFwVariable("DMG_ACCESS_MODE", 1, port, context)
-                    || !setFwVariable("DMG_READ_CS_PULSE", 1, port, context)
-                    || !setFwVariable("ADDRESS", 0x134, port, context)) {
-                throw new IOException("Failed while configuring firmware variables");
+            String maskedTitleCandidate = null;
+            for (int readMethod = 0; readMethod <= 2; readMethod++) {
+                for (int csPulse : new int[]{0, 1}) {
+                    diagnostic(Log.INFO, "ROM Name", "Trying DMG read method " + readMethod
+                            + (readMethod == 0 ? " (RD)" : readMethod == 1 ? " (A15)" : " (SlowA15)")
+                            + ", CS pulse=" + csPulse, null);
+                    if (!setFwVariable("DMG_READ_METHOD", readMethod, port, context)
+                            || !setFwVariable("TRANSFER_SIZE", 0x40, port, context)
+                            || !setFwVariable("DMG_ACCESS_MODE", 1, port, context)
+                            || !writeCommandWithAck("DISABLE_PULLUPS", port, "ROM Name")
+                            || !writeCommandWithAck("DMG_MBC_RESET", port, "ROM Name")
+                            || !setFwVariable("DMG_READ_CS_PULSE", csPulse, port, context)
+                            || !setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)
+                            || !setFwVariable("ADDRESS", 0x100, port, context)) {
+                        throw new IOException("Failed while configuring firmware variables");
+                    }
+                    purgeInput(port);
+                    if (!CartRead_ROM(0x40, port, context, tv)) {
+                        throw new IOException("Failed to issue ROM header read command");
+                    }
+                    byte[] header = readExact(port, 0x40, TIMEOUT);
+                    diagnostic(Log.INFO, "ROM Name", "Header at 0x0100 using method " + readMethod
+                            + ", CS pulse=" + csPulse + ": " + bytesToHex(header, header.length), null);
+                    byte[] data = Arrays.copyOfRange(header, 0x34, 0x44);
+                    String romName = decodePrintableRomTitle(data);
+                    if (romName != null) {
+                        diagnostic(Log.INFO, "ROM Name", "Decoded title with method " + readMethod
+                                + ", CS pulse=" + csPulse + ": \"" + romName + "\"", null);
+                        return romName;
+                    }
+                    byte[] withoutStuckD7 = Arrays.copyOf(data, data.length);
+                    for (int index = 0; index < withoutStuckD7.length; index++) {
+                        withoutStuckD7[index] &= 0x7F;
+                    }
+                    String maskedTitle = decodePrintableRomTitle(withoutStuckD7);
+                    if (maskedTitle != null) {
+                        maskedTitleCandidate = maskedTitle;
+                        diagnostic(Log.WARN, "ROM Name", "D7-stuck title detected with method " + readMethod
+                                + ", CS pulse=" + csPulse + ": \"" + maskedTitle + "\"", null);
+                    } else if (isAllZero(data)) {
+                        diagnostic(Log.WARN, "ROM Name", "Method " + readMethod + ", CS pulse=" + csPulse
+                                + " returned an all-zero title", null);
+                    }
+                }
             }
-            purgeInput(port);
-            if (!CartRead_ROM(0x10, port, context, tv)) {
-                throw new IOException("Failed to issue ROM read command");
+            if (maskedTitleCandidate != null) {
+                diagnostic(Log.WARN, "ROM Name", "D7 remained stuck high in every read mode; using recovered title \""
+                        + maskedTitleCandidate + "\" for identification", null);
+                return maskedTitleCandidate;
             }
-            byte[] data = readExact(port, 0x10, TIMEOUT);
-            if (isAllZero(data)) {
-                throw new IOException("Cartridge returned 16 zero bytes. Set the physical switch to the Photo ROM / flash side, then unplug and reconnect the GBFlash");
-            }
-            diagnostic(Log.INFO, "ROM Name", "RX 16 byte(s): " + bytesToHex(data, data.length), null);
-            String romName = new String(data, StandardCharsets.US_ASCII).replace('\0', ' ').trim();
-            if (romName.isEmpty()) {
-                throw new IOException("Cartridge title payload is empty; check the physical ROM/Camera switch");
-            }
-            diagnostic(Log.INFO, "ROM Name", "Decoded title: \"" + romName + "\"", null);
-            return romName;
+            throw new IOException("All DMG read methods and CS pulse modes returned an invalid cartridge header/title at 0x0100");
         } catch (Exception e) {
             diagnostic(Log.ERROR, "ROM Name", "Detection failed; reconnect the GBFlash and retry", e);
             return "";
@@ -628,6 +662,38 @@ public class GBxCartCommands {
             }
         }
         return true;
+    }
+
+    private static String decodePrintableRomTitle(byte[] data) {
+        StringBuilder result = new StringBuilder();
+        for (byte value : data) {
+            int character = value & 0xFF;
+            if (character == 0) {
+                break;
+            }
+            if (character < 0x20 || character > 0x7E) {
+                return null;
+            }
+            result.append((char) character);
+        }
+        String title = result.toString().trim();
+        return title.length() >= 3 ? title : null;
+    }
+
+    private static boolean writeCommandWithAck(String commandName, UsbSerialPort port, String tag) {
+        int command = GBxCartConstants.DEVICE_CMD.get(commandName);
+        diagnostic(Log.INFO, tag, commandName + " TX 0x"
+                + String.format(Locale.ROOT, "%02X", command & 0xFF), null);
+        try {
+            port.write(new byte[]{(byte) command}, TIMEOUT);
+            if (firmwareVersion >= 12 && !waitForAck(port)) {
+                return false;
+            }
+            return true;
+        } catch (Exception e) {
+            diagnostic(Log.ERROR, tag, commandName + " failed", e);
+            return false;
+        }
     }
 
     public static void Cart_write(int address, int value, UsbSerialPort port, Context context) {
@@ -667,7 +733,9 @@ public class GBxCartCommands {
     }
 
     private static void writeRomRegister(int address, int value, UsbSerialPort port, Context context) throws Exception {
-        setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context);
+        if (!setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)) {
+            throw new IOException("Could not configure ROM register write");
+        }
         ByteBuffer bb = ByteBuffer.allocate(6);
         bb.order(ByteOrder.BIG_ENDIAN);
         bb.put((byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_WRITE") & 0xFF));
@@ -680,11 +748,15 @@ public class GBxCartCommands {
     }
 
     private static void writeSramWindow(int address, byte[] data, UsbSerialPort port, Context context) throws Exception {
-        setFwVariable("DMG_WRITE_CS_PULSE", 1, port, context);
-        setFwVariable("TRANSFER_SIZE", 1, port, context);
+        if (!setFwVariable("DMG_WRITE_CS_PULSE", 1, port, context)
+                || !setFwVariable("TRANSFER_SIZE", 1, port, context)) {
+            throw new IOException("Could not configure camera register write");
+        }
         byte[] command = new byte[] {(byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_WRITE_SRAM") & 0xFF)};
         for (int index = 0; index < data.length; index++) {
-            setFwVariable("ADDRESS", address + index, port, context);
+            if (!setFwVariable("ADDRESS", address + index, port, context)) {
+                throw new IOException("Could not set camera register address");
+            }
             port.write(command, TIMEOUT);
             port.write(new byte[] {data[index]}, TIMEOUT);
             if (firmwareVersion >= 12 && !waitForAck(port)) {
@@ -694,30 +766,34 @@ public class GBxCartCommands {
     }
 
     private static byte[] readSramWindow(int address, int length, UsbSerialPort port, Context context) throws Exception {
-        if (length > CAMERA_READ_CHUNK_SIZE) {
-            ByteArrayOutputStream output = new ByteArrayOutputStream(length);
-            int offset = 0;
-            while (offset < length) {
-                if (Thread.currentThread().isInterrupted()) {
-                    throw new InterruptedException("Live camera capture interrupted");
-                }
-                int chunkLength = Math.min(CAMERA_READ_CHUNK_SIZE, length - offset);
-                output.write(readSramWindow(address + offset, chunkLength, port, context));
-                offset += chunkLength;
-            }
-            return output.toByteArray();
+        // LK L15 streams large reads internally; keep the conservative size for older firmware.
+        int maxTransfer = firmwareVersion >= 15 ? CAMERA_LIVE_FRAME_SIZE : CAMERA_READ_CHUNK_SIZE;
+        int transferSize = Math.min(maxTransfer, length);
+        if (!setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)
+                || !setFwVariable("TRANSFER_SIZE", transferSize, port, context)
+                || !setFwVariable("ADDRESS", 0xA000 + address, port, context)
+                || !setFwVariable("DMG_ACCESS_MODE", 3, port, context)
+                || !setFwVariable("DMG_READ_CS_PULSE", 1, port, context)) {
+            throw new IOException("Could not configure camera SRAM read");
         }
-
-        setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context);
-        setFwVariable("TRANSFER_SIZE", length, port, context);
-        setFwVariable("ADDRESS", 0xA000 + address, port, context);
-        setFwVariable("DMG_ACCESS_MODE", 3, port, context);
-        setFwVariable("DMG_READ_CS_PULSE", 1, port, context);
         purgeInput(port);
-        port.write(new byte[] {(byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ") & 0xFF)}, TIMEOUT);
-        byte[] data = readExact(port, length, CAMERA_TIMEOUT);
-        setFwVariable("DMG_READ_CS_PULSE", 0, port, context);
-        return data;
+        ByteArrayOutputStream output = new ByteArrayOutputStream(length);
+        for (int offset = 0; offset < length; offset += transferSize) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Live camera capture interrupted");
+            }
+            int chunkLength = Math.min(transferSize, length - offset);
+            if (chunkLength != transferSize
+                    && !setFwVariable("TRANSFER_SIZE", chunkLength, port, context)) {
+                throw new IOException("Could not configure final camera SRAM read");
+            }
+            port.write(new byte[] {(byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ") & 0xFF)}, TIMEOUT);
+            output.write(readExact(port, chunkLength, CAMERA_TIMEOUT));
+        }
+        if (!setFwVariable("DMG_READ_CS_PULSE", 0, port, context)) {
+            throw new IOException("Could not finish camera SRAM read");
+        }
+        return output.toByteArray();
     }
 
     private static byte readSramByte(int address, UsbSerialPort port, Context context) throws Exception {
@@ -743,10 +819,6 @@ public class GBxCartCommands {
         writeRomRegister(0x4000, 0x10, port, context);
     }
 
-    private static void initializeLiveCamera(UsbSerialPort port, Context context) throws Exception {
-        initializeLiveCamera(port, context, LiveCameraSettings.defaultSettings());
-    }
-
     private static void initializeLiveCamera(UsbSerialPort port, Context context, LiveCameraSettings settings) throws Exception {
         prepareCameraRegisterBank(port, context);
         writeSramWindow(0xA001, settings.constrain().toParameterRegisters(), port, context);
@@ -754,15 +826,18 @@ public class GBxCartCommands {
         writeRomRegister(0x0000, 0x00, port, context);
     }
 
-    private static byte[] captureLiveCameraFrame(UsbSerialPort port, Context context) throws Exception {
-        return captureLiveCameraFrame(port, context, LiveCameraSettings.defaultSettings());
-    }
-
-    private static byte[] captureLiveCameraFrame(UsbSerialPort port, Context context, LiveCameraSettings settings) throws Exception {
+    private static byte[] captureLiveCameraFrame(UsbSerialPort port, Context context, LiveCameraSettings settings,
+                                                  byte[] previousParameters, byte[] previousDither) throws Exception {
         LiveCameraSettings constrained = settings.constrain();
         prepareCameraRegisterBank(port, context);
-        writeSramWindow(0xA001, constrained.toParameterRegisters(), port, context);
-        writeSramWindow(0xA006, constrained.createDitherPatternRegisters(), port, context);
+        byte[] parameters = constrained.toParameterRegisters();
+        byte[] dither = constrained.createDitherPatternRegisters();
+        if (!Arrays.equals(parameters, previousParameters)) {
+            writeSramWindow(0xA001, parameters, port, context);
+        }
+        if (!Arrays.equals(dither, previousDither)) {
+            writeSramWindow(0xA006, dither, port, context);
+        }
         writeSramWindow(0xA000, new byte[] {0x01}, port, context);
 
         long deadline = System.currentTimeMillis() + CAMERA_TIMEOUT;
@@ -796,8 +871,10 @@ public class GBxCartCommands {
             byte[] buffer = new byte[Math.min(remaining, 4096)];
             int read = port.read(buffer, Math.max(1, (int) (deadline - System.currentTimeMillis())));
             if (read > 0) {
-                diagnostic(Log.DEBUG, "Read", "RX chunk " + read + " byte(s) at offset " + offset
-                        + ": " + bytesToHex(buffer, read), null);
+                if (Log.isLoggable(TAG, Log.DEBUG)) {
+                    diagnostic(Log.DEBUG, "Read", "RX chunk " + read + " byte(s) at offset " + offset
+                            + ": " + bytesToHex(buffer, read), null);
+                }
                 System.arraycopy(buffer, 0, output, offset, Math.min(read, remaining));
                 offset += Math.min(read, remaining);
                 deadline = System.currentTimeMillis() + timeout;
@@ -977,12 +1054,15 @@ public class GBxCartCommands {
         private final Context context;
         private final LiveCameraSettingsController settingsController;
         private final LiveCameraProgressListener progressListener;
+        private final LiveCameraRecording recording;
 
-        public LiveCameraAsyncTask(UsbSerialPort port, Context context, LiveCameraSettingsController settingsController, LiveCameraProgressListener progressListener) {
+        public LiveCameraAsyncTask(UsbSerialPort port, Context context, LiveCameraSettingsController settingsController,
+                                   LiveCameraProgressListener progressListener, LiveCameraRecording recording) {
             this.port = port;
             this.context = context;
             this.settingsController = settingsController;
             this.progressListener = progressListener;
+            this.recording = recording;
         }
 
         @Override
@@ -995,22 +1075,37 @@ public class GBxCartCommands {
                 setCartType(port, context);
                 powerOn(port, context);
                 initializeLiveCamera(port, context, settings);
+                byte[] previousParameters = settings.toParameterRegisters();
+                byte[] previousDither = settings.createDitherPatternRegisters();
+                long fpsStart = android.os.SystemClock.elapsedRealtime();
+                int fpsFrames = 0;
+                double fps = 0;
 
                 while (!isCancelled() && !Thread.currentThread().isInterrupted()) {
                     if (!settingsController.isAutomaticAdjustmentEnabled()) {
                         settings = settingsController.getSettings().constrain();
                     }
-                    byte[] frame = captureLiveCameraFrame(port, context, settings);
+                    byte[] frame = captureLiveCameraFrame(port, context, settings, previousParameters, previousDither);
+                    long captureTimeUs = android.os.SystemClock.elapsedRealtimeNanos() / 1000;
+                    previousParameters = settings.toParameterRegisters();
+                    previousDither = settings.createDitherPatternRegisters();
                     frameCount++;
+                    fpsFrames++;
+                    long elapsed = android.os.SystemClock.elapsedRealtime() - fpsStart;
+                    if (elapsed >= 1000) {
+                        fps = fpsFrames * 1000.0 / elapsed;
+                        fpsFrames = 0;
+                        fpsStart += elapsed;
+                    }
                     Bitmap bitmap = renderLiveCameraFrame(frame);
-                    String status = frameStats(frame, frameCount);
+                    recording.onFrame(bitmap, captureTimeUs);
+                    String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f FPS", fps);
                     if (settingsController.isAutomaticAdjustmentEnabled()) {
                         settings = adjustLiveCameraSettings(frame, settings).constrain();
                         settingsController.onAutomaticSettings(settings);
                         status += "\nAuto: " + settings.exposureMicroseconds + " us";
                     }
                     publishProgress(new LiveCameraProgress(bitmap, Arrays.copyOf(frame, frame.length), status, frameCount, settings));
-                    delay(50);
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -1018,6 +1113,7 @@ public class GBxCartCommands {
                 Log.e(TAG, "Live camera failed", e);
                 publishProgress(new LiveCameraProgress(null, null, "GBxCart live camera error: " + e, frameCount, settings));
             } finally {
+                recording.finish();
                 try {
                     powerOff(port, context);
                 } catch (Exception ignored) {
@@ -1067,6 +1163,14 @@ public class GBxCartCommands {
 
         @Override
         protected Void doInBackground(Void... voids) {
+            try {
+                return dumpRom();
+            } finally {
+                powerOff(port, context);
+            }
+        }
+
+        private Void dumpRom() {
             //DUMP 1 MB ROM file
             LocalDateTime now = null;
             if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -1088,54 +1192,45 @@ public class GBxCartCommands {
             }
 
             UsbSerialFragment.photoFolder = new File(Utils.PHOTO_DUMPS_FOLDER, folderName);
-            //I create the new directory if it doesn't exists
-            try {
-                if (!UsbSerialFragment.photoFolder.exists() && !UsbSerialFragment.photoFolder.mkdirs()) {
-                    throw new IllegalStateException("Couldn't create dir: " + UsbSerialFragment.photoFolder);
-                }
-            } catch (Exception e) {
-//                Toast toast = Toast.makeText(context, "Error making directory: " + e.toString(), Toast.LENGTH_SHORT);
-//                toast.show();
+            if (!UsbSerialFragment.photoFolder.exists() && !UsbSerialFragment.photoFolder.mkdirs()) {
+                throw new IllegalStateException("Couldn't create dir: " + UsbSerialFragment.photoFolder);
             }
             File file = new File(UsbSerialFragment.photoFolder, fileName);
-            // create the new file inside the directory
-            try {
-                if (!file.createNewFile()) {
-                    throw new IllegalStateException("Couldn't create file: " + file);
-                }
-            } catch (Exception e) {
-//                Toast toast = Toast.makeText(context, "Error making file: " + e.toString(), Toast.LENGTH_SHORT);
-//                toast.show();
+
+            if (!writeCommandWithAck("DISABLE_PULLUPS", port, "PHOTO ROM")
+                    || !writeCommandWithAck("DMG_MBC_RESET", port, "PHOTO ROM")) {
+                throw new IllegalStateException("Could not initialize Photo! cartridge ROM read");
+            }
+            if (!setFwVariable("TRANSFER_SIZE", 64, port, context)
+                    || !setFwVariable("DMG_ACCESS_MODE", 1, port, context)
+                    || !setFwVariable("DMG_READ_CS_PULSE", 0, port, context)
+                    || !setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)) {
+                throw new IllegalStateException("Could not configure PHOTO! ROM read");
             }
 
-            setFwVariable("TRANSFER_SIZE", 64, port, context);
-            setFwVariable("DMG_ACCESS_MODE", 1, port, context);
-            setFwVariable("DMG_READ_CS_PULSE", 1, port, context);
-
-            try {
-                fos = new FileOutputStream(file);
-                bos = new BufferedOutputStream(fos);
+            try (BufferedOutputStream output = new BufferedOutputStream(new FileOutputStream(file))) {
 
                 int bytesPerBank = 0x4000; // 16 KiB
                 int transferSize = 64;
                 int chunksPerBank = bytesPerBank / transferSize;
 
-                setFwVariable("DMG_READ_CS_PULSE", 1, port, context);
-                setFwVariable("DMG_ACCESS_MODE", 1, port, context); // MODE_ROM_READ
-                setFwVariable("TRANSFER_SIZE", transferSize, port, context);
-
                 int totalIterations = 64 * chunksPerBank;
                 int currentIteration = 0;
+                int lastProgress = -1;
 
                 for (int bank = 0; bank < 64; bank++) {
                     // Select ROM bank
-                    Cart_write(0x2100, bank, port, context);
+                    writeRomRegister(0x2000, bank, port, context);
 
                     // First bank starts at 0, others at 0x4000
                     if (bank == 0) {
-                        setFwVariable("ADDRESS", 0x0000, port, context);
+                        if (!setFwVariable("ADDRESS", 0x0000, port, context)) {
+                            throw new IOException("Could not set ROM bank 0 address");
+                        }
                     } else {
-                        setFwVariable("ADDRESS", 0x4000, port, context);
+                        if (!setFwVariable("ADDRESS", 0x4000, port, context)) {
+                            throw new IOException("Could not set ROM bank " + bank + " address");
+                        }
                     }
 
                     for (int j = 0; j < chunksPerBank; j++) {
@@ -1144,86 +1239,68 @@ public class GBxCartCommands {
                         byte[] cmd = new byte[]{ (byte)(cmdInt & 0xFF) };
                         port.write(cmd, TIMEOUT);
 
-                        byte[] buffer = new byte[transferSize];
                         int total = 0;
-
-                        if (firmwareVersion >= 12) { // L12+
-                            while (total < transferSize) {
-                                byte[] temp = new byte[64];
-                                int n = port.read(temp, TIMEOUT);
-                                if (n <= 0) break;
-                                System.arraycopy(temp, 0, buffer, total, n);
-                                total += n;
+                        byte[] buffer = new byte[transferSize];
+                        while (total < transferSize) {
+                            byte[] temp = new byte[transferSize - total];
+                            int n = port.read(temp, TIMEOUT);
+                            if (n <= 0) {
+                                throw new IOException("Timed out reading Photo! ROM bank " + bank
+                                        + ", chunk " + j + " (" + total + "/" + transferSize + " bytes)");
                             }
-                        } else { // L2-L11
-                            int len = port.read(buffer, TIMEOUT);
-                            total = (len > 0) ? len : 0;
+                            int copied = Math.min(n, temp.length);
+                            System.arraycopy(temp, 0, buffer, total, copied);
+                            total += copied;
                         }
-
-                        if (total > 0) {
-                            bos.write(buffer, 0, total);
-                        }
+                        output.write(buffer, 0, total);
 
                         currentIteration++;
                         int progress = currentIteration * 100 / totalIterations;
-                        publishProgress(progress, 0);
+                        if (progress != lastProgress) {
+                            publishProgress(progress, 0);
+                            lastProgress = progress;
+                        }
                     }
                 }
-
-                bos.close();
-                tv.append("\n" + tv.getContext().getString(R.string.done_dumping_photo));
-
             } catch (Exception e) {
-                Log.e(TAG, "Full ROM dump failed", e);
-                Utils.toast(context, "Error en FullReadRom\n" + e);
+                throw new IllegalStateException("PHOTO! ROM dump failed", e);
             }
 
             publishProgress(100, 1);
 
             //Now I divide the 1MB file into 8. First will be the gbc rom, next 7 ram files
             int fileSize = (int) file.length();
-            int partSize = fileSize / 8; // Divides the file in 8 parts
-            byte[] buffer = new byte[partSize];
+            if (fileSize != 1024 * 1024) {
+                throw new IllegalStateException("PHOTO! ROM dump incomplete: " + fileSize + " bytes");
+            }
+            int partSize = fileSize / 8; // One program ROM and seven camera rolls.
 
             try (RandomAccessFile reader = new RandomAccessFile(file, "r")) {
                 for (int i = 0; i < 8; i++) {
                     String extension = "";
                     if (i == 0) {
                         extension = ".gbc";
-                    } else extension = ".part_" + i + ".sav";
+                    } else {
+                        extension = ".part_" + i + ".sav";
+                    }
                     File outputFile = new File(UsbSerialFragment.photoFolder, fileName + extension);
 
+                    byte[] partBytes = new byte[partSize];
+                    reader.readFully(partBytes);
                     try (OutputStream writer = new FileOutputStream(outputFile)) {
-                        int bytesRead = 0;
-                        while (bytesRead < partSize && reader.read(buffer) != -1) {
-                            writer.write(buffer);
-                            bytesRead += buffer.length;
-                        }
+                        writer.write(partBytes);
                     }
-                    if (i != 0) {//Because 0 is the actual rom
-                        try (InputStream is = new FileInputStream(outputFile)) {
-                            byte[] bufferAux = new byte[1024];
-                            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-
-                            int read;
-                            while ((read = is.read(bufferAux)) != -1) {
-                                outputStream.write(bufferAux, 0, read);
-                            }
-                            byte[] fileBytes = outputStream.toByteArray();
-
-                            if (magicIsReal(fileBytes)) {
-                                fullRomFileList.add(outputFile);
-                                fullRomFileBytes.add(fileBytes);
-                            } else {
-                                outputFile.delete();
-                            }
-                        } catch (IOException e) {
-                            e.printStackTrace();
+                    if (i != 0) {
+                        if (hasPhotoRollMagic(partBytes)) {
+                            fullRomFileList.add(outputFile);
+                            fullRomFileBytes.add(partBytes);
                         }
+                        Log.i(TAG, "PHOTO! flash slot " + i + ": "
+                                + (hasPhotoRollMagic(partBytes) ? "recognized" : "not recognized"));
                     }
                 }
             } catch (IOException e) {
-                e.printStackTrace();
+                throw new IllegalStateException("Could not split PHOTO! ROM dump", e);
             }
             return null;
         }
@@ -1245,9 +1322,18 @@ public class GBxCartCommands {
             super.onPostExecute(aVoid);
             tv.append("\n" + context.getString(R.string.done_analyzing));
             tv.append("\n" + tv.getContext().getString(R.string.done_dumping_photo));
-            powerOff(port, context);
-
             UsbSerialFragment.readRomSavs();
+            tv.append("\n" + context.getString(R.string.photo_flash_read_hint));
+            if (fullRomFileList.isEmpty()) {
+                tv.append("\n" + context.getString(R.string.photo_no_flash_rolls));
+            }
+        }
+
+        @Override
+        protected void onError(Throwable error) {
+            Log.e(TAG, "PHOTO! ROM dump failed", error);
+            tv.append("\nPHOTO! ROM: " + error);
+            Utils.toast(context, "PHOTO! ROM: " + error.getMessage());
         }
     }
 
@@ -1256,6 +1342,7 @@ public class GBxCartCommands {
         private TextView tv;
         private UsbSerialPort port;
         File latestFile;
+        byte[] savedData;
 
         public ReadRamAsyncTask(UsbSerialPort port, Context context, TextView tv, File latestFile) {
             this.port = port;
@@ -1266,6 +1353,21 @@ public class GBxCartCommands {
 
         @Override
         protected Void doInBackground(Void... voids) {
+            try {
+                if (!powerOff(port, context) || !setCartType(port, context) || !powerOn(port, context)) {
+                    throw new IllegalStateException("Could not initialize cartridge for RAM dump");
+                }
+                Thread.sleep(100);
+                return dumpRam();
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("RAM dump initialization interrupted", e);
+            } finally {
+                powerOff(port, context);
+            }
+        }
+
+        private Void dumpRam() {
             LocalDateTime now = null;
             Date nowDate = new Date();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1290,10 +1392,14 @@ public class GBxCartCommands {
                     throw new IllegalStateException("Couldn't create dir: " + parent);
                 }
             } catch (Exception e) {
-                Log.e(TAG, "Couldn't prepare RAM dump output file", e);
-                Utils.toast(context, "Error making file: " + e);
+                throw new IllegalStateException("Could not prepare RAM dump output file", e);
             }
             //# Enable SRAM access
+            if (!writeCommandWithAck("DISABLE_PULLUPS", port, "SRAM")
+                    || !writeCommandWithAck("DMG_MBC_RESET", port, "SRAM")
+                    || !setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)) {
+                throw new IllegalStateException("Could not initialize cartridge for SRAM dump");
+            }
             Cart_write(0x6000, 0x01, port, context);
             Cart_write(0x0000, 0x0A, port, context);
 
@@ -1302,9 +1408,8 @@ public class GBxCartCommands {
             setFwVariable("DMG_READ_CS_PULSE", 1, port, context);
 
             try {
-                fos = new FileOutputStream(file);
-                bos = new BufferedOutputStream(fos);
                 int totalNonZeroBytes = 0;
+                int lastProgress = -1;
                 for (int i = 0; i < 16; i++) {
                     int bankNonZeroBytes = 0;
                     // Set SRAM bank
@@ -1313,14 +1418,8 @@ public class GBxCartCommands {
                     setFwVariable("ADDRESS", 0xA000, port, context);
                     // Read 8 KiB of SRAM
                     for (int j = 0; j < 128; j++) {
-                        byte[] readLength = new byte[64];
                         CartRead_RAM(j * 64, 64, port, context);
-                        int len = port.read(readLength, TIMEOUT);
-                        if (len <= 0) {
-                            throw new IOException("No SRAM data at bank " + i + ", offset 0x"
-                                    + Integer.toHexString(j * 64));
-                        }
-                        byte[] chunk = Arrays.copyOf(readLength, len);
+                        byte[] chunk = readExact(port, 64, TIMEOUT);
                         for (byte value : chunk) {
                             if (value != 0) {
                                 bankNonZeroBytes++;
@@ -1334,14 +1433,23 @@ public class GBxCartCommands {
                         int currentIteration = i * 128 + j + 1;
                         int progress = currentIteration * 100 / totalIterations;
 
-                        publishProgress(progress);
+                        if (progress != lastProgress) {
+                            publishProgress(progress);
+                            lastProgress = progress;
+                        }
                     }
                     diagnostic(bankNonZeroBytes == 0 ? Log.WARN : Log.DEBUG, "SRAM",
                             "Bank " + i + ": " + bankNonZeroBytes + " non-zero byte(s)", null);
                 }
-                byte[] savedData = outputStream.toByteArray();
-                bos.write(savedData);
-                bos.close();
+                savedData = outputStream.toByteArray();
+                if (savedData.length != 128 * 1024) {
+                    throw new IOException("Incomplete SRAM dump: expected 131072 bytes, received "
+                            + savedData.length);
+                }
+                try (BufferedOutputStream output = new BufferedOutputStream(new FileOutputStream(file))) {
+                    output.write(savedData);
+                }
+                latestFile = file;
                 diagnostic(totalNonZeroBytes == 0 ? Log.ERROR : Log.INFO, "SRAM",
                         "Dump complete: " + savedData.length + " byte(s), "
                                 + totalNonZeroBytes + " non-zero byte(s)"
@@ -1349,8 +1457,7 @@ public class GBxCartCommands {
                                 ? "; check the physical Photo ROM / Camera switch"
                                 : ""), null);
             } catch (Exception e) {
-                Log.e(TAG, "RAM dump failed", e);
-                Utils.toast(context, "Error en READRAM\n" + e);
+                throw new IllegalStateException("RAM dump failed", e);
             }
             return null;
         }
@@ -1367,36 +1474,7 @@ public class GBxCartCommands {
             super.onPostExecute(aVoid);
 
             tv.append("\n" + tv.getContext().getString(R.string.done_dumping_ram));
-            powerOff(port, context);
-
-            //To get the extracted file, as the latest one in the directory
-            latestFile = null;
-            //To get the last created file
-            File[] files = Utils.SAVE_FOLDER.listFiles();
-            if (files != null && files.length > 0) {
-                Arrays.sort(files, new Comparator<File>() {
-                    public int compare(File f1, File f2) {
-                        return Long.compare(f2.lastModified(), f1.lastModified());
-                    }
-                });
-                latestFile = files[0];
-
-            }
-            byte[] fileBytes = new byte[0];
-            try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    fileBytes = Files.readAllBytes(latestFile.toPath());
-                } else {
-                    FileInputStream fis = new FileInputStream(latestFile);
-                    fileBytes = new byte[(int) latestFile.length()];
-                    fis.read(fileBytes);
-                    fis.close();
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-
-            if (!magicIsReal(fileBytes)) {
+            if (!magicIsReal(savedData)) {
                 tv.append(context.getString(R.string.no_valid_file)
                         + "\nGBFlash received no valid Game Boy Camera data. Check the cartridge physical Photo ROM / Camera switch and retry.");
                 return;
@@ -1404,12 +1482,15 @@ public class GBxCartCommands {
 
             tv.append(context.getString(R.string.last_sav_name) + latestFile.getName() + ".\n" +
                     context.getString(R.string.size) + latestFile.length() / 1024 + "KB");
-            readSav(latestFile, fileBytes, 0);
-            btnAddImages.setVisibility(View.VISIBLE);
-            btnDelSav.setVisibility(View.VISIBLE);
-            layoutCb.setVisibility(View.VISIBLE);
-            showImages(cbLastSeen, cbDeleted);
+            UsbSerialFragment.readRamSave(latestFile, savedData);
 
+        }
+
+        @Override
+        protected void onError(Throwable error) {
+            Log.e(TAG, "RAM dump failed", error);
+            tv.append("\nRAM: " + error);
+            Utils.toast(context, "RAM: " + error.getMessage());
         }
     }
 

@@ -600,6 +600,12 @@
                         android:layout_height="wrap_content"
                         android:backgroundTint="#4EBF52"
                         android:text="Save Last Frame" />
+                    <Button
+                        android:id="@+id/btnRecordGbxCartLiveCamera"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:enabled="false"
+                        android:text="@string/live_video_start" />
                 </LinearLayout>
             </LinearLayout>
 

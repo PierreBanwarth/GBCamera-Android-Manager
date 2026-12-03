@@ -13,6 +13,7 @@ import static com.mraulio.gbcameramanager.utils.Utils.sortPalettes;
 import static com.mraulio.gbcameramanager.utils.Utils.toast;
 
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -46,6 +47,9 @@ import androidx.navigation.ui.AppBarConfiguration;
 import androidx.navigation.ui.NavigationUI;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.IntentSenderRequest;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.room.Room;
 
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
@@ -62,6 +66,7 @@ import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
+import com.mraulio.gbcameramanager.ui.gbstorage.GoogleDriveSyncManager;
 import com.mraulio.gbcameramanager.ui.importFile.JsonReader;
 
 import java.io.BufferedReader;
@@ -71,7 +76,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-public class MainActivity extends AppCompatActivity {
+public class MainActivity extends AppCompatActivity implements GoogleDriveSyncManager.AuthorizationHost {
 
     private AppBarConfiguration mAppBarConfiguration;
     private ActivityMainBinding binding;
@@ -85,6 +90,19 @@ public class MainActivity extends AppCompatActivity {
     public static boolean doneLoading = false;
     public static UsbManager manager;
     public static boolean openedFromFile = false;
+    private final ActivityResultLauncher<IntentSenderRequest> googleDriveAuthorizationLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartIntentSenderForResult(), result -> {
+                if (result.getData() != null) {
+                    GoogleDriveSyncManager.handleAuthorizationResult(this, result.getData());
+                } else {
+                    GoogleDriveSyncManager.handleAuthorizationCancelled(this);
+                }
+            });
+
+    @Override
+    public void launchGoogleDriveAuthorization(PendingIntent pendingIntent) {
+        googleDriveAuthorizationLauncher.launch(new IntentSenderRequest.Builder(pendingIntent.getIntentSender()).build());
+    }
 
     private void handleIncomingIntent(@Nullable Intent intent) {
         if (intent == null) {

@@ -29,6 +29,12 @@
             android:textAlignment="center"
             android:textSize="20sp" />
 
+        <Button
+            android:id="@+id/btnLiveVideos"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/live_videos_title" />
+
         <GridView
             android:id="@+id/gridView"
             android:layout_width="match_parent"

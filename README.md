@@ -31,6 +31,21 @@ There is a [Wiki](https://github.com/Mraulio/GBCamera-Android-Manager/wiki/Galle
 ## Building 
 Clone this repo, prepare [Android Studio](https://developer.android.com/studio) and open the project. You can test the app in the emulator or build it (you need the adequate Android SDK) and get the apk file. You may need to modify _AppDatabase.java_ file and delete the _autoMigrations_ annotation.
 
+## PHOTO! rolls and Google Drive
+PHOTO! keeps the current roll in camera RAM and up to seven saved rolls in flash, after the 128 KiB program ROM. Use **Read RAM** for the current roll and **Dump Full PHOTO! ROM** for the seven flash slots; import the images from each operation separately. The full ROM dump and all seven 128 KiB slot files are kept in the PHOTO ROM Dumps folder, even when a slot is not recognized. If no saved slots are detected, check the cartridge's physical switch and compare the dump with PHOTO!'s Flash Storage menu.
+
+Save decoding and Drive uploads run in the background. The live camera displays its measured capture FPS; the rate depends on exposure, the reader and the connection.
+
+While the live camera is running, **Record video** starts a silent MP4 recording and **Stop recording** saves it. Every captured frame is included with its capture timing. Stopping the live camera also finishes the recording. On Android 10 and later, recordings are saved to Movies/GBCamera Manager for the phone's media gallery, with an additional copy in the configured export folder if there is one. On older Android versions, recordings use the configured folder or the app's private Movies directory, which other gallery apps may not display.
+
+The gallery's **Live videos** button lists and opens recordings. The first time it is opened, older live videos in Downloads/GBCamera Manager/Images or the currently configured export folder are copied to Movies/GBCamera Manager on Android 10 and later; the original files are kept.
+
+Debug and release builds use the same application ID (`com.mraulio.gbcameramanager`) so that a development APK can update the installed app without removing its data. Android requires the APK to be signed with the same certificate as the installed app. When release signing is configured, both builds use that key; otherwise they use the local debug key.
+
+The GitHub release workflow requires a persistent release keystore in the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets. It will not publish a release using the runner's temporary debug key.
+
+Google Drive upload requires a Google Cloud project with the Drive API enabled, an OAuth consent screen (including the account as a test user while in testing), and an Android OAuth client registered for the application ID and signing certificate SHA-1. Register the appropriate certificate for each key, including the Play app-signing certificate if applicable. Run `gradlew.bat :app:signingReport` on Windows with the Android SDK configured to find the package and SHA-1. See Google's [authorization setup](https://developer.android.com/identity/authorization). A code change alone cannot create or authorize this Cloud configuration.
+
 ## Libraries used
 * [Gameboycameralib](https://github.com/KodeMunkie/gameboycameralib) to decode images, modified to work on Android and adapted to my needs.
 * Serial communication: [https://github.com/mik3y/usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android).

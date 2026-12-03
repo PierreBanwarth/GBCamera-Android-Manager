@@ -42,6 +42,8 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.Intent;
+import android.content.ActivityNotFoundException;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -89,6 +91,7 @@ import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.ui.gbstorage.GbStorageSyncManager;
 import com.mraulio.gbcameramanager.ui.usbserial.PrintOverArduino;
 import com.mraulio.gbcameramanager.utils.AnimatedGifEncoder;
+import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.DiskCache;
 import com.mraulio.gbcameramanager.utils.HorizontalNumberPicker;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
@@ -190,6 +193,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         Button btnNextPage = view.findViewById(R.id.btnNextPage);
         Button btnFirstPage = view.findViewById(R.id.btnFirstPage);
         Button btnLastPage = view.findViewById(R.id.btnLastPage);
+        Button btnLiveVideos = view.findViewById(R.id.btnLiveVideos);
+        btnLiveVideos.setOnClickListener(v -> showLiveVideos(btnLiveVideos));
 
         tv_page = view.findViewById(R.id.tv_page);
         setTooltip(btnFirstPage, R.string.tooltip_first_page);
@@ -359,6 +364,55 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         if (MainActivity.doneLoading) updateFromMain(getContext());
 
         return view;
+    }
+
+    private void showLiveVideos(Button button) {
+        button.setEnabled(false);
+        Context context = requireContext().getApplicationContext();
+        new AppTask<Void, Void, List<LiveVideoLibrary.Video>>() {
+            @Override
+            protected List<LiveVideoLibrary.Video> doInBackground(Void... params) {
+                try {
+                    return LiveVideoLibrary.load(context);
+                } catch (IOException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+
+            @Override
+            protected void onPostExecute(List<LiveVideoLibrary.Video> videos) {
+                if (!isAdded() || getView() == null || getView().findViewById(R.id.btnLiveVideos) != button) return;
+                button.setEnabled(true);
+                if (videos.isEmpty()) {
+                    toast(context, getString(R.string.live_videos_empty));
+                    return;
+                }
+                String[] names = new String[videos.size()];
+                for (int i = 0; i < videos.size(); i++) names[i] = videos.get(i).name;
+                new AlertDialog.Builder(requireContext())
+                        .setTitle(R.string.live_videos_title)
+                        .setItems(names, (dialog, position) -> {
+                            Intent intent = new Intent(Intent.ACTION_VIEW);
+                            intent.setDataAndType(videos.get(position).uri, "video/mp4");
+                            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            try {
+                                startActivity(intent);
+                            } catch (ActivityNotFoundException | SecurityException e) {
+                                toast(context, getString(R.string.live_videos_open_error, e.getMessage()));
+                            }
+                        })
+                        .setNegativeButton(R.string.dialog_close_button, null)
+                        .show();
+            }
+
+            @Override
+            protected void onError(Throwable error) {
+                if (!isAdded() || getView() == null || getView().findViewById(R.id.btnLiveVideos) != button) return;
+                button.setEnabled(true);
+                Throwable cause = error.getCause() == null ? error : error.getCause();
+                toast(context, getString(R.string.live_videos_load_error, cause.getMessage()));
+            }
+        }.execute();
     }
 
     private static void updateTitleText() {

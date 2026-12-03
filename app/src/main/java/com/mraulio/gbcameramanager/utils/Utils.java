@@ -29,6 +29,7 @@ import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.net.Uri;
+import android.util.Log;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
@@ -871,8 +872,20 @@ public class Utils {
     }
 
     private static SavedExportEntry writeFileToSharedDownloads(Context context, File sourceFile, String relativePath, String displayName, String mimeType) throws IOException {
+        try (InputStream input = new FileInputStream(sourceFile)) {
+            return writeFileToSharedMedia(context, input, MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                    relativePath, displayName, mimeType);
+        }
+    }
+
+    public static SavedExportEntry saveLiveVideoToDeviceGallery(Context context, InputStream input, String displayName) throws IOException {
+        return writeFileToSharedMedia(context, input, MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                Environment.DIRECTORY_MOVIES + "/" + MAIN_FOLDER_NAME + "/", displayName, "video/mp4");
+    }
+
+    private static SavedExportEntry writeFileToSharedMedia(Context context, InputStream inputStream, Uri collection,
+                                                            String relativePath, String displayName, String mimeType) throws IOException {
         ContentResolver resolver = context.getContentResolver();
-        Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         ContentValues values = new ContentValues();
         values.put(MediaStore.Files.FileColumns.DISPLAY_NAME, displayName);
         values.put(MediaStore.Files.FileColumns.MIME_TYPE, mimeType);
@@ -884,21 +897,32 @@ public class Utils {
             throw new IOException("Unable to create backup file in shared downloads");
         }
 
-        try (InputStream inputStream = new FileInputStream(sourceFile);
-             OutputStream outputStream = resolver.openOutputStream(uri, "w")) {
-            if (outputStream == null) {
-                throw new IOException("Unable to open backup file for writing: " + uri);
+        try {
+            try (OutputStream outputStream = resolver.openOutputStream(uri, "w")) {
+                if (outputStream == null) {
+                    throw new IOException("Unable to open export file for writing: " + uri);
+                }
+                byte[] buffer = new byte[8192];
+                int bytesRead;
+                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                    outputStream.write(buffer, 0, bytesRead);
+                }
+                outputStream.flush();
             }
-            byte[] buffer = new byte[8192];
-            int bytesRead;
-            while ((bytesRead = inputStream.read(buffer)) != -1) {
-                outputStream.write(buffer, 0, bytesRead);
-            }
-            outputStream.flush();
-        } finally {
             ContentValues publishValues = new ContentValues();
             publishValues.put(MediaStore.Files.FileColumns.IS_PENDING, 0);
-            resolver.update(uri, publishValues, null, null);
+            if (resolver.update(uri, publishValues, null, null) != 1) {
+                throw new IOException("Unable to publish export file: " + uri);
+            }
+        } catch (IOException | RuntimeException e) {
+            try {
+                if (resolver.delete(uri, null, null) != 1) {
+                    Log.w("Utils", "Could not remove incomplete export: " + uri);
+                }
+            } catch (RuntimeException cleanupError) {
+                e.addSuppressed(cleanupError);
+            }
+            throw e;
         }
 
         return new SavedExportEntry(displayName, uri, mimeType);
@@ -930,18 +954,28 @@ public class Utils {
             throw new IOException("Unable to create export file in selected folder");
         }
 
-        try (InputStream inputStream = new FileInputStream(sourceFile);
-             OutputStream outputStream = context.getContentResolver().openOutputStream(documentFile.getUri(), "w")) {
-            if (outputStream == null) {
-                throw new IOException("Unable to open export file for writing");
+        try {
+            try (InputStream inputStream = new FileInputStream(sourceFile);
+                 OutputStream outputStream = context.getContentResolver().openOutputStream(documentFile.getUri(), "w")) {
+                if (outputStream == null) {
+                    throw new IOException("Unable to open export file for writing");
+                }
+                byte[] buffer = new byte[8192];
+                int bytesRead;
+                while ((bytesRead = inputStream.read(buffer)) != -1) {
+                    outputStream.write(buffer, 0, bytesRead);
+                }
+                outputStream.flush();
             }
-
-            byte[] buffer = new byte[8192];
-            int bytesRead;
-            while ((bytesRead = inputStream.read(buffer)) != -1) {
-                outputStream.write(buffer, 0, bytesRead);
+        } catch (IOException | RuntimeException e) {
+            try {
+                if (!documentFile.delete()) {
+                    Log.w("Utils", "Could not remove incomplete export: " + documentFile.getUri());
+                }
+            } catch (RuntimeException cleanupError) {
+                e.addSuppressed(cleanupError);
             }
-            outputStream.flush();
+            throw e;
         }
 
         return new SavedExportEntry(displayName, documentFile.getUri(), mimeType);

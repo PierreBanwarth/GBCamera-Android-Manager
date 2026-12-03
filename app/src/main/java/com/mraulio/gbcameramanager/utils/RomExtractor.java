@@ -1,6 +1,6 @@
 package com.mraulio.gbcameramanager.utils;
 
-import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.magicIsReal;
+import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.hasPhotoRollMagic;
 
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -62,7 +62,7 @@ public class RomExtractor {
 
                 byte[] filePartBytes = Arrays.copyOfRange(fileBytes, startIndex, endIndex);
 
-                if (magicIsReal(filePartBytes)) {
+                if (hasPhotoRollMagic(filePartBytes)) {
                     romByteList.add(filePartBytes);
                     filePartNames.add(fileName + ".part_" + i + extension);
                 }

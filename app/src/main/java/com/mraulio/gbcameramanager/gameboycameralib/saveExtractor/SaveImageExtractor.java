@@ -1,6 +1,7 @@
 package com.mraulio.gbcameramanager.gameboycameralib.saveExtractor;
 
 import static com.mraulio.gbcameramanager.gameboycameralib.constants.SaveImageConstants.*;
+import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.magicHasTransportD7Set;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.paletteChanger;
 import static com.mraulio.gbcameramanager.utils.StaticValues.alwaysDefaultFrame;
 import static com.mraulio.gbcameramanager.utils.Utils.frameGroupsNames;
@@ -68,12 +69,14 @@ public class SaveImageExtractor implements Extractor {
     @Override
     public List<Bitmap> extract(byte[] rawData) {
         List<Bitmap> images = new ArrayList<>(30);
+        boolean repairD7 = magicHasTransportD7Set(rawData);
         try {
             for (int i = IMAGE_START_LOCATION; i < rawData.length; i += NEXT_IMAGE_START_OFFSET) {
 
                 // The full size images
                 byte[] image = new byte[IMAGE_LENGTH];
                 System.arraycopy(rawData, i, image, 0, IMAGE_LENGTH);
+                repairTransportD7(image, repairD7);
                 if (i != 0 && isEmptyImage(image)) {
                     continue;
                 }
@@ -198,15 +201,21 @@ public class SaveImageExtractor implements Extractor {
     //Added by Mraulio
     @Override
     public LinkedHashMap<GbcImage, Bitmap> extractGbcImages(byte[] rawData, String fileName, int saveBank, Utils.SAVE_TYPE_INT_JP_HK saveTypeIntJpHk) {
+        return extractGbcImages(rawData, fileName, saveBank, saveTypeIntJpHk, StaticValues.deletedCount);
+    }
+
+    public LinkedHashMap<GbcImage, Bitmap> extractGbcImages(byte[] rawData, String fileName, int saveBank,
+                                                          Utils.SAVE_TYPE_INT_JP_HK saveTypeIntJpHk, int[] deletedCount) {
         LinkedHashMap<GbcImage, Bitmap> allImagesGB = new LinkedHashMap<>(31);
         LinkedHashMap<GbcImage, Bitmap> deletedImagesGB = new LinkedHashMap<>();
         LinkedHashMap<GbcImage, Bitmap> lastSeenImageGB = new LinkedHashMap<>();
 
         HashMap<GbcImage, Bitmap> hashImageBitmap = new HashMap<>();
+        boolean repairD7 = magicHasTransportD7Set(rawData);
 
         final int PHOTOS_LOCATION = 0x11B2;
         final int PHOTOS_READ_COUNT = 0x1E;
-        StaticValues.deletedCount[saveBank] = 0;
+        deletedCount[saveBank] = 0;
         byte[] photosPositions = new byte[PHOTOS_READ_COUNT];
         ByteArrayInputStream bais = new ByteArrayInputStream(rawData);
         bais.skip(PHOTOS_LOCATION);
@@ -262,6 +271,7 @@ public class SaveImageExtractor implements Extractor {
                 // The full size images
                 byte[] image = new byte[IMAGE_LENGTH];
                 System.arraycopy(rawData, i, image, 0, IMAGE_LENGTH);
+                repairTransportD7(image, repairD7);
 
                 byte[] thumbImage = new byte[SMALL_IMAGE_LENGTH];
                 System.arraycopy(rawData, i + SMALL_IMAGE_START_OFFSET, thumbImage, 0, SMALL_IMAGE_LENGTH);
@@ -291,7 +301,7 @@ public class SaveImageExtractor implements Extractor {
                             deletedGbcImage.setImageMetadata(getMetadata(imageMetadataBytes, thumbImage, saveTypeIntJpHk));
                             Bitmap deletedBitmap = gbcImageBitmap(deletedGbcImage, image, saveTypeIntJpHk);
                             deletedImagesGB.put(deletedGbcImage, deletedBitmap);
-                            StaticValues.deletedCount[saveBank]++;
+                            deletedCount[saveBank]++;
                         }
                     } else {//If not a deleted photo
                         //I get the index in the sorted array where the "real" index from the vector is stored
@@ -353,6 +363,16 @@ public class SaveImageExtractor implements Extractor {
         }
 
         return allMetadatas;
+    }
+
+    private static void repairTransportD7(byte[] image, boolean enabled) {
+        if (!enabled) {
+            return;
+        }
+        for (int index = 0; index < image.length; index++) {
+            int value = image[index] & 0xFF;
+            image[index] = (byte) ((value & 0x7F) | ((value & 0x40) << 1));
+        }
     }
 
     private byte[] checkDuplicates(byte[] array) {

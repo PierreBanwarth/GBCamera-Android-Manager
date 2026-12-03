@@ -1,6 +1,15 @@
 <!-- Translation/traduction: Raphaël BOICHOT -->
 <resources>
     <string name="app_name">GBCamera Manager</string>
+    <string name="live_video_start">Enregistrer une vidéo</string>
+    <string name="live_video_stop">Arrêter l’enregistrement</string>
+    <string name="live_video_saving">Enregistrement de la vidéo…</string>
+    <string name="live_video_saved">Vidéo enregistrée : %1$s</string>
+    <string name="live_video_error">Échec de l’enregistrement vidéo : %1$s</string>
+    <string name="live_videos_title">Vidéos live</string>
+    <string name="live_videos_empty">Aucune vidéo live trouvée.</string>
+    <string name="live_videos_load_error">Impossible de charger les vidéos : %1$s</string>
+    <string name="live_videos_open_error">Impossible d’ouvrir la vidéo : %1$s</string>
     <string name="navigation_drawer_open">Ouvrir menu principal</string>
     <string name="navigation_drawer_close">Fermer menu principal</string>
     <string name="nav_header_title">GBCamera Manager</string>
@@ -74,6 +83,12 @@
     <string name="btn_read_rom_name">Lire le nom de la ROM</string>
     <string name="btn_read_ram">Lire et sauvegarder la RAM</string>
     <string name="btn_dump_photo">Sauvegarder la ROM PHOTO! en entier</string>
+    <string name="photo_flash_read_hint">Rouleaux stockés en flash uniquement. Pour le rouleau courant en RAM, utilisez séparément la lecture RAM.</string>
+    <string name="photo_no_flash_rolls">Aucun rouleau PHOTO! en flash reconnu. Vérifiez le commutateur de la cartouche et la copie complète de la ROM.</string>
+    <string name="photo_slot_images">%1$s : %2$d photos actives</string>
+    <string name="google_drive_authorization_error">Autorisation Google Drive</string>
+    <string name="google_drive_no_result">Google n’a renvoyé aucun résultat d’autorisation. La demande a pu être annulée ou refusée. Vérifiez le client OAuth Google Cloud pour le package %1$s et le certificat de signature de cette application. Si l’écran de consentement est en test, ajoutez votre compte comme utilisateur test.</string>
+    <string name="google_drive_unregistered">Google ne reconnaît pas cette application (UNREGISTERED_ON_API_CONSOLE). Enregistrez dans Google Cloud un client OAuth Android pour le package %1$s et le SHA-1 du certificat de signature de cet APK.</string>
     <string name="btn_view_rom_images">Voir les images dans la ROM</string>
     <string name="btn_print_banner">Imprimer un motif de test</string>
     <string name="btn_print_image">Imprimer image</string>

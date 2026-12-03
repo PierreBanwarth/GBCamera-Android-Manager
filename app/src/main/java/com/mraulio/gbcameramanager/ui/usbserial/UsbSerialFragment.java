@@ -4,6 +4,7 @@ import static com.mraulio.gbcameramanager.utils.StaticValues.dateLocale;
 import static com.mraulio.gbcameramanager.gbxcart.GBxCartConstants.BAUDRATE;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.deleteFolderRecursive;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.magicIsReal;
+import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.hasPhotoRollMagic;
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_DUPLICATED;
 import static com.mraulio.gbcameramanager.utils.Utils.saveTypeNames;
 import static com.mraulio.gbcameramanager.utils.Utils.toast;
@@ -62,6 +63,7 @@ import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
 import com.mraulio.gbcameramanager.ui.gallery.SaveImageAsyncTask;
+import com.mraulio.gbcameramanager.ui.gbstorage.GoogleDriveSyncManager;
 import com.mraulio.gbcameramanager.ui.importFile.ImagesImportDialog;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
@@ -71,9 +73,9 @@ import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.ui.importFile.HexToTileData;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.gameboycameralib.constants.IndexedPalette;
-import com.mraulio.gbcameramanager.gameboycameralib.saveExtractor.Extractor;
 import com.mraulio.gbcameramanager.gameboycameralib.saveExtractor.SaveImageExtractor;
 import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
+import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.ImageData;
 import com.mraulio.gbcameramanager.ui.importFile.ImportFragment;
@@ -125,6 +127,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public static Button btnSave, btnReadRomName, btnReadRam, btnFullRom, btnPrintBanner, btnAddImages, btnDelSav, btnDecode, btnDelete, btnReadPicNRec;
     Button btnGbxCartLiveCamera;
     Button btnSaveGbxCartLiveCameraFrame;
+    Button btnRecordGbxCartLiveCamera;
     Button btnImportPicoGbSerialBuffer;
     Button btnClearPicoGbSerialBuffer;
     Button btnSelectAllPicoGbSerialBuffer;
@@ -169,7 +172,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public static List<Bitmap> finalListBitmaps = new ArrayList<>();
     static List<GbcImage> lastSeenImage = new ArrayList<>();
     static List<Bitmap> lastSeenBitmap = new ArrayList<>();
-    static LinkedHashMap<GbcImage, Bitmap> importedImagesHashUsb = new LinkedHashMap<>();
+    private static int extractionGeneration;
     boolean isPhotoSave = false;
     List saveTypes = new ArrayList();
     private int picNRecReportedLastImageNumber = 0;
@@ -181,6 +184,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private boolean usbReceiverRegistered = false;
     private PicoGbSerialCommands.ReceivePicoGbSerialAsyncTask picoGbSerialReceiveTask;
     private GBxCartCommands.LiveCameraAsyncTask gbxCartLiveCameraTask;
+    private LiveCameraRecording gbxCartLiveCameraRecording;
+    private boolean gbxCartRecordingActive;
     private boolean picoGbSerialActive = false;
     private int picoGbSerialCaptureCount = 0;
     private PicoGbSerialCommands.StreamParser picoGbSerialStreamParser;
@@ -188,6 +193,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private CustomGridViewAdapterImage picoGbSerialBufferAdapter;
     private final Handler picoGbSerialClearHandler = new Handler();
     private volatile GBxCartCommands.LiveCameraSettings gbxCartLiveCameraSettings = GBxCartCommands.LiveCameraSettings.defaultSettings();
+    private volatile boolean gbxCartLiveCameraAuto;
     private byte[] lastGbxCartLiveCameraFrame;
     private Bitmap lastGbxCartLiveCameraBitmap;
     private boolean updatingGbxCartLiveCameraControls = false;
@@ -330,6 +336,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnFullRom = view.findViewById(R.id.btnFullRom);
         btnGbxCartLiveCamera = view.findViewById(R.id.btnGbxCartLiveCamera);
         btnSaveGbxCartLiveCameraFrame = view.findViewById(R.id.btnSaveGbxCartLiveCameraFrame);
+        btnRecordGbxCartLiveCamera = view.findViewById(R.id.btnRecordGbxCartLiveCamera);
         btnReadRomName = view.findViewById(R.id.btnReadRom);
         btnReadRam = view.findViewById(R.id.btnReadRam);
         btnReadPicNRec = view.findViewById(R.id.btnReadPicNRec);
@@ -519,6 +526,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnDelete.setOnClickListener(v -> tv.setText(""));
 
         btnDecode.setOnClickListener(v -> {
+            extractionGeneration++;
             //Method to decode the textview data
             extractedImagesBitmaps.clear();
             extractedImagesList.clear();
@@ -533,6 +541,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             btnAddImages.setVisibility(View.VISIBLE);
         });
         btnFullRom.setOnClickListener(v -> {
+            extractionGeneration++;
             stopGbxCartLiveCamera(false);
             isRomExtracted = true;
             btnDelSav.setText(getString(R.string.delete_folder));
@@ -541,6 +550,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             extractedImagesList.clear();
             extractedImagesBitmaps.clear();
             fullRomFileList.clear();
+            fullRomFileBytes.clear();
             if (!ensureGbxConnection(PendingUsbAction.FULL_ROM)) {
                 return;
             }
@@ -555,6 +565,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
         });
         btnSaveGbxCartLiveCameraFrame.setOnClickListener(v -> saveLastGbxCartLiveCameraFrame());
+        btnRecordGbxCartLiveCamera.setOnClickListener(v -> toggleGbxCartRecording());
         setupGbxCartLiveCameraControls();
 
         btnReadRomName.setOnClickListener(v -> {
@@ -566,6 +577,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         });
 
         btnReadRam.setOnClickListener(v -> {
+            extractionGeneration++;
             stopGbxCartLiveCamera(false);
             btnDelSav.setText(getString(R.string.btn_delete_sav));
 
@@ -580,6 +592,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         });
 
         btnReadPicNRec.setOnClickListener(v -> {
+            extractionGeneration++;
             try {
                 if (port == null || !port.isOpen()) {
                     if (!ensurePicNRecConnection(PendingUsbAction.READ_PICNREC)) {
@@ -682,6 +695,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     @Override
     public void onDestroyView() {
+        extractionGeneration++;
         GBxCartCommands.setDiagnosticListener(null);
         super.onDestroyView();
     }
@@ -1005,6 +1019,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void startGbxCartLiveCamera() {
+        extractionGeneration++;
         stopGbxCartLiveCamera(false);
         if (!ensureGbxConnection(PendingUsbAction.GBX_LIVE_CAMERA)) {
             return;
@@ -1017,6 +1032,23 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         lastGbxCartLiveCameraFrame = null;
         lastGbxCartLiveCameraBitmap = null;
         tvGbxCartLiveCameraStatus.setText("Starting GBxCart live camera...");
+        Context appContext = requireContext().getApplicationContext();
+        LiveCameraRecording recording = new LiveCameraRecording(appContext, (source, location, error) -> {
+            if (source == gbxCartLiveCameraRecording && getView() != null) {
+                gbxCartRecordingActive = false;
+                btnRecordGbxCartLiveCamera.setText(R.string.live_video_start);
+                btnRecordGbxCartLiveCamera.setEnabled(gbxCartLiveCameraTask != null);
+            }
+            if (error == null) {
+                toast(appContext, appContext.getString(R.string.live_video_saved, location));
+            } else {
+                toast(appContext, appContext.getString(R.string.live_video_error, error.getMessage()));
+            }
+        });
+        gbxCartLiveCameraRecording = recording;
+        gbxCartRecordingActive = false;
+        btnRecordGbxCartLiveCamera.setText(R.string.live_video_start);
+        btnRecordGbxCartLiveCamera.setEnabled(false);
         gbxCartLiveCameraTask = new GBxCartCommands.LiveCameraAsyncTask(port, getContext(), new GBxCartCommands.LiveCameraSettingsController() {
             @Override
             public GBxCartCommands.LiveCameraSettings getSettings() {
@@ -1025,7 +1057,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
             @Override
             public boolean isAutomaticAdjustmentEnabled() {
-                return cbGbxCartLiveCameraAuto != null && cbGbxCartLiveCameraAuto.isChecked();
+                return gbxCartLiveCameraAuto;
             }
 
             @Override
@@ -1035,7 +1067,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }, new GBxCartCommands.LiveCameraProgressListener() {
             @Override
             public void onProgress(GBxCartCommands.LiveCameraProgress progress) {
+                if (recording != gbxCartLiveCameraRecording || gbxCartLiveCameraTask == null || getView() == null) return;
                 if (progress.bitmap != null) {
+                    if (!gbxCartRecordingActive) btnRecordGbxCartLiveCamera.setEnabled(true);
                     ivGbxCartLiveCameraPreview.setImageBitmap(progress.bitmap);
                     lastGbxCartLiveCameraBitmap = progress.bitmap;
                 }
@@ -1051,7 +1085,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
             @Override
             public void onStopped() {
+                if (recording != gbxCartLiveCameraRecording) return;
                 gbxCartLiveCameraTask = null;
+                if (getView() == null) return;
+                btnRecordGbxCartLiveCamera.setEnabled(false);
                 if (btnGbxCartLiveCamera != null) {
                     btnGbxCartLiveCamera.setText("GBxCart Live Camera");
                 }
@@ -1059,8 +1096,21 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     tvGbxCartLiveCameraStatus.setText("GBxCart live camera stopped");
                 }
             }
-        });
+        }, recording);
         gbxCartLiveCameraTask.execute();
+    }
+
+    private void toggleGbxCartRecording() {
+        if (gbxCartLiveCameraTask == null || gbxCartLiveCameraRecording == null) return;
+        if (!gbxCartRecordingActive) {
+            if (gbxCartLiveCameraRecording.start()) {
+                gbxCartRecordingActive = true;
+                btnRecordGbxCartLiveCamera.setText(R.string.live_video_stop);
+            }
+        } else if (gbxCartLiveCameraRecording.stop()) {
+            btnRecordGbxCartLiveCamera.setEnabled(false);
+            btnRecordGbxCartLiveCamera.setText(R.string.live_video_saving);
+        }
     }
 
     private void stopGbxCartLiveCamera(boolean updateStatus) {
@@ -1070,6 +1120,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
         if (btnGbxCartLiveCamera != null) {
             btnGbxCartLiveCamera.setText("GBxCart Live Camera");
+        }
+        if (btnRecordGbxCartLiveCamera != null) {
+            btnRecordGbxCartLiveCamera.setEnabled(false);
         }
         if (updateStatus && tvGbxCartLiveCameraStatus != null) {
             tvGbxCartLiveCameraStatus.setText("GBxCart live camera stopped");
@@ -1116,7 +1169,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             updateGbxCartLiveCameraLabels(gbxCartLiveCameraSettings);
         });
         cbGbxCartLiveCameraExposureSnap.setOnClickListener(v -> updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings));
-        cbGbxCartLiveCameraAuto.setOnClickListener(v -> updateGbxCartLiveCameraManualEnabled());
+        gbxCartLiveCameraAuto = cbGbxCartLiveCameraAuto.isChecked();
+        cbGbxCartLiveCameraAuto.setOnClickListener(v -> {
+            gbxCartLiveCameraAuto = cbGbxCartLiveCameraAuto.isChecked();
+            updateGbxCartLiveCameraManualEnabled();
+        });
         updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
     }
 
@@ -1600,87 +1657,136 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
-    public static boolean readSav(File file, byte[] saveBytes, int saveBank) {
-        try {
-            Extractor extractor = new SaveImageExtractor(new IndexedPalette(IndexedPalette.EVEN_DIST_PALETTE));
+    private static class DecodedRoll {
+        final List<GbcImage> images;
+        final List<Bitmap> bitmaps;
+        final List<Bitmap> deletedMarked = new ArrayList<>();
+        final int lastSeenIndex;
 
-            //Check for Magic or FF bytes
-            if (!magicIsReal(saveBytes)) {
-                return false;
+        DecodedRoll(File file, byte[] bytes, boolean photoRoll, Utils.SAVE_TYPE_INT_JP_HK saveType) {
+            if (bytes.length != 128 * 1024 || !(photoRoll ? hasPhotoRollMagic(bytes) : magicIsReal(bytes))) {
+                throw new IllegalArgumentException("Invalid save: " + file.getName());
             }
-            //Extract the images
-
-            latestFile = file;
-            extractedImagesList.clear();
-            extractedImagesBitmaps.clear();
-            if (file.length() / 1024 == 128) {
-                importedImagesHashUsb = extractor.extractGbcImages(saveBytes, file.getName(), saveBank, saveTypeIntJpHk);
-                for (HashMap.Entry<GbcImage, Bitmap> entry : importedImagesHashUsb.entrySet()) {
-                    GbcImage gbcImage = entry.getKey();
-                    Bitmap imageBitmap = entry.getValue();
-                    ImageData imageData = new ImageData();
-                    imageData.setImageId(gbcImage.getHashCode());
-                    imageData.setData(gbcImage.getImageBytes());
-                    extractedImagesBitmaps.add(imageBitmap);
-                    extractedImagesList.add(gbcImage);
-                }
-
-                listActiveImages.add(new ArrayList<>(extractedImagesList.subList(0, extractedImagesList.size() - StaticValues.deletedCount[saveBank] - 1)));
-                listActiveBitmaps.add(new ArrayList<>(extractedImagesBitmaps.subList(0, extractedImagesBitmaps.size() - StaticValues.deletedCount[saveBank] - 1)));
-                lastSeenImage.add(extractedImagesList.get(extractedImagesList.size() - StaticValues.deletedCount[saveBank] - 1));
-                lastSeenBitmap.add(extractedImagesBitmaps.get(extractedImagesBitmaps.size() - StaticValues.deletedCount[saveBank] - 1));
-                listDeletedImages.add(new ArrayList<>(extractedImagesList.subList(extractedImagesList.size() - StaticValues.deletedCount[saveBank], extractedImagesList.size())));
-
-                listDeletedBitmaps.add(new ArrayList<>(extractedImagesBitmaps.subList(extractedImagesBitmaps.size() - StaticValues.deletedCount[saveBank], extractedImagesBitmaps.size())));
-
-                Paint paint = new Paint();
-                paint.setColor(Color.RED);
-                paint.setStrokeWidth(2);
-                int startX = 160;
-                int startY = 0;
-                int endX = 0;
-                int endY = 144;
-                listDeletedBitmapsRedStroke.add(new ArrayList<>());
-                for (Bitmap bitmap : listDeletedBitmaps.get(saveBank)) {
-                    Bitmap copiedBitmap = bitmap.copy(bitmap.getConfig(), true);//Need to get a copy of the original bitmap, or else I'll paint on it
-                    Canvas canvas = new Canvas(copiedBitmap);
-                    canvas.drawLine(startX, startY, endX, endY, paint);
-                    listDeletedBitmapsRedStroke.get(saveBank).add(copiedBitmap);
-                }
-            } else {
-                tv.append(gridView.getContext().getString(R.string.no_good_dump));
+            int[] deletedCount = new int[1];
+            SaveImageExtractor extractor = new SaveImageExtractor(new IndexedPalette(IndexedPalette.EVEN_DIST_PALETTE));
+            LinkedHashMap<GbcImage, Bitmap> decoded = extractor.extractGbcImages(bytes, file.getName(), 0, saveType, deletedCount);
+            images = new ArrayList<>(decoded.keySet());
+            bitmaps = new ArrayList<>(decoded.values());
+            lastSeenIndex = images.size() - deletedCount[0] - 1;
+            if (lastSeenIndex < 0 || images.contains(null) || bitmaps.contains(null)) {
+                throw new IllegalStateException("Could not decode save: " + file.getName());
             }
-        } catch (Exception e) {
-            e.printStackTrace();
+            Paint paint = new Paint();
+            paint.setColor(Color.RED);
+            paint.setStrokeWidth(2);
+            for (Bitmap bitmap : bitmaps.subList(lastSeenIndex + 1, bitmaps.size())) {
+                Bitmap copy = bitmap.copy(bitmap.getConfig(), true);
+                if (copy == null) {
+                    throw new IllegalStateException("Could not copy deleted image from " + file.getName());
+                }
+                new Canvas(copy).drawLine(160, 0, 0, 144, paint);
+                deletedMarked.add(copy);
+            }
         }
-        return true;
     }
 
     public static void readRomSavs() {
-        listActiveImages.clear();
-        listActiveBitmaps.clear();
-        listDeletedImages.clear();
-        listDeletedBitmaps.clear();
-        listDeletedBitmapsRedStroke.clear();
-        finalListBitmaps.clear();
-        finalListImages.clear();
-        lastSeenImage.clear();
-        lastSeenBitmap.clear();
+        List<File> files = new ArrayList<>(fullRomFileList);
+        tv.append(tv.getContext().getString(R.string.sav_parts) + files.size());
+        readSaveBatch(files, new ArrayList<>(fullRomFileBytes), true);
+    }
 
-        tv.append(tv.getContext().getString(R.string.sav_parts) + fullRomFileList.size());
-        try {
-            for (int i = 0; i < fullRomFileList.size(); i++) {
-                readSav(fullRomFileList.get(i), fullRomFileBytes.get(i), i);
+    public static void readRamSave(File file, byte[] bytes) {
+        readSaveBatch(Collections.singletonList(file), Collections.singletonList(bytes), false);
+    }
+
+    private static void readSaveBatch(List<File> files, List<byte[]> bytes, boolean photoRoll) {
+        final int generation = ++extractionGeneration;
+        final TextView output = tv;
+        final Utils.SAVE_TYPE_INT_JP_HK saveType = saveTypeIntJpHk;
+        final boolean includeLastSeen = cbLastSeen.isChecked();
+        final boolean includeDeleted = cbDeleted.isChecked();
+        btnAddImages.setVisibility(View.GONE);
+        layoutCb.setVisibility(View.GONE);
+        new AppTask<Void, Void, List<DecodedRoll>>() {
+            @Override
+            protected List<DecodedRoll> doInBackground(Void... unused) {
+                List<DecodedRoll> rolls = new ArrayList<>();
+                for (int i = 0; i < files.size(); i++) {
+                    rolls.add(new DecodedRoll(files.get(i), bytes.get(i), photoRoll, saveType));
+                }
+                return rolls;
             }
 
-            btnAddImages.setVisibility(View.VISIBLE);
-            btnDelSav.setVisibility(View.VISIBLE);
-            layoutCb.setVisibility(View.VISIBLE);
-            showImages(cbLastSeen, cbDeleted);
-        } catch (Exception e) {
-            e.printStackTrace();
-            toast(tv.getContext(), "Error: " + e.toString());
+            @Override
+            protected void onPostExecute(List<DecodedRoll> rolls) {
+                if (generation != extractionGeneration || tv != output) {
+                    List<GbcImage> images = new ArrayList<>();
+                    List<Bitmap> bitmaps = new ArrayList<>();
+                    for (DecodedRoll roll : rolls) {
+                        images.addAll(roll.images.subList(0, roll.lastSeenIndex));
+                        bitmaps.addAll(roll.bitmaps.subList(0, roll.lastSeenIndex));
+                        if (includeLastSeen) {
+                            images.add(roll.images.get(roll.lastSeenIndex));
+                            bitmaps.add(roll.bitmaps.get(roll.lastSeenIndex));
+                        }
+                        if (includeDeleted) {
+                            images.addAll(roll.images.subList(roll.lastSeenIndex + 1, roll.images.size()));
+                            bitmaps.addAll(roll.bitmaps.subList(roll.lastSeenIndex + 1, roll.bitmaps.size()));
+                        }
+                    }
+                    GoogleDriveSyncManager.uploadExtraction(output.getContext(), files, images, bitmaps);
+                    return;
+                }
+                listActiveImages.clear();
+                listActiveBitmaps.clear();
+                listDeletedImages.clear();
+                listDeletedBitmaps.clear();
+                listDeletedBitmapsRedStroke.clear();
+                finalListImages.clear();
+                finalListBitmaps.clear();
+                lastSeenImage.clear();
+                lastSeenBitmap.clear();
+                for (int i = 0; i < rolls.size(); i++) {
+                    DecodedRoll roll = rolls.get(i);
+                    int index = roll.lastSeenIndex;
+                    listActiveImages.add(new ArrayList<>(roll.images.subList(0, index)));
+                    listActiveBitmaps.add(new ArrayList<>(roll.bitmaps.subList(0, index)));
+                    lastSeenImage.add(roll.images.get(index));
+                    lastSeenBitmap.add(roll.bitmaps.get(index));
+                    listDeletedImages.add(new ArrayList<>(roll.images.subList(index + 1, roll.images.size())));
+                    listDeletedBitmaps.add(new ArrayList<>(roll.bitmaps.subList(index + 1, roll.bitmaps.size())));
+                    listDeletedBitmapsRedStroke.add(roll.deletedMarked);
+                    latestFile = files.get(i);
+                    if (photoRoll) {
+                        output.append("\n" + output.getContext().getString(R.string.photo_slot_images,
+                                files.get(i).getName(), index));
+                    }
+                }
+                btnAddImages.setVisibility(files.isEmpty() ? View.GONE : View.VISIBLE);
+                btnDelSav.setVisibility(View.VISIBLE);
+                layoutCb.setVisibility(View.VISIBLE);
+                showImages(cbLastSeen, cbDeleted);
+                uploadCurrentExtraction(files);
+            }
+
+            @Override
+            protected void onError(Throwable error) {
+                Log.e("UsbSerial", "Could not extract saves", error);
+                if (generation == extractionGeneration && tv == output) {
+                    output.append("\nError: " + error);
+                }
+                toast(output.getContext(), "Error: " + error.getMessage());
+            }
+        }.execute();
+    }
+
+    public static void uploadCurrentExtraction(List<File> saveFiles) {
+        if (tv == null || (finalListImages.isEmpty() && (saveFiles == null || saveFiles.isEmpty()))) {
+            return;
         }
+        GoogleDriveSyncManager.uploadExtraction(
+                tv.getContext(), saveFiles, new ArrayList<>(finalListImages), new ArrayList<>(finalListBitmaps));
     }
 
     private void completeReadRomName() {
@@ -1691,6 +1797,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (port == null || !port.isOpen()) {
                     throw new IllegalStateException("GBFlash serial port is not open");
                 }
+
                 try {
                     publishProgress("1/5 Powering cartridge off...");
                     if (!GBxCartCommands.powerOff(port, getContext())) {
@@ -1765,66 +1872,47 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private void fullRomDump() {
         tv.setText("");
         tv.append(getString(R.string.dumping_rom_wait));
-        Handler handler = new Handler();
-        handler.postDelayed(new Runnable() {
+        fullRomFileList.clear();
+        fullRomFileBytes.clear();
+        new AppTask<Void, Void, Void>() {
             @Override
-            public void run() {
-                GBxCartCommands.powerOff(port, getContext());
+            protected Void doInBackground(Void... unused) {
+                try {
+                    if (!GBxCartCommands.powerOff(port, getContext())) {
+                        throw new IllegalStateException("Could not power off cartridge");
+                    }
+                    Thread.sleep(100);
+                    if (!GBxCartCommands.setCartType(port, getContext())) {
+                        throw new IllegalStateException("Could not configure cartridge");
+                    }
+                    Thread.sleep(100);
+                    if (!GBxCartCommands.powerOn(port, getContext())) {
+                        throw new IllegalStateException("Could not power on cartridge");
+                    }
+                    Thread.sleep(100);
+                    return null;
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException("PHOTO! ROM initialization interrupted", e);
+                }
             }
-        }, 100);
-        handler.postDelayed(new Runnable() {
+
             @Override
-            public void run() {
-                GBxCartCommands.setCartType(port, getContext());
-            }
-        }, 100);
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                GBxCartCommands.powerOn(port, getContext());
-            }
-        }, 100);
-        handler.postDelayed(new Runnable() {
-            @Override
-            public void run() {
+            protected void onPostExecute(Void unused) {
                 new GBxCartCommands.ReadPHOTORomAsyncTask(port, getContext(), tv, fullRomFileList, fullRomFileBytes).execute();
             }
-        }, 200);
+
+            @Override
+            protected void onError(Throwable error) {
+                Log.e("UsbSerial", "PHOTO! ROM initialization failed", error);
+                GBxCartCommands.powerOff(port, getContext());
+                tv.append("\nPHOTO! ROM: " + error.getMessage());
+            }
+        }.execute();
     }
 
     private void completeRamDump() {
-
-        Handler handlerRam = new Handler();
-        handlerRam.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                GBxCartCommands.powerOff(port, getContext());
-            }
-        }, 100);
-        handlerRam.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                GBxCartCommands.setCartType(port, getContext());
-            }
-        }, 100);
-        handlerRam.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                GBxCartCommands.powerOn(port, getContext());
-            }
-        }, 100);
-        handlerRam.postDelayed(new Runnable() {
-            @Override
-            public void run() {
-                listActiveImages.clear();
-                listActiveBitmaps.clear();
-                listDeletedImages.clear();
-                listDeletedBitmaps.clear();
-                listDeletedBitmapsRedStroke.clear();
-
-                new GBxCartCommands.ReadRamAsyncTask(port, getContext(), tv, latestFile).execute();
-            }
-        }, 200);
+        new GBxCartCommands.ReadRamAsyncTask(port, getContext(), tv, latestFile).execute();
     }
 
     //Refactor
@@ -1929,7 +2017,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         customTable.addProduct(PicoGbSerialCommands.PICO_VENDOR_ID, PicoGbSerialCommands.PICO_PRODUCT_ID, CdcAcmSerialDriver.class);
         List<UsbSerialDriver> availableDrivers = new UsbSerialProber(customTable).findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
-            return;
+            throw new IllegalStateException("No compatible GBFlash/GBxCart USB serial device found");
         }
         // Open a connection to the first available driver.
         UsbSerialDriver driver = availableDrivers.get(0);

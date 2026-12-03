@@ -1,5 +1,14 @@
 <resources>
     <string name="app_name">GBCamera Manager</string>
+    <string name="live_video_start">Record video</string>
+    <string name="live_video_stop">Stop recording</string>
+    <string name="live_video_saving">Saving video…</string>
+    <string name="live_video_saved">Video saved: %1$s</string>
+    <string name="live_video_error">Video recording failed: %1$s</string>
+    <string name="live_videos_title">Live videos</string>
+    <string name="live_videos_empty">No live videos found.</string>
+    <string name="live_videos_load_error">Could not load videos: %1$s</string>
+    <string name="live_videos_open_error">Could not open video: %1$s</string>
     <string name="navigation_drawer_open">Open navigation drawer</string>
     <string name="navigation_drawer_close">Close navigation drawer</string>
     <string name="nav_header_title">GBCamera Manager</string>
@@ -96,6 +105,12 @@
     <string name="btn_read_rom_name">Read Rom Name</string>
     <string name="btn_read_ram">Read and Save Ram</string>
     <string name="btn_dump_photo">Dump Full PHOTO! ROM</string>
+    <string name="photo_flash_read_hint">Flash slots only. To read the current camera roll in RAM, use Read RAM separately.</string>
+    <string name="photo_no_flash_rolls">No occupied PHOTO! flash slots recognized. Check the cartridge switch and the full ROM dump.</string>
+    <string name="photo_slot_images">%1$s: %2$d active images</string>
+    <string name="google_drive_authorization_error">Google Drive authorization</string>
+    <string name="google_drive_no_result">Google returned no authorization result. The request may have been cancelled or rejected. Check the Google Cloud OAuth client for package %1$s and this app’s signing certificate, and add your account as a test user if the consent screen is in testing.</string>
+    <string name="google_drive_unregistered">Google does not recognize this app (UNREGISTERED_ON_API_CONSOLE). Register an Android OAuth client in Google Cloud for package %1$s and this APK’s signing certificate SHA-1.</string>
     <string name="btn_view_rom_images">View ROM images</string>
     <string name="btn_print_banner">Print test banner</string>
     <string name="btn_print_image">Print image</string>

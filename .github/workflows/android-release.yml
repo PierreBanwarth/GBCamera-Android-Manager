@@ -32,6 +32,8 @@ jobs:
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android SDK packages
         run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
@@ -86,7 +88,8 @@ jobs:
               echo "ANDROID_RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
             } >> "$GITHUB_ENV"
           else
-            echo "Release signing secrets not configured; Gradle will fall back to debug signing."
+            echo "Release signing secrets are required; refusing to publish an APK signed with a temporary debug key." >&2
+            exit 1
           fi
 
       - name: Build release APK

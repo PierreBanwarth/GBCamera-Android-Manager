@@ -1,0 +1,206 @@
+package com.mraulio.gbcameramanager.gbxcart;
+
+import android.graphics.Bitmap;
+import android.media.MediaCodec;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.media.MediaFormat;
+import android.media.MediaMuxer;
+import android.os.SystemClock;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.ByteBuffer;
+
+/** Encodes every supplied live frame with its capture timestamp. */
+public final class LiveVideoEncoder implements AutoCloseable {
+    private static final String MIME_TYPE = "video/avc";
+    private static final long TIMEOUT_US = 10_000;
+    private static final long TIMEOUT_MS = 10_000;
+    private final int width;
+    private final int height;
+    private final int colorFormat;
+    private final MediaCodec codec;
+    private final MediaMuxer muxer;
+    private final MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
+    private final int[] pixels;
+    private int track = -1;
+    private boolean muxerStarted;
+    private boolean codecStarted;
+    private boolean finished;
+    private long firstTimestampUs = -1;
+    private long lastPresentationUs = -1;
+    private int frameCount;
+
+    public LiveVideoEncoder(File output, int width, int height) throws IOException {
+        if (width <= 0 || height <= 0 || (width & 1) != 0 || (height & 1) != 0) {
+            throw new IllegalArgumentException("Video dimensions must be positive and even");
+        }
+        this.width = width;
+        this.height = height;
+        pixels = new int[width * height];
+        MediaCodecInfo selected = null;
+        int selectedColor = 0;
+        for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
+            if (!info.isEncoder()) continue;
+            for (String type : info.getSupportedTypes()) {
+                if (!MIME_TYPE.equalsIgnoreCase(type)) continue;
+                MediaCodecInfo.CodecCapabilities capabilities = info.getCapabilitiesForType(type);
+                if (!capabilities.getVideoCapabilities().isSizeSupported(width, height)) continue;
+                for (int color : capabilities.colorFormats) {
+                    if (color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                            || color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar) {
+                        selected = info;
+                        selectedColor = color;
+                        break;
+                    }
+                }
+                if (selected != null) break;
+            }
+            if (selected != null) break;
+        }
+        if (selected == null) throw new IOException("No compatible H.264 encoder for " + width + "x" + height);
+        colorFormat = selectedColor;
+        MediaCodec createdCodec = MediaCodec.createByCodecName(selected.getName());
+        MediaMuxer createdMuxer = null;
+        try {
+            MediaFormat format = MediaFormat.createVideoFormat(MIME_TYPE, width, height);
+            format.setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat);
+            format.setInteger(MediaFormat.KEY_BIT_RATE, 500_000);
+            format.setInteger(MediaFormat.KEY_FRAME_RATE, 15);
+            format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
+            createdCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
+            createdMuxer = new MediaMuxer(output.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+            createdCodec.start();
+            codecStarted = true;
+        } catch (IOException | RuntimeException e) {
+            if (createdMuxer != null) createdMuxer.release();
+            createdCodec.release();
+            throw e;
+        }
+        codec = createdCodec;
+        muxer = createdMuxer;
+    }
+
+    public void addFrame(Bitmap bitmap, long timestampUs) throws IOException {
+        if (finished) throw new IllegalStateException("Recording already finished");
+        if (bitmap.getWidth() != width || bitmap.getHeight() != height) {
+            throw new IllegalArgumentException("Unexpected frame size");
+        }
+        if (firstTimestampUs < 0) firstTimestampUs = timestampUs;
+        long presentationUs = Math.max(lastPresentationUs + 1, timestampUs - firstTimestampUs);
+        int input = acquireInput();
+        ByteBuffer buffer = codec.getInputBuffer(input);
+        if (buffer == null || buffer.capacity() < width * height * 3 / 2) {
+            throw new IOException("H.264 encoder input buffer is too small");
+        }
+        buffer.clear();
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+        writeYuv420(buffer);
+        codec.queueInputBuffer(input, 0, width * height * 3 / 2, presentationUs, 0);
+        lastPresentationUs = presentationUs;
+        frameCount++;
+        drain(false);
+    }
+
+    public int getFrameCount() {
+        return frameCount;
+    }
+
+    public void finish() throws IOException {
+        if (finished) throw new IllegalStateException("Recording already finished");
+        if (frameCount == 0) throw new IOException("No frames were captured");
+        int input = acquireInput();
+        codec.queueInputBuffer(input, 0, 0, lastPresentationUs + 1, MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+        drain(true);
+        if (!muxerStarted) throw new IOException("H.264 encoder produced no video track");
+        finished = true;
+    }
+
+    private int acquireInput() throws IOException {
+        long deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            int index = codec.dequeueInputBuffer(TIMEOUT_US);
+            if (index >= 0) return index;
+            drain(false);
+        }
+        throw new IOException("Timed out waiting for H.264 encoder input");
+    }
+
+    private void drain(boolean endOfStream) throws IOException {
+        long deadline = SystemClock.elapsedRealtime() + TIMEOUT_MS;
+        while (true) {
+            int index = codec.dequeueOutputBuffer(bufferInfo, TIMEOUT_US);
+            if (index == MediaCodec.INFO_TRY_AGAIN_LATER) {
+                if (!endOfStream) return;
+                if (SystemClock.elapsedRealtime() >= deadline) {
+                    throw new IOException("Timed out finishing H.264 encoding");
+                }
+            } else if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                if (muxerStarted) throw new IOException("H.264 output format changed twice");
+                track = muxer.addTrack(codec.getOutputFormat());
+                muxer.start();
+                muxerStarted = true;
+            } else if (index >= 0) {
+                ByteBuffer output = codec.getOutputBuffer(index);
+                if (output == null) throw new IOException("H.264 output buffer unavailable");
+                if ((bufferInfo.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && bufferInfo.size > 0) {
+                    if (!muxerStarted) throw new IOException("H.264 data arrived before video format");
+                    output.position(bufferInfo.offset);
+                    output.limit(bufferInfo.offset + bufferInfo.size);
+                    muxer.writeSampleData(track, output, bufferInfo);
+                }
+                boolean ended = (bufferInfo.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0;
+                codec.releaseOutputBuffer(index, false);
+                if (ended) return;
+            }
+        }
+    }
+
+    private void writeYuv420(ByteBuffer buffer) {
+        int frameSize = width * height;
+        int chromaSize = frameSize / 4;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int pixel = pixels[y * width + x];
+                int r = (pixel >> 16) & 0xff;
+                int g = (pixel >> 8) & 0xff;
+                int b = pixel & 0xff;
+                buffer.put(y * width + x, (byte) clamp(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16));
+                if ((x & 1) == 0 && (y & 1) == 0) {
+                    int u = clamp(((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
+                    int v = clamp(((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
+                    int chromaIndex = (y / 2) * (width / 2) + x / 2;
+                    if (colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar) {
+                        buffer.put(frameSize + chromaIndex, (byte) u);
+                        buffer.put(frameSize + chromaSize + chromaIndex, (byte) v);
+                    } else {
+                        buffer.put(frameSize + 2 * chromaIndex, (byte) u);
+                        buffer.put(frameSize + 2 * chromaIndex + 1, (byte) v);
+                    }
+                }
+            }
+        }
+    }
+
+    private static int clamp(int value) {
+        return Math.max(0, Math.min(255, value));
+    }
+
+    @Override
+    public void close() {
+        try {
+            if (codecStarted) codec.stop();
+        } finally {
+            try {
+                codec.release();
+            } finally {
+                try {
+                    if (muxerStarted) muxer.stop();
+                } finally {
+                    muxer.release();
+                }
+            }
+        }
+    }
+}
