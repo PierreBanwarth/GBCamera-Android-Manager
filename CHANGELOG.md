@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.7 - 2026-12-04
+
+### Fixed
+- Support legacy GBxCart firmware L1-L11 live camera clock pulses.
+
+### Improved
+- Show the firmware response payload in connection diagnostics.
+- Add a copy-diagnostics action after connection and live-camera failures.
+
 ## 1.4.6 - 2026-12-04
 
 ### Fixed

@@ -135,6 +135,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public static List<byte[]> fullRomFileBytes = new ArrayList<>();
     static TextView tv;
     private Button btnCopyDiagnostics;
+    private Button btnLiveCameraCopyDiagnostics;
 
     TextView tvMode;
     public static Button btnSave, btnReadRomName, btnReadRam, btnFullRom, btnPrintBanner, btnAddImages, btnDelSav, btnDecode, btnDelete, btnReadPicNRec;
@@ -308,15 +309,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         gridView.setNumColumns(2);//To see the images bigger in case there is corruption extracting with gbxcart
         tv = view.findViewById(R.id.textV);
         btnCopyDiagnostics = view.findViewById(R.id.btnCopyDiagnostics);
-        btnCopyDiagnostics.setOnClickListener(v -> {
-            CharSequence diagnostics = tv.getText();
-            if (diagnostics == null || diagnostics.length() == 0) return;
-            ClipboardManager clipboard = (ClipboardManager) requireContext()
-                .getSystemService(Context.CLIPBOARD_SERVICE);
-            if (clipboard == null) return;
-            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.gbx_diagnostic_title), diagnostics));
-            Toast.makeText(requireContext(), R.string.gbx_diagnostic_copied, Toast.LENGTH_SHORT).show();
-        });
+        btnLiveCameraCopyDiagnostics = view.findViewById(R.id.btnLiveCameraCopyDiagnostics);
+        btnCopyDiagnostics.setOnClickListener(v -> copyGbxDiagnostics());
+        btnLiveCameraCopyDiagnostics.setOnClickListener(v -> copyGbxDiagnostics());
         GBxCartCommands.setDiagnosticListener(message -> tv.post(() -> {
             tv.append("\n" + message);
             if (tv.getText().length() > 60000) {
@@ -907,6 +902,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         pendingUsbAction = actionOnPermission;
         tv.setText("");
         btnCopyDiagnostics.setVisibility(View.GONE);
+        btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
         try {
             connect();
             if (usbIoManager != null) {
@@ -928,7 +924,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 handleUsbSecurityException(e);
                 return false;
             }
-            tv.setText(e.getMessage());
+            tv.append("\n" + e.getMessage());
             btnCopyDiagnostics.setVisibility(View.VISIBLE);
             if (actionOnPermission == PendingUsbAction.GBX_LIVE_CAMERA && !usbPermissionRequestInFlight) {
                 pendingUsbAction = PendingUsbAction.NONE;
@@ -937,7 +933,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             return false;
         } catch (Exception e) {
             pendingUsbAction = PendingUsbAction.NONE;
-            tv.setText("Error in CONNECT\n" + e);
+            tv.append("\nError in CONNECT\n" + e);
             btnCopyDiagnostics.setVisibility(View.VISIBLE);
             Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
             return false;
@@ -1197,6 +1193,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         gridView.setVisibility(active ? View.GONE : View.VISIBLE);
         layoutGbxCartLiveCameraControls.setVisibility(active ? View.VISIBLE : View.GONE);
         if (!active) {
+            btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
             view.findViewById(R.id.layoutGbxCartLiveSettings).setVisibility(View.GONE);
             view.findViewById(R.id.btnGbxCartLiveSettings)
                     .setContentDescription(getString(R.string.live_camera_show_settings));
@@ -1284,6 +1281,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         setGbxCartLiveCameraLayout(true);
         lastGbxCartLiveCameraFrame = null;
         lastFramePalette = null;
+        btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
         btnSaveGbxCartLiveCameraFrame.setEnabled(false);
         btnRecordGbxCartLiveCamera.setEnabled(false);
         tvGbxCartLiveCameraStatus.setText(R.string.live_camera_connecting);
@@ -1392,6 +1390,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (progress.status.startsWith("GBxCart live camera error:")) {
                     tv.append("\n" + progress.status);
                     cameraFailure = progress.status;
+                    btnLiveCameraCopyDiagnostics.setVisibility(View.VISIBLE);
                 }
             }
 
@@ -1442,6 +1441,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             gbxCartRecordingActive = true;
             setRecordingButtonState(R.string.live_video_stop, true);
         }
+    }
+
+    private void copyGbxDiagnostics() {
+        CharSequence diagnostics = tv == null ? null : tv.getText();
+        if (diagnostics == null || diagnostics.length() == 0) return;
+        ClipboardManager clipboard = (ClipboardManager) requireContext()
+                .getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) return;
+        clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.gbx_diagnostic_title), diagnostics));
+        Toast.makeText(requireContext(), R.string.gbx_diagnostic_copied, Toast.LENGTH_SHORT).show();
     }
 
     private void stopGbxCartLiveCamera(boolean updateStatus) {

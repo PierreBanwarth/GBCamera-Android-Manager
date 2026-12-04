@@ -653,6 +653,14 @@
                 android:text="@string/live_camera_retry"
                 android:visibility="gone" />
 
+            <Button
+                android:id="@+id/btnLiveCameraCopyDiagnostics"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="@string/gbx_diagnostic_copy"
+                android:visibility="gone" />
+
             <HorizontalScrollView
                 android:id="@+id/liveCameraQuickControls"
                 android:layout_width="match_parent"

@@ -812,6 +812,7 @@ public class GBxCartCommands {
 
     private static void toggleClock(int count, UsbSerialPort port) throws Exception {
         if (firmwareVersion < 12) {
+            port.write(createLegacyClockToggleCommand(count), CAMERA_TIMEOUT);
             return;
         }
         byte[] command = createClockToggleCommand(firmwareVersion, count);
@@ -819,6 +820,20 @@ public class GBxCartCommands {
         if (!waitForAck(port)) {
             throw new IOException("GBxCart did not acknowledge clock toggle");
         }
+    }
+
+    static byte[] createLegacyClockToggleCommand(int count) {
+        if (count < 0 || count > Integer.MAX_VALUE / 2) {
+            throw new IllegalArgumentException("Invalid clock toggle count");
+        }
+        int high = GBxCartConstants.DEVICE_CMD.get("CLK_HIGH");
+        int low = GBxCartConstants.DEVICE_CMD.get("CLK_LOW");
+        byte[] commands = new byte[count * 2];
+        for (int i = 0; i < count; i++) {
+            commands[i * 2] = (byte) high;
+            commands[i * 2 + 1] = (byte) low;
+        }
+        return commands;
     }
 
     static byte[] createClockToggleCommand(int firmware, int count) {
