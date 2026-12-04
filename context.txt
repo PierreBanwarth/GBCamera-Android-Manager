@@ -1,0 +1,25 @@
+Voici l'objectif et le contexte de mon application (basée sur GBCamera Manager sur smartphone, connectée à un GBxCart en USB Serial) pour simplifier la prise de vue au maximum et paralléliser les traitements :
+
+1. Connexion & auto-détection :
+- À l'ouverture de la sélection USB Serial, détecter le GBxCart et se connecter automatiquement si reconnu.
+- Lire le titre/nom de la ROM en arrière-plan. Si la ROM est "PHOTO" (Game Boy Camera), lancer directement le mode Live Camera sans passer par les étapes manuelles (lecture ROM, sauvegarde RAM/ROM) qui doivent rester accessibles en option/menu plutôt que bloquantes.
+
+2. Interface type appareil photo smartphone & affichage :
+- Agrandir le flux vidéo en direct sur toute la largeur de l'écran.
+- Refondre l'UI du mode photo en interface d'appareil photo mobile (déclencheur photo/vidéo accessible, réglages d'exposition/palette discrets, accès rapide à la galerie).
+
+3. Galerie unifiée & palette sur les vidéos :
+- Réunir photos et vidéos dans une même galerie en adaptant le code existant.
+- Permettre d'appliquer et de changer la palette d'une vidéo entière avec la même interface et les mêmes palettes que pour les photos.
+
+4. Exposition, cadence et parallélisation :
+- L'exposition minimale matérielle est autour de 256 µs (on ne peut pas descendre plus bas sans toucher à l'horloge/matériel du capteur), et la lecture série limite souvent le flux brut autour de 4-5 fps.
+- Découple et parallélise les tâches :
+  a) Boucle de capture GBxCart (lecture série asynchrone + ring buffer des dernières trames).
+  b) Boucle d'affichage / prévisualisation plein écran + mélange temporel optionnel (ex. frame blending léger entre trames pour fluidifier un flux lent à 15-24 fps sans bloquer la capture).
+  c) Enregistrement et export vidéo / changement de palette en tâche de fond (sans geler l'UI ni la capture en cours).
+
+Aide-moi à :
+1) Proposer l'architecture de state/workers/queues adaptée au dépôt actuel.
+2) Identifier les points de blocage actuels dans le code (série, rendu, galerie, palette).
+3) Implémenter ces améliorations par étapes propres et testables en inspectant les fichiers du projet.
