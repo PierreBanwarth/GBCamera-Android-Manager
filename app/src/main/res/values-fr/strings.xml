@@ -3,6 +3,10 @@
     <string name="app_name">GBCamera Manager</string>
     <string name="menu_camera">Appareil photo</string>
     <string name="live_camera_connection_error">Connexion au GBxCart impossible : %1$s</string>
+    <string name="gbx_firmware_identification_failed">Identification du firmware impossible. Consultez ou copiez le journal ci-dessous, puis reconnectez le lecteur.</string>
+    <string name="gbx_diagnostic_copy">Copier le journal</string>
+    <string name="gbx_diagnostic_title">Diagnostics de connexion GBxCart</string>
+    <string name="gbx_diagnostic_copied">Journal de diagnostic copié.</string>
     <string name="live_camera_retry">Réessayer maintenant</string>
     <string name="live_camera_connecting">Connexion au lecteur…</string>
     <string name="live_camera_waiting_usb">En attente de l’autorisation USB Android…</string>

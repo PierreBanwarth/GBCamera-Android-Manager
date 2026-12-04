@@ -12,6 +12,8 @@ import static com.mraulio.gbcameramanager.utils.Utils.toast;
 import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.DialogInterface;
@@ -132,6 +134,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public static List<File> fullRomFileList = new ArrayList<>();
     public static List<byte[]> fullRomFileBytes = new ArrayList<>();
     static TextView tv;
+    private Button btnCopyDiagnostics;
 
     TextView tvMode;
     public static Button btnSave, btnReadRomName, btnReadRam, btnFullRom, btnPrintBanner, btnAddImages, btnDelSav, btnDecode, btnDelete, btnReadPicNRec;
@@ -304,6 +307,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         gridView = view.findViewById(R.id.gridView);
         gridView.setNumColumns(2);//To see the images bigger in case there is corruption extracting with gbxcart
         tv = view.findViewById(R.id.textV);
+        btnCopyDiagnostics = view.findViewById(R.id.btnCopyDiagnostics);
+        btnCopyDiagnostics.setOnClickListener(v -> {
+            CharSequence diagnostics = tv.getText();
+            if (diagnostics == null || diagnostics.length() == 0) return;
+            ClipboardManager clipboard = (ClipboardManager) requireContext()
+                .getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard == null) return;
+            clipboard.setPrimaryClip(ClipData.newPlainText(getString(R.string.gbx_diagnostic_title), diagnostics));
+            Toast.makeText(requireContext(), R.string.gbx_diagnostic_copied, Toast.LENGTH_SHORT).show();
+        });
         GBxCartCommands.setDiagnosticListener(message -> tv.post(() -> {
             tv.append("\n" + message);
             if (tv.getText().length() > 60000) {
@@ -892,6 +905,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private boolean ensureGbxConnection(PendingUsbAction actionOnPermission) {
         pendingUsbAction = actionOnPermission;
+        tv.setText("");
+        btnCopyDiagnostics.setVisibility(View.GONE);
         try {
             connect();
             if (usbIoManager != null) {
@@ -901,7 +916,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             port.setDTR(true);
             port.setRTS(true);
             if (!GBxCartCommands.readFirmwareInfo(port)) {
-                throw new IOException("GBFlash firmware identification failed. Check the diagnostic log above and reconnect the device.");
+                throw new IOException(getString(R.string.gbx_firmware_identification_failed));
             }
             pendingUsbAction = PendingUsbAction.NONE;
             return true;
@@ -914,6 +929,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 return false;
             }
             tv.setText(e.getMessage());
+            btnCopyDiagnostics.setVisibility(View.VISIBLE);
             if (actionOnPermission == PendingUsbAction.GBX_LIVE_CAMERA && !usbPermissionRequestInFlight) {
                 pendingUsbAction = PendingUsbAction.NONE;
                 toast(requireContext(), getString(R.string.live_camera_connection_error, e.getMessage()));
@@ -922,6 +938,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         } catch (Exception e) {
             pendingUsbAction = PendingUsbAction.NONE;
             tv.setText("Error in CONNECT\n" + e);
+            btnCopyDiagnostics.setVisibility(View.VISIBLE);
             Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
             return false;
         }

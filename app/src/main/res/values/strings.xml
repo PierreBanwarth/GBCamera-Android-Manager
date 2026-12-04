@@ -73,6 +73,10 @@
     <string name="menu_gallery">Gallery</string>
     <string name="menu_camera">Camera</string>
     <string name="live_camera_connection_error">Could not connect to the GBxCart: %1$s</string>
+    <string name="gbx_firmware_identification_failed">Firmware identification failed. Review or copy the diagnostics below, then reconnect the reader.</string>
+    <string name="gbx_diagnostic_copy">Copy diagnostics</string>
+    <string name="gbx_diagnostic_title">GBxCart connection diagnostics</string>
+    <string name="gbx_diagnostic_copied">Diagnostics copied to clipboard.</string>
     <string name="live_camera_retry">Retry now</string>
     <string name="live_camera_connecting">Connecting to the reader…</string>
     <string name="live_camera_waiting_usb">Waiting for Android USB permission…</string>

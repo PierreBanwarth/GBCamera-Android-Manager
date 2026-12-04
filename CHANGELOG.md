@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.5 - 2026-12-04
+
+### Fixed
+- Accept modern GBxCart firmware responses that omit only the optional bootloader-reset capability flag.
+- Preserve power-control support when that optional flag is absent; still reject responses missing the required power-control flag.
+- Detect padded CH34x firmware responses when the optional final flag is missing.
+
+### Improved
+- Show the received firmware payload in the on-screen connection diagnostics.
+- Add a localized button to copy connection diagnostics for support and troubleshooting.
+
 ## 1.4.4 - 2026-12-04
 
 ### Added

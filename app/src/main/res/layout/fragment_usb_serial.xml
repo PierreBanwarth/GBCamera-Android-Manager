@@ -759,6 +759,14 @@
 
         </LinearLayout>
 
+        <Button
+            android:id="@+id/btnCopyDiagnostics"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="end"
+            android:text="@string/gbx_diagnostic_copy"
+            android:visibility="gone" />
+
         <TextView
             android:id="@+id/textV"
             android:layout_width="match_parent"

@@ -379,7 +379,7 @@ public class GBxCartCommands {
                 throw new IOException("Firmware query returned " + len + " payload byte(s)"
                         + (ackSeen ? " plus ACK" : "") + ", expected at least 4");
             }
-            diagnostic(Log.DEBUG, "Firmware", "RX payload " + len + " byte(s): " + bytesToHex(data, len), null);
+            diagnostic(Log.INFO, "Firmware", "RX payload " + len + " byte(s): " + bytesToHex(data, len), null);
 
             int firmware = ((data[2] & 0xFF) << 8) | (data[3] & 0xFF);
             if (firmware > 999) {
@@ -397,25 +397,14 @@ public class GBxCartCommands {
                 GBxCartCommands.bootloaderResetSupport = false;
                 GBxCartCommands.deviceName = "GBxCart RW";
             } else {
-                int expectedLength = 12;
-                if (data.length < 10) {
-                    throw new IOException("Firmware " + firmware + " response is incomplete: " + len + " byte(s)");
+                FirmwareInfoResponse info = FirmwareInfoResponse.parse(data);
+                if (!info.bootloaderResetFlagPresent) {
+                    diagnostic(Log.WARN, "Firmware", "Firmware response omitted the optional bootloader-reset flag; treating it as unsupported", null);
                 }
-                int deviceNameLength = data[9] & 0xFF;
-                expectedLength += deviceNameLength;
-                if (data.length < expectedLength) {
-                    throw new IOException("Firmware " + firmware + " response is incomplete: received " + data.length
-                            + ", expected at least " + expectedLength);
-                }
-                int nameLength = Math.max(0, deviceNameLength - 1);
-                String parsedName = deviceNameLength > 1
-                        ? new String(data, 10, Math.min(nameLength, data.length - 10), StandardCharsets.US_ASCII)
-                        : "GBxCart RW";
-                int flagsIndex = 10 + deviceNameLength;
                 GBxCartCommands.firmwareVersion = firmware;
-                GBxCartCommands.powerControlSupport = data[flagsIndex] != 0;
-                GBxCartCommands.bootloaderResetSupport = data[flagsIndex + 1] != 0;
-                GBxCartCommands.deviceName = parsedName;
+                GBxCartCommands.powerControlSupport = info.powerControlSupport;
+                GBxCartCommands.bootloaderResetSupport = info.bootloaderResetSupport;
+                GBxCartCommands.deviceName = info.deviceName;
             }
             diagnostic(Log.INFO, "Firmware", "version=" + firmwareVersion + ", device=\"" + deviceName
                     + "\", powerControl=" + powerControlSupport + ", bootloaderReset=" + bootloaderResetSupport, null);
@@ -427,20 +416,12 @@ public class GBxCartCommands {
     }
 
     private static byte[] normalizeFirmwarePayload(byte[] payload) {
-        for (int offset = 0; offset <= payload.length - 12; offset++) {
-            if (payload[offset] == 0x08 && (payload[offset + 1] & 0xFF) == 0x4C) {
-                int deviceNameLength = payload[offset + 9] & 0xFF;
-                int expectedLength = 12 + deviceNameLength;
-                if (deviceNameLength > 0 && payload.length - offset >= expectedLength) {
-                    if (offset > 0) {
-                        diagnostic(Log.DEBUG, "Firmware", "Skipped " + offset
-                                + " leading CH34x padding byte(s): " + bytesToHex(payload, offset), null);
-                    }
-                    return Arrays.copyOfRange(payload, offset, payload.length);
-                }
-            }
+        int offset = FirmwareInfoResponse.findPayloadOffset(payload);
+        if (offset > 0) {
+            diagnostic(Log.DEBUG, "Firmware", "Skipped " + offset
+                    + " leading CH34x padding byte(s): " + bytesToHex(payload, offset), null);
         }
-        return payload;
+        return Arrays.copyOfRange(payload, offset, payload.length);
     }
 
     private static boolean waitForAck(UsbSerialPort port) {
