@@ -40,54 +40,125 @@ The live camera is a software view of the Game Boy Camera sensor, not the Androi
 
 ## Building
 
-Clone this repo, prepare [Android Studio](https://developer.android.com/studio) and open the project. You can test the app in the emulator or build it (you need the adequate Android SDK) and get the apk file. You may need to modify _AppDatabase.java_ file and delete the _autoMigrations_ annotation.
+Clone this repo, install [Android Studio](https://developer.android.com/studio), and open the project. Install the Android SDK requested by the build.
+
+Use the emulator to test the app or build an APK from Android Studio. Some older database states may require changes to `AppDatabase.java` migrations.
 
 ### Updating the existing development app on Windows
 
-With Java 17, the Android SDK and an authorized ADB connection, run `powershell -ExecutionPolicy Bypass -File .\scripts\update-phone.ps1` from the repository root. If more than one device is connected, pass `-Device <adb serial>` from `adb devices`. The command builds the current working tree and updates only the already installed, enabled `com.mraulio.gbcameramanager.isolatedtest` debug app, then compares the installed APK checksum with the build. It never uninstalls an app or installs a missing one. Android rejects an update signed with a different key or with an incompatible version code; keep the original debug keystore and do not uninstall to work around that error. The original, differently signed application is not modified.
+Requirements: Java 17, Android SDK, and an authorized ADB connection.
+
+From the repository root, run:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\update-phone.ps1
+```
+
+- **Choose a device:** if more than one is connected, pass `-Device <adb serial>` from `adb devices`.
+- **What it updates:** the already installed, enabled `com.mraulio.gbcameramanager.isolatedtest` debug app only. It builds the current working tree and verifies the installed APK checksum.
+- **Safety:** it never uninstalls or installs a missing app. Keep the same debug keystore and version code; Android rejects incompatible updates. The original app, signed differently, is not modified.
 
 An in-place update normally preserves app data, but it is not a backup: keep independent backups, particularly before database migrations, and avoid updating while a recording is in progress. This command is manual and does not watch files or automatically retry a failed update.
 
 ## Importing PHOTO! rolls
-PHOTO! keeps the current roll in camera RAM and up to seven saved rolls in flash, after the 128 KiB program ROM. Use **Read RAM** for the current roll and **Dump Full PHOTO! ROM** for the seven flash slots; import the images from each operation separately. The full ROM dump and all seven 128 KiB slot files are kept in the PHOTO ROM Dumps folder, even when a slot is not recognized. If no saved slots are detected, check the cartridge's physical switch and compare the dump with PHOTO!'s Flash Storage menu.
+
+- **Current roll:** PHOTO! stores it in camera RAM. Use **Read RAM** and import those images separately.
+- **Saved rolls:** up to seven 128 KiB flash slots follow the 128 KiB program ROM. Use **Dump Full PHOTO! ROM** and import the slots separately.
+- The full ROM dump and all seven slot files are kept in the PHOTO ROM Dumps folder, including unrecognized slots. If none are detected, check the cartridge switch and PHOTO!'s Flash Storage menu.
 
 Save decoding and Drive uploads run in the background.
 
 ## Live camera and video
 
-While the live camera is running, **Record video** starts an MP4 and **Stop recording** saves it. With **None** selected under temporal effects, each captured frame is encoded once at its capture timestamp; the video does not invent duplicate frames to reach 15 fps. With **Smooth transitions** or **Temporal trail**, the renderer produces a 15 fps output from the captured images. Videos are silent by default. To include sound from the phone's microphone, enable **Record sound with phone microphone** in Settings before recording and allow microphone access when Android asks. The setting is captured at recording start. If access is denied, disable the option to record a silent video; microphone errors are reported rather than silently saving without sound. The microphone stops when recording stops or the camera is left.
+### Recording modes
 
-Capture remains asynchronous. Each received frame is timestamped with a monotonic clock when its serial transfer completes. With effects off, the recorder consumes the bounded queue in order and writes each captured frame once; if the encoder cannot keep up and the 16-frame queue fills, recording fails visibly rather than silently dropping frames. The last image is held through the requested stop time. With either temporal effect enabled, the video worker samples at fixed 15 fps ticks: it holds the latest image when a capture is late, and multiple captures arriving before a tick can be skipped by that output. The FPS shown on screen is the measured capture rate, not necessarily the encoded rate. The video begins at the first capture and stops at the requested time. Microphone capture starts after that first frame on a separate worker and is encoded as 44.1 kHz mono AAC at 96 kb/s. Audio sample timing uses the audio device's boot-time timestamp when available, otherwise an estimate based on the first read; its offset relative to the first video frame is preserved when the tracks are muxed. Startup can therefore contain a short silent interval, and device buffering and timestamp support can affect synchronization accuracy. Encoding, muxing and export run off the capture thread; an encoder more than two seconds behind fails the recording visibly. On Android 10 and later, recordings are saved to Movies/GBCamera Manager for the phone's media gallery, with an additional copy in the configured export folder if there is one. On older Android versions, recordings use the configured folder or the app's private Movies directory, which other gallery apps may not display.
+Press the red shutter to start recording; press it again to stop and save the MP4.
+
+- **None:** each captured frame is written once with its capture timestamp. No duplicate frames are added to reach 15 fps.
+- **Smooth transitions** and **Temporal trail:** the renderer samples at 15 fps. Late captures hold the latest image; several captures may fall between output ticks.
+- **Microphone:** off by default. Enable **Record sound with phone microphone** in Settings before recording and grant Android microphone permission when prompted.
+
+### Recording pipeline and files
+
+- Each serial frame gets a monotonic timestamp when its transfer completes. Video and audio encoding run away from the USB capture loop.
+- The no-effect recorder writes a bounded 16-frame queue in order. If encoding cannot keep up and the queue fills, recording fails visibly rather than silently dropping frames.
+- Recording begins on the first frame and ends at the requested stop time; the last image is held to that time. Effect modes may skip captures that arrive between their 15 fps output ticks.
+- Audio starts after the first video frame. It is encoded as 44.1 kHz mono AAC at 96 kb/s. Hardware timestamps are used when available; otherwise timing is estimated from the first audio read. A short silent start or sync variation is possible.
+- An encoder more than two seconds behind fails visibly. The FPS shown in the live status is capture FPS, not necessarily the video output rate.
+- On Android 10+, recordings appear in `Movies/GBCamera Manager`; a configured export folder also receives a copy. Older Android versions use the configured folder or the app's private Movies directory.
 
 ### Live controls: palette, photos, flash and sound
 
-- **Palette in real time:** tap **Palette** and select any available four-color palette. The preview uses it on the next incoming frame, without reconnecting or recapturing the cartridge. A photo stores the palette ID with its raw Game Boy Camera image. Video frames also retain the palette that was active when each frame arrived, so changing palette during recording changes subsequent frames. A completed MP4 is already color-encoded and cannot be recolored in place.
-- **Photos:** the white shutter saves the latest received 128 × 112 sensor frame as an editable Game Boy Camera photo in the app gallery, along with its palette. It saves the camera frame, not the enlarged video frame; the framing grid and temporal video effects are not baked into the photo.
-- **Video:** the red shutter starts and stops recording. With effect **None**, each captured frame is encoded once at its capture timestamp. **Smooth transitions** and **Temporal trail** are selected in Settings and fixed for that recording. The last captured image is held to the stop time.
-- **Phone flash:** **Flash** switches the phone's rear-camera LED torch on or off; it is not a flash on the Game Boy Camera. The control is disabled if Android reports that no suitable torch is available. The app turns the torch off when leaving the live camera and remembers the requested preference for the next session.
-- **Framing and sensor controls:** the top strip has a rule-of-thirds overlay, dithering and edge-processing selectors. The grid is only a composition guide and is never saved. Dither and edge settings affect the sensor's captured pixels. Manual exposure can be snapped to Game Boy Camera exposure steps or adjusted continuously; Settings also exposes gain, output voltage, contrast and dither highlight mode.
-- **Microphone:** enable **Record sound with phone microphone** in Settings before starting video and grant Android's microphone permission. Audio is optional and disabled by default. It records mono 44.1 kHz PCM, encodes AAC at 96 kb/s and applies bounded software gain to reduce digital clipping; it cannot repair distortion that occurs inside the phone microphone before capture.
-- **Automatic adjustment:** use the Auto icon in the quick-control strip or the matching checkbox in Settings. Auto disables manual sensor sliders; switching it off holds the current sensor values, and switching it on again continues from those values. **Restore default camera settings** resets sensor parameters to minimum exposure (256 µs) and disables Auto without resetting the palette or video effects.
+**Palette**
 
-The Settings panel overlays the lower preview and scrolls independently; opening it does not resize the live image. Palette, sensor settings, Auto, exposure-step mode, video effect and strength, microphone option and flash preference are remembered between sessions.
+Choose a four-color palette from the quick controls. The preview changes on the next captured frame; recorded frames use the palette active when each frame arrives. Saved MP4s cannot be recolored in place.
+
+**Photo shutter**
+
+The white shutter saves the latest 128 × 112 sensor frame as an editable photo with its palette. It does not include the framing grid, temporal effects or the enlarged video image.
+
+**Video shutter**
+
+The red shutter starts and stops recording. The selected temporal effect and strength are fixed when recording starts; palette changes continue to affect incoming frames.
+
+**Phone flash**
+
+**Flash** controls the phone's rear LED torch, not a Game Boy Camera flash. Android may report it unavailable; the app turns it off when leaving the camera and remembers the preference for the next session.
+
+**Framing and sensor controls**
+
+The top strip contains the rule-of-thirds grid, dither pattern and edge-processing selectors. The grid is an overlay only. Settings provides snapped or continuous exposure, gain, output voltage, contrast, dither highlight mode and automatic exposure.
+
+**Microphone**
+
+Sound is optional and off by default. Enable **Record sound with phone microphone** before recording and grant Android microphone permission when prompted. See [automatic microphone gain](#microphone-gain) for the audio format and clipping protection.
+
+The Settings panel scrolls over the lower preview without resizing it. Sensor settings, palette, Auto, exposure-step mode, effect, microphone and flash preferences persist between sessions. **Restore default camera settings** resets sensor values to minimum exposure (256 µs) and turns Auto off without changing the palette or effects.
 
 ### Automatic exposure
 
-Automatic exposure is designed for the Game Boy Camera's slow, variable-rate sensor rather than for a modern phone camera. It starts at the hardware minimum of 256 µs to avoid blowing out the first image, then increases exposure quickly while the measured image is far from the target. Near the target it uses smaller, damped changes; a large lighting change returns it to fast acquisition. You can turn Auto off to hold the current values, then turn it back on to continue adjusting from those values.
+Auto exposure is tuned for the Game Boy Camera's slow, variable-rate sensor. It starts at the hardware minimum of 256 µs, then acquires quickly and tracks more gently near the target. A large lighting change starts a new fast acquisition. Turning Auto off holds the current values; turning it on again continues from them.
 
-For each raw frame, the controller measures the central 8 × 8 camera tiles. A tile score ranges from 0 (white) to 192 (black). The 64 scores are sorted and the brightest and darkest 10% are excluded from the average so small highlights or shadows have less influence. The target score is 80. Small frame-to-frame changes are filtered; a change of 32 points or more resets the filter to reacquire quickly. A dead band prevents continual corrections near the target.
+- **Metering:** score the central 8 × 8 tiles from 0 (white) to 192 (black), sort the 64 scores, then exclude the brightest and darkest 10%. The target is 80; an 8-point dead band limits hunting.
+- **Filtering:** smooth small frame-to-frame changes. Reset the measurement filter after a change of 32 points or more to react quickly to a new scene.
+- **Exposure response:** limit changes to ×6 per frame during acquisition and ×3 during tracking. Separate highlight/shadow clipping checks protect extreme regions; if both are clipped, hold exposure because one adjustment cannot recover both.
+- **Gain bands:** change sensor gain and output voltage as exposure crosses bands, with 10% hysteresis to prevent repeated switching near a boundary.
+- **Cadence limit:** cap auto exposure at 200 ms and at 75% of the latest capture interval, with a 256 µs floor. This reduces exposure-induced slowdown but cannot guarantee an FPS because USB, reader and scene conditions also matter.
 
-During acquisition, exposure changes are limited to a factor of 6 per frame; during tracking, the maximum factor is 3. Tile clipping statistics provide separate highlight and shadow safeguards. Gain and output-voltage bands change with exposure, with 10% hysteresis around band boundaries to reduce switching back and forth. In high-contrast scenes where both highlights and shadows are clipped, exposure is held because changing it cannot recover both ends at once.
-
-Auto exposure is capped at 200 ms and further limited to 75% of the most recently measured capture interval, with a 256 µs floor. This avoids allowing exposure alone to consume the whole capture period, but cannot guarantee a particular frame rate: USB transfer, reader firmware, sensor processing and the scene all affect cadence. Manual exposure retains the sensor's wider range. The status line reports capture FPS, exposure, gain and the percentage of measured tiles near clipping. These values are a control estimate, not a histogram of the final palette-colored output.
+Manual exposure retains the sensor's wider range. The status line reports measured capture FPS, exposure, gain and clipped-tile percentage; this is a control estimate, not a histogram of the palette-colored preview.
 
 ### Video image quality
 
-The source image is 128 × 112 pixels with an 8:7 aspect ratio. The encoder chooses the largest supported integer scale from 4×, 2× and 1×, preserving the aspect ratio and keeping pixel boundaries aligned instead of using a smoothing resize. On a device supporting 4×, the MP4 is 512 × 448. The video uses H.264 with a higher bitrate for pixel art, but it is still a lossy YUV 4:2:0 encode, not a lossless copy of the original 2-bit camera data. Each frame is encoded with the palette attached to that capture; changing palette during recording affects later frames, while already saved MP4 colors cannot be edited in place.
+The camera source is 128 × 112 pixels with an 8:7 aspect ratio.
 
-When microphone audio is enabled, the app reads mono PCM from the phone microphone and applies software automatic gain before AAC encoding. It measures each audio chunk's peak and targets 45% of full scale (about -7 dBFS), with gain bounded between 0.05× and 4×. Loud peaks are attenuated immediately to avoid clipping in the digital path; quieter audio is raised smoothly, faster during roughly the first second and more slowly afterwards. This can prevent clipping introduced by digital gain, but cannot undo distortion if the phone microphone or its input circuitry clips before Android receives the samples. The app does not set the phone's hardware microphone gain.
+- **Scaling:** choose the largest supported integer scale (4×, 2× or 1×). A device supporting 4× records 512 × 448 without a smoothing resize.
+- **Codec:** H.264 YUV 4:2:0 at a higher bitrate for pixel art. It is still lossy, not a copy of the original 2-bit data.
+- **Palette:** each frame uses the palette active at capture time. Palette changes affect later frames; saved MP4s cannot be recolored in place.
 
-Choose **Camera** in the main menu to connect to the GBxCart and open the live camera directly; accept the Android USB permission prompt if requested. On a fresh launcher start, the app also opens the camera automatically when it detects a supported FTDI or CH34x USB serial reader; otherwise it opens the gallery. These USB identifiers are shared by other devices, so detection cannot guarantee that the connected device is a GBxCart or GBFlash. Opening a file still takes priority, and restoring an existing screen does not restart the camera. Connection failures are shown in the camera view; the app retries every five seconds while the camera screen is active, or immediately with **Retry now**. If USB permission is denied, use **Retry now** to request it again. Closing the camera or leaving the app stops retries. The live camera uses the available width for its preview. Above the preview, the framing grid button and drop-downs for dither pattern and edge mode are in a horizontally scrollable strip. The drop-downs are disabled during automatic adjustment, like the other manual sensor controls. The grid is an overlay and is not included in photos or videos. The white shutter saves a photo, and the red shutter starts or stops video recording. The scrollable control strip brings **Palette**, **Settings**, **Flash**, and **Close camera** together; swipe sideways if necessary to reveal the remaining controls. **Settings** opens a vertically scrollable panel over the lower preview without resizing it. The selected palette, sensor settings, automatic adjustment, exposure steps, effect and strength, microphone option and flash choice are remembered. **Restore default camera settings** restores the original sensor settings with minimum exposure (256 µs), turns off automatic adjustment and saves the result; it leaves the palette, effects and other options untouched. Fresh installations also start with minimum exposure, while existing saved settings are preserved until changed. The microphone is used only while recording and still requires Android permission. The torch is turned off when leaving the camera and switched on again on the next camera start if it was selected. **Palette** selects from the photo palettes for the live preview, saved photos and subsequently captured video frames. A video contains the selected colors as captured; its palette cannot yet be changed after recording. **Gallery** leaves the camera for the photo gallery, and **Close camera** returns to the USB tools. **Flash** controls the phone's rear torch continuously for the preview and video; it is not synchronized to an individual Game Boy Camera exposure. It is disabled when unavailable and turned off when leaving the camera. Leaving the camera also finishes an active recording.
+### Microphone gain
+
+When microphone audio is enabled, the app reads mono PCM and applies software gain before AAC encoding.
+
+- Target peak: 45% of full scale (about -7 dBFS).
+- Gain range: 0.05× to 4×.
+- Loud peaks are attenuated immediately; quieter audio is raised smoothly, faster during roughly the first second and more slowly afterwards.
+
+This can prevent clipping introduced by digital gain, but cannot undo distortion inside the phone microphone or input circuitry. The app does not set hardware microphone gain.
+
+### Connect and open the camera
+
+- Choose **Camera** in the main menu and grant USB permission if Android asks.
+- On a fresh launcher start, the app opens the camera when it detects an FTDI or CH34x USB serial reader; otherwise it opens the gallery. These IDs are shared by other hardware, so detection cannot prove a device is a GBxCart or GBFlash.
+- Opening a file takes priority. Restoring an existing screen does not restart the camera.
+- Connection failures appear in the camera view. The app retries every five seconds while that view is active; use **Retry now** to retry immediately or request USB permission again.
+
+### Camera layout and navigation
+
+- The live preview uses the available screen width. The top strip scrolls horizontally and contains the framing grid, dither selector and edge selector; manual selectors are disabled while Auto is on.
+- The lower strip contains Gallery, the white photo shutter and the red video shutter. Palette, Settings, Flash and Close camera are in the quick-control strip; swipe it horizontally if needed.
+- Settings opens a scrollable panel over the lower preview without resizing the image. Sensor settings, palette, Auto, exposure-step mode, video effect and strength, microphone option and flash preference are remembered.
+- **Restore default camera settings** resets sensor values to 256 µs minimum exposure and turns Auto off. It leaves the palette and effects unchanged. Fresh installs use the minimum; existing saved values are kept until changed.
+- **Gallery** returns to the photo/video gallery. **Close camera** returns to the USB tools. Leaving the live camera stops retries, turns the torch off and finishes any active recording.
 
 The gallery shows live videos above the photo grid. Scroll through the thumbnails and use the video page controls to access all recordings. Loading the gallery also copies older live videos in Downloads/GBCamera Manager/Images or the currently configured export folder to Movies/GBCamera Manager on Android 10 and later; the original files are kept.
 
@@ -103,26 +174,37 @@ The Game Boy Camera produces frames at a variable rate limited by exposure and U
    output = (1 - weight) * previous + weight * new
    ```
 
-   The first image is displayed immediately. During a fade, the preview draws the previous image fully opaque and overlays the new one with increasing opacity. This avoids the brightness dip caused by fading both layers against black. It requests redraws roughly every 16 ms, subject to Android's display scheduling. If another frame arrives before the fade ends, the currently blended appearance becomes the starting image for the next fade, avoiding a sudden jump.
-3. Video uses the same causal idea on its own worker, but samples the blend at fixed 15 fps timestamps (`first_capture + frame_index / 15`). When no new capture arrives, the fade completes and the last image is held. When several captures arrive before an output tick, their transitions are processed in timestamp order. Output buffers are reused; if the bounded 16-frame capture queue fills or the encoder falls more than two seconds behind, recording fails visibly rather than accumulating unlimited delay.
+    The first image is displayed immediately.
 
-Blending **after** applying the palette allows each capture to keep its selected colors, but intermediate pixels may have colors outside the four-color palette. It can soften motion and reduce visible jumps, at the cost of ghosting and a transition delay of up to 200 ms; it cannot remove flicker already present in the captured frames. The preview and video use different clocks and can look slightly different under load. Photos are saved from the last displayed raw capture with its palette, not from a blended image.
+    During a fade, the previous image remains opaque while the new image is overlaid with increasing opacity. This avoids fading both layers against black, which would cause a brightness dip. Redraws are requested about every 16 ms, subject to Android scheduling. If another frame arrives mid-fade, the current blended appearance becomes the next transition's starting point.
+3. Video renders the blend on its own worker at fixed 15 fps timestamps (`first_capture + frame_index / 15`). It finishes the current fade and holds the last image when capture stalls. Multiple captures before one tick are processed in timestamp order. Buffers are reused; recording fails visibly if the 16-frame queue fills or encoding falls more than two seconds behind.
 
-**Temporal trail (experimental)** is a separate selectable mode, not a combination with the fade. It averages up to three recent palette-colored captures. At 100% strength the newest, previous, and oldest images have weights of 50%, 30%, and 20%; at 0% only the newest is used. At intermediate settings, the previous and oldest weights scale linearly and the remaining weight goes to the newest. Missing history is assigned to the newest frame, so startup does not darken the image. History is reset after a gap longer than two seconds, when the preview effect or strength changes, and at the start of each recording. This is a capture-count window, not a fixed-time exposure: irregular capture intervals change the time covered. A slower or busy preview can skip captures that the recording processes.
+**What to expect:** blending happens after palette conversion, so intermediate pixels may use colors outside the four-color palette. It softens jumps but can add ghosting and up to 200 ms of transition delay; it cannot remove flicker already captured. Preview and video may differ under load. Photos always use the latest raw capture, not a blended image.
 
-The trail updates on new captures and is held between them; it does not interpolate motion or produce more sensor frames. It can soften noise and create a long-exposure look, but moving subjects leave trails, and palette changes can temporarily mix colors. The slider applies to the preview immediately; video uses the mode and strength selected at recording start. Photo capture remains unfiltered. Select **None** for the original image, **Smooth transitions** for the original cross-fade, or **Temporal trail** to compare the experimental effect.
+**Temporal trail (experimental)** is separate from the fade and averages up to three recent palette-colored captures.
+
+- At 100% strength, the newest, previous and oldest frames weigh 50%, 30% and 20%. At 0%, only the newest is used; intermediate settings scale the older-frame weights.
+- Missing history uses the newest frame. History resets after a gap over two seconds, when preview effect/strength changes, and at recording start.
+- The trail updates on capture and holds between frames. It does not predict motion or increase capture FPS. Moving subjects leave trails; palette changes can briefly mix colors.
+- Preview changes immediately, while video uses the selected mode and strength from recording start. Photos are unfiltered. Choose **None**, **Smooth transitions** or **Temporal trail** to compare.
 
 The grid icon toggles a rule-of-thirds framing overlay on the preview. It is remembered between sessions and is not included in saved photos or videos.
 
 From a live video thumbnail, choose **Extract an image** to seek to a moment and save its decoded frame as a PNG. On Android 10 and later the PNG is stored in the phone gallery under Pictures/GBCamera Manager; on older Android versions it is stored in the app's private Pictures folder. It retains the colors encoded in the MP4 and is not added to the app's editable Game Boy photo database.
 
-An alternative for future offline export would store raw frames and timestamps, interpolate their grayscale values before applying a palette, and use the next captured frame to calculate intermediate images. That requires more storage and at least one frame of look-ahead; converting the result back to only four levels would also discard intermediate shades. The current MP4 stores palette-colored video, not raw frames, so its palette and blend cannot be changed afterwards.
-
 Debug and release builds use the same application ID (`com.mraulio.gbcameramanager`) so that a development APK can update the installed app without removing its data. Android requires the APK to be signed with the same certificate as the installed app. When release signing is configured, both builds use that key; otherwise they use the local debug key.
 
 The GitHub release workflow requires a persistent release keystore in the `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` secrets. It will not publish a release using the runner's temporary debug key.
 
-Google Drive upload requires a Google Cloud project with the Drive API enabled, an OAuth consent screen (including the account as a test user while in testing), and an Android OAuth client registered for the application ID and signing certificate SHA-1. Register the appropriate certificate for each key, including the Play app-signing certificate if applicable. Run `gradlew.bat :app:signingReport` on Windows with the Android SDK configured to find the package and SHA-1. See Google's [authorization setup](https://developer.android.com/identity/authorization). A code change alone cannot create or authorize this Cloud configuration.
+### Google Drive setup
+
+Drive upload requires a Google Cloud project with the Drive API enabled, an OAuth consent screen, and an Android OAuth client for the application ID and signing certificate SHA-1.
+
+- Add the account as a consent-screen test user while the app is in testing.
+- Register each signing certificate used by the app, including the Play app-signing certificate if applicable.
+- On Windows, run `gradlew.bat :app:signingReport` to find the package and SHA-1. See Google's [authorization setup](https://developer.android.com/identity/authorization).
+
+Cloud configuration and authorization cannot be completed by a code change alone.
 
 ## Libraries used
 * [Gameboycameralib](https://github.com/KodeMunkie/gameboycameralib) to decode images, modified to work on Android and adapted to my needs.
