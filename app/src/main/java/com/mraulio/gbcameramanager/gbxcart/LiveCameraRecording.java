@@ -166,6 +166,10 @@ public final class LiveCameraRecording {
             long firstUs = first.captureTimeUs;
             current.firstFrameUs = firstUs;
             if (current.microphone) startAudio(current);
+            if (current.effect.mode == LiveEffect.Mode.NONE) {
+                encodeEveryFrame(current, firstUs);
+                return;
+            }
             long index = 0;
             long transitionUs = firstUs;
             int[] from = null;
@@ -264,6 +268,46 @@ public final class LiveCameraRecording {
             if (failure == null) failure = current.failure;
             if (output != null) output.recycle();
             complete(current, failure);
+        }
+    }
+
+    /** Encodes each captured frame once, at its capture time, so none is dropped, duplicated or blended. */
+    private void encodeEveryFrame(Session current, long firstUs) throws Exception {
+        Bitmap output = null;
+        int[] pixels = null;
+        try {
+            while (true) {
+                Frame next;
+                synchronized (this) {
+                    while (current.failure == null && current.frames.isEmpty()
+                            && current.stopUs == Long.MAX_VALUE) {
+                        wait();
+                    }
+                    if (current.failure != null) throw current.failure;
+                    next = current.frames.poll();
+                }
+                if (next == null) break;
+                int width = next.bitmap != null ? next.bitmap.getWidth() : GBxCartCommands.CAMERA_LIVE_FRAME_WIDTH;
+                int height = next.bitmap != null ? next.bitmap.getHeight() : GBxCartCommands.CAMERA_LIVE_FRAME_HEIGHT;
+                if (output == null) {
+                    output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                    pixels = new int[width * height];
+                    current.temporaryFile = File.createTempFile("gbcamera-live-", ".mp4", context.getCacheDir());
+                    current.encoder = new LiveVideoEncoder(current.temporaryFile, width, height);
+                } else if (width != output.getWidth() || height != output.getHeight()) {
+                    throw new IOException("Live camera frame size changed during recording");
+                }
+                readPixels(next, pixels, width, height);
+                output.setPixels(pixels, 0, width, 0, 0, width, height);
+                current.encoder.addFrame(output, next.captureTimeUs);
+            }
+            if (output == null) throw new IOException("No frames were captured");
+            // Hold the last frame until the stop time so video and audio have the same length.
+            if (current.stopUs > firstUs && current.stopUs != Long.MAX_VALUE) {
+                current.encoder.addFrame(output, current.stopUs);
+            }
+        } finally {
+            if (output != null) output.recycle();
         }
     }
 

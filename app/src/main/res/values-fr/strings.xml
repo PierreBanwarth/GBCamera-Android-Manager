@@ -41,6 +41,8 @@
     <string name="live_effect_strength_accessibility">Intensité de la traînée</string>
     <string name="live_effect_recording_hint">La vidéo conserve l’effet et l’intensité choisis au démarrage.</string>
     <string name="live_camera_auto">Réglage automatique</string>
+    <string name="live_camera_auto_on">Réglage automatique activé</string>
+    <string name="live_camera_auto_off">Réglage automatique désactivé</string>
     <string name="live_camera_default_preset">Rétablir les réglages par défaut</string>
     <string name="live_camera_default_preset_applied">Réglages par défaut appliqués (exposition manuelle : 256 µs)</string>
     <string name="live_camera_exposure_snap">Limiter l’exposition aux valeurs gb-photo</string>

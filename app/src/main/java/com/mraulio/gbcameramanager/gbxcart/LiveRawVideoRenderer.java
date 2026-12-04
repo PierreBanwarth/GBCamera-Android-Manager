@@ -24,6 +24,20 @@ final class LiveRawVideoRenderer {
              LiveVideoEncoder encoder = new LiveVideoEncoder(output, width, height)) {
             long nextTime = reader.readFrame(raw);
             if (nextTime != 0) throw new IOException("Raw video must begin at timestamp zero");
+            if (reader.effect.mode == LiveEffect.Mode.NONE) {
+                long lastTime = 0;
+                while (nextTime >= 0) {
+                    GBxCartCommands.decodeLiveCameraFrame(raw, palette, target);
+                    bitmap.setPixels(target, 0, width, 0, 0, width, height);
+                    encoder.addFrame(bitmap, nextTime);
+                    lastTime = nextTime;
+                    nextTime = reader.readFrame(raw);
+                }
+                // Hold the last frame to the recorded duration.
+                if (reader.getDurationUs() > lastTime) encoder.addFrame(bitmap, reader.getDurationUs());
+                encoder.finish();
+                return;
+            }
             long transitionUs = 0;
             boolean initialized = false;
             TemporalTrail trail = reader.effect.mode == LiveEffect.Mode.TRAIL

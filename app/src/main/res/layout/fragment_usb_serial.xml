@@ -569,7 +569,7 @@
             <HorizontalScrollView
                 android:id="@+id/liveCameraTopControls"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
+                android:layout_height="40dp"
                 android:fillViewport="true"
                 android:scrollbars="horizontal">
                 <LinearLayout
@@ -581,36 +581,36 @@
                     android:theme="@style/ThemeOverlay.MaterialComponents.Dark">
                     <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnLiveFramingGrid"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
                         android:background="@drawable/live_control_button"
                         android:backgroundTint="@null"
-                        android:padding="12dp"
+                        android:padding="8dp"
                         android:src="@drawable/ic_framing_grid"
                         android:contentDescription="@string/live_grid_show" />
                     <ImageView
                         android:id="@+id/iconLiveCameraDither"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_marginStart="4dp"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginStart="8dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_live_dither" />
                     <Spinner
                         android:id="@+id/spLiveCameraDither"
-                        android:layout_width="124dp"
-                        android:layout_height="48dp"
+                        android:layout_width="92dp"
+                        android:layout_height="36dp"
                         android:contentDescription="@string/live_camera_dither" />
                     <ImageView
                         android:id="@+id/iconLiveCameraEdge"
-                        android:layout_width="20dp"
-                        android:layout_height="20dp"
-                        android:layout_marginStart="4dp"
+                        android:layout_width="16dp"
+                        android:layout_height="16dp"
+                        android:layout_marginStart="8dp"
                         android:importantForAccessibility="no"
                         android:src="@drawable/ic_live_edge" />
                     <Spinner
                         android:id="@+id/spLiveCameraEdge"
-                        android:layout_width="124dp"
-                        android:layout_height="48dp"
+                        android:layout_width="92dp"
+                        android:layout_height="36dp"
                         android:contentDescription="@string/live_camera_edge" />
                 </LinearLayout>
             </HorizontalScrollView>
@@ -665,51 +665,59 @@
                     android:gravity="center"
                     android:orientation="horizontal"
                     android:paddingHorizontal="8dp">
-                    <androidx.appcompat.widget.AppCompatButton
+                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLivePalette"
-                        android:layout_width="wrap_content"
+                        android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:background="@drawable/live_control_button"
                         android:backgroundTint="@null"
-                        android:paddingHorizontal="16dp"
-                        android:text="@string/live_camera_palette"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="11sp" />
-                    <androidx.appcompat.widget.AppCompatButton
+                        android:contentDescription="@string/live_camera_palette"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_palette"
+                        android:tint="#FFFFFFFF" />
+                    <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/btnGbxCartLiveAuto"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/live_control_button"
+                        android:backgroundTint="@null"
+                        android:contentDescription="@string/live_camera_auto_off"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_live_auto"
+                        android:alpha="0.45" />
+                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveSettings"
-                        android:layout_width="wrap_content"
+                        android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:background="@drawable/live_control_button"
                         android:backgroundTint="@null"
-                        android:paddingHorizontal="16dp"
-                        android:text="@string/live_camera_show_settings"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="11sp" />
-                    <androidx.appcompat.widget.AppCompatButton
+                        android:contentDescription="@string/live_camera_show_settings"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_live_settings" />
+                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveFlash"
-                        android:layout_width="wrap_content"
+                        android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:background="@drawable/live_control_button"
                         android:backgroundTint="@null"
-                        android:paddingHorizontal="16dp"
+                        android:contentDescription="@string/live_torch_off"
                         android:enabled="false"
-                        android:text="@string/live_torch_off"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="11sp" />
-                    <androidx.appcompat.widget.AppCompatButton
+                        android:padding="12dp"
+                        android:src="@drawable/ic_live_flash_off" />
+                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveStop"
-                        android:layout_width="wrap_content"
+                        android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:background="@drawable/live_control_button"
                         android:backgroundTint="@null"
-                        android:paddingHorizontal="16dp"
-                        android:text="@string/live_camera_close"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="11sp" />
+                        android:contentDescription="@string/live_camera_close"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_live_close" />
                 </LinearLayout>
             </HorizontalScrollView>
 
@@ -719,15 +727,16 @@
                 android:gravity="center"
                 android:orientation="horizontal">
 
-                <androidx.appcompat.widget.AppCompatButton
+                <androidx.appcompat.widget.AppCompatImageButton
                     android:id="@+id/btnGbxCartLiveGallery"
-                    android:layout_width="88dp"
+                    android:layout_width="64dp"
                     android:layout_height="48dp"
                     android:background="@drawable/live_control_button"
                     android:backgroundTint="@null"
-                    android:text="@string/menu_gallery"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="11sp" />
+                    android:contentDescription="@string/menu_gallery"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_gallery"
+                    android:tint="#FFFFFFFF" />
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnSaveGbxCartLiveCameraFrame"
                     android:layout_width="72dp"

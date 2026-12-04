@@ -46,6 +46,7 @@ import android.view.ViewGroup;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.GridView;
@@ -82,6 +83,7 @@ import com.mraulio.gbcameramanager.gameboycameralib.saveExtractor.SaveImageExtra
 import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.gbxcart.LiveEffect;
+import com.mraulio.gbcameramanager.gbxcart.LiveExposureFormat;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.ui.palettes.CustomGridViewAdapterPalette;
@@ -157,6 +159,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     CheckBox cbPicoGbSerialAutoImport;
     CheckBox cbPicoGbSerialAutoDeleteDuplicates;
     CheckBox cbGbxCartLiveCameraAuto;
+    ImageButton btnGbxCartLiveAuto;
     CheckBox cbLiveVideoMicrophone;
     RadioGroup liveEffectMode;
     SeekBar liveEffectStrength;
@@ -660,11 +663,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 liveSettings.setLayoutParams(params);
             }
         });
-        Button liveSettingsButton = view.findViewById(R.id.btnGbxCartLiveSettings);
+        ImageButton liveSettingsButton = view.findViewById(R.id.btnGbxCartLiveSettings);
         liveSettingsButton.setOnClickListener(v -> {
             boolean show = liveSettings.getVisibility() != View.VISIBLE;
             liveSettings.setVisibility(show ? View.VISIBLE : View.GONE);
-            liveSettingsButton.setText(show ? R.string.live_camera_hide_settings : R.string.live_camera_show_settings);
+            liveSettingsButton.setContentDescription(getString(show
+                    ? R.string.live_camera_hide_settings : R.string.live_camera_show_settings));
         });
         view.findViewById(R.id.btnGbxCartLiveStop).setOnClickListener(v -> stopGbxCartLiveCamera(true));
         view.findViewById(R.id.btnLiveCameraRetry).setOnClickListener(v -> {
@@ -1177,7 +1181,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         layoutGbxCartLiveCameraControls.setVisibility(active ? View.VISIBLE : View.GONE);
         if (!active) {
             view.findViewById(R.id.layoutGbxCartLiveSettings).setVisibility(View.GONE);
-            ((Button) view.findViewById(R.id.btnGbxCartLiveSettings)).setText(R.string.live_camera_show_settings);
+            view.findViewById(R.id.btnGbxCartLiveSettings)
+                    .setContentDescription(getString(R.string.live_camera_show_settings));
         }
     }
 
@@ -1212,14 +1217,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void startPhoneTorch() {
-        Button flash = requireView().findViewById(R.id.btnGbxCartLiveFlash);
+        ImageButton flash = requireView().findViewById(R.id.btnGbxCartLiveFlash);
         flash.setEnabled(false);
-        flash.setText(R.string.live_torch_off);
+        flash.setAlpha(0.4f);
+        flash.setImageResource(R.drawable.ic_live_flash_off);
         try {
             phoneTorch = new PhoneTorch(requireContext(), (available, enabled) -> {
                 if (getView() == null) return;
                 flash.setEnabled(available);
-                flash.setText(enabled ? R.string.live_torch_on : R.string.live_torch_off);
+                flash.setAlpha(available ? 1f : 0.4f);
+                flash.setImageResource(enabled ? R.drawable.ic_live_flash_on : R.drawable.ic_live_flash_off);
                 flash.setContentDescription(getString(available
                         ? (enabled ? R.string.live_torch_on : R.string.live_torch_off)
                         : R.string.live_torch_unavailable));
@@ -1461,6 +1468,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void setupGbxCartLiveCameraControls(View view) {
+        btnGbxCartLiveAuto = view.findViewById(R.id.btnGbxCartLiveAuto);
         cbLiveVideoMicrophone.setChecked(livePreferences.values().getBoolean("microphone", false));
         cbLiveVideoMicrophone.setOnCheckedChangeListener((button, checked) ->
                 livePreferences.values().edit().putBoolean("microphone", checked).apply());
@@ -1482,11 +1490,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         sbGbxCartLiveCameraVoltage.setMax((GBxCartCommands.MAX_VOLTAGE_OUT_MILLIVOLTS - GBxCartCommands.MIN_VOLTAGE_OUT_MILLIVOLTS) / GBxCartCommands.VOLTAGE_OUT_STEP_MILLIVOLTS);
         sbGbxCartLiveCameraContrast.setMax(GBxCartCommands.MAX_CONTRAST_LEVEL - GBxCartCommands.MIN_CONTRAST_LEVEL);
         ArrayAdapter<CharSequence> ditherAdapter = ArrayAdapter.createFromResource(requireContext(),
-                R.array.live_camera_dither_options, android.R.layout.simple_spinner_item);
+                R.array.live_camera_dither_options, R.layout.item_live_spinner);
         ditherAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spLiveCameraDither.setAdapter(ditherAdapter);
         ArrayAdapter<CharSequence> edgeAdapter = ArrayAdapter.createFromResource(requireContext(),
-                R.array.live_camera_edge_options, android.R.layout.simple_spinner_item);
+                R.array.live_camera_edge_options, R.layout.item_live_spinner);
         edgeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spLiveCameraEdge.setAdapter(edgeAdapter);
         updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
@@ -1549,13 +1557,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         });
         gbxCartLiveCameraAuto = cbGbxCartLiveCameraAuto.isChecked();
         livePreferences.values().edit().putBoolean("auto", gbxCartLiveCameraAuto).apply();
-        cbGbxCartLiveCameraAuto.setOnClickListener(v -> {
-            synchronized (this) {
-                gbxCartLiveCameraAuto = cbGbxCartLiveCameraAuto.isChecked();
-            }
-            livePreferences.values().edit().putBoolean("auto", gbxCartLiveCameraAuto).apply();
-            updateGbxCartLiveCameraManualEnabled();
-        });
+        cbGbxCartLiveCameraAuto.setOnClickListener(v -> setGbxCartLiveCameraAuto(cbGbxCartLiveCameraAuto.isChecked()));
+        btnGbxCartLiveAuto.setOnClickListener(v -> setGbxCartLiveCameraAuto(!gbxCartLiveCameraAuto));
         view.findViewById(R.id.btnLiveCameraDefaultPreset).setOnClickListener(v -> {
             synchronized (this) {
                 gbxCartLiveCameraAuto = false;
@@ -1623,14 +1626,28 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void updateGbxCartLiveCameraLabels(GBxCartCommands.LiveCameraSettings settings) {
         GBxCartCommands.LiveCameraSettings constrained = settings.constrain();
-        tvGbxCartLiveCameraExposure.setText("Exposure: " + constrained.exposureMicroseconds + " us");
+        tvGbxCartLiveCameraExposure.setText("Exposure: " + LiveExposureFormat.format(constrained.exposureMicroseconds));
         tvGbxCartLiveCameraGain.setText("Gain: " + GBxCartCommands.getGainLabel(constrained.gainIndex));
         tvGbxCartLiveCameraVoltage.setText("Voltage out: " + constrained.voltageOutMillivolts + " mV");
         tvGbxCartLiveCameraContrast.setText("Contrast: " + constrained.contrastLevel);
     }
 
+    private void setGbxCartLiveCameraAuto(boolean on) {
+        synchronized (this) {
+            gbxCartLiveCameraAuto = on;
+        }
+        cbGbxCartLiveCameraAuto.setChecked(on);
+        livePreferences.values().edit().putBoolean("auto", on).apply();
+        updateGbxCartLiveCameraManualEnabled();
+    }
+
     private void updateGbxCartLiveCameraManualEnabled() {
         boolean enabled = !cbGbxCartLiveCameraAuto.isChecked();
+        if (btnGbxCartLiveAuto != null) {
+            btnGbxCartLiveAuto.setAlpha(enabled ? 0.45f : 1f);
+            btnGbxCartLiveAuto.setContentDescription(getString(enabled
+                    ? R.string.live_camera_auto_off : R.string.live_camera_auto_on));
+        }
         cbGbxCartLiveCameraExposureSnap.setEnabled(enabled);
         sbGbxCartLiveCameraExposure.setEnabled(enabled);
         sbGbxCartLiveCameraGain.setEnabled(enabled);

@@ -252,7 +252,7 @@ public class GBxCartCommands {
 
         public String summary() {
             LiveCameraSettings settings = constrain();
-            return "exposure " + settings.exposureMicroseconds + " us, gain " + GAIN_LABELS[settings.gainIndex]
+            return "exposure " + LiveExposureFormat.format(settings.exposureMicroseconds) + ", gain " + GAIN_LABELS[settings.gainIndex]
                     + ", voltage " + settings.voltageOutMillivolts + " mV, edge " + EDGE_LABELS[settings.edgeOperation]
                     + ", contrast " + settings.contrastLevel + ", dither " + DITHER_LABELS[settings.ditherPattern]
                     + (settings.ditherHighLight ? " high" : " low");
@@ -957,86 +957,32 @@ public class GBxCartCommands {
         return "Frame " + frameCount;
     }
 
-    private static LiveCameraSettings adjustLiveCameraSettings(byte[] frame, LiveCameraSettings currentSettings) {
-        final int histogramTileCount = 12;
-        final int defaultTargetBrightness = histogramTileCount * 96;
-        final int sensitivity0 = 5;
-        final int sensitivity1 = 10;
-        final int sensitivity2 = 20;
-        final int sensitivity3 = 95;
+    private static LiveCameraSettings adjustLiveCameraSettings(byte[] frame, LiveCameraSettings currentSettings,
+                                                               LiveAutoExposure.Session session, long captureIntervalUs) {
         final int edgeOnlyThreshold = 20;
-        final int brightClippedTileMaximum = 16;
-        final int darkClippedTileMinimum = 176;
-        int[][] centerTiles = new int[][] {{6, 4}, {9, 4}, {5, 5}, {10, 5}, {7, 6}, {8, 6}, {7, 7}, {8, 7}, {5, 8}, {10, 8}, {6, 9}, {9, 9}};
-
-        int histogram = 0;
-        int brightClippedTiles = 0;
-        int darkClippedTiles = 0;
-        for (int[] tile : centerTiles) {
-            int tileOffset = ((tile[1] * 16) + tile[0]) * 16;
-            int tileValue = calculateTile(frame, tileOffset);
-            histogram += tileValue;
-            if (tileValue <= brightClippedTileMaximum) {
-                brightClippedTiles++;
-            } else if (tileValue >= darkClippedTileMinimum) {
-                darkClippedTiles++;
-            }
-        }
-
-        int error = (histogram - defaultTargetBrightness) / histogramTileCount;
+        LiveAutoExposure.Measurement measurement = LiveAutoExposure.measure(frame);
         LiveCameraSettings constrained = currentSettings.constrain();
         int exposure = constrained.exposureMicroseconds >> 4;
-        int newExposure = exposure;
-        int absoluteError = Math.abs(error);
-
-        if (absoluteError > sensitivity3) {
-            newExposure = error < 0 ? exposure >> 1 : exposure << 1;
-        } else if (absoluteError > sensitivity2) {
-            int step = Math.max(exposure >> 3, 1);
-            newExposure = exposure + (error < 0 ? -step : step);
-        } else if (absoluteError > sensitivity1) {
-            int step = Math.max(exposure >> 4, 1);
-            newExposure = exposure + (error < 0 ? -step : step);
-        } else if (absoluteError > sensitivity0) {
-            newExposure = exposure + (error < 0 ? -1 : 1);
-        }
-
-        if (brightClippedTiles >= histogramTileCount / 2) {
-            newExposure = Math.min(newExposure, Math.max(exposure >> 1, 1));
-        } else if (brightClippedTiles >= histogramTileCount / 3) {
-            int step = Math.max(exposure >> 2, 1);
-            newExposure = Math.min(newExposure, exposure - step);
-        }
-
-        if (darkClippedTiles >= histogramTileCount / 2) {
-            newExposure = Math.max(newExposure, exposure << 1);
-        } else if (darkClippedTiles >= histogramTileCount / 3) {
-            int step = Math.max(exposure >> 2, 1);
-            newExposure = Math.max(newExposure, exposure + step);
-        }
-
         int lowLimit = MIN_EXPOSURE_MICROSECONDS >> 4;
-        int highLimit = MAX_EXPOSURE_MICROSECONDS >> 4;
-        LiveCameraSettings adjusted = constrained.withExposure(constrainValue(newExposure, lowLimit, highLimit) << 4);
-        return absoluteError > edgeOnlyThreshold ? renderSettingsFromExposure(adjusted) : adjusted.withTwoDimensionalEdge();
+        int highLimit = Math.min(MAX_EXPOSURE_MICROSECONDS, LiveAutoExposure.MAX_EXPOSURE_MICROSECONDS) >> 4;
+        int newExposure = LiveAutoExposure.next(session, exposure, measurement, captureIntervalUs, lowLimit, highLimit);
+        LiveCameraSettings adjusted = constrained.withExposure(newExposure << 4);
+        LiveCameraSettings banded = renderSettingsFromExposure(adjusted, session);
+        int absoluteError = Math.abs((int) Math.round(session.filteredMean) - LiveAutoExposure.TARGET);
+        return absoluteError > edgeOnlyThreshold ? banded : banded.withTwoDimensionalEdge();
     }
 
-    private static LiveCameraSettings renderSettingsFromExposure(LiveCameraSettings settings) {
+    private static LiveCameraSettings renderSettingsFromExposure(LiveCameraSettings settings,
+                                                                LiveAutoExposure.Session session) {
         LiveCameraSettings constrained = settings.constrain();
-        int exposure = constrained.exposureMicroseconds;
-        if (exposure < 768) {
-            return constrained.withExposureBand(64, 0);
+        int band = session.selectExposureBand(constrained.exposureMicroseconds);
+        switch (band) {
+            case 0: return constrained.withExposureBand(64, 0);
+            case 1: return constrained.withExposureBand(160, 0);
+            case 2: return constrained.withExposureBand(96, 4);
+            case 3: return constrained.withExposureBand(-192, 8);
+            default: return constrained.withExposureBand(-416, 10);
         }
-        if (exposure < 32000) {
-            return constrained.withExposureBand(160, 0);
-        }
-        if (exposure < 282000) {
-            return constrained.withExposureBand(96, 4);
-        }
-        if (exposure < 573000) {
-            return constrained.withExposureBand(-192, 8);
-        }
-        return constrained.withExposureBand(-416, 10);
     }
 
     private static int calculateTile(byte[] frame, int tileOffset) {
@@ -1171,14 +1117,23 @@ public class GBxCartCommands {
                 long fpsStart = android.os.SystemClock.elapsedRealtime();
                 int fpsFrames = 0;
                 double fps = 0;
+                LiveAutoExposure.Session autoSession = null;
+                long previousCaptureTimeUs = -1;
 
                 while (!isCancelled() && !Thread.currentThread().isInterrupted()) {
                     if (previewFailure != null) throw previewFailure;
-                    if (!settingsController.isAutomaticAdjustmentEnabled()) {
+                    boolean automatic = settingsController.isAutomaticAdjustmentEnabled();
+                    if (!automatic) {
                         settings = settingsController.getSettings().constrain();
+                    } else if (autoSession == null) {
+                        // Start dark and climb quickly: a blown-out first frame tells nothing about the scene.
+                        autoSession = new LiveAutoExposure.Session();
+                        settings = renderSettingsFromExposure(settings.withExposure(MIN_EXPOSURE_MICROSECONDS), autoSession);
                     }
                     byte[] frame = captureLiveCameraFrame(port, context, settings, previousParameters, previousDither);
                     long captureTimeUs = android.os.SystemClock.elapsedRealtimeNanos() / 1000;
+                    long captureIntervalUs = previousCaptureTimeUs < 0 ? 0 : captureTimeUs - previousCaptureTimeUs;
+                    previousCaptureTimeUs = captureTimeUs;
                     previousParameters = settings.toParameterRegisters();
                     previousDither = settings.createDitherPatternRegisters();
                     frameCount++;
@@ -1192,10 +1147,12 @@ public class GBxCartCommands {
                     LivePalette palette = settingsController.getPalette();
                     recording.onFrame(frame, palette, captureTimeUs);
                     String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f capture FPS", fps);
-                    if (settingsController.isAutomaticAdjustmentEnabled()) {
-                        settings = adjustLiveCameraSettings(frame, settings).constrain();
+                    if (automatic) {
+                        settings = adjustLiveCameraSettings(frame, settings, autoSession, captureIntervalUs).constrain();
                         settingsController.onAutomaticSettings(settings);
-                        status += "\nAuto: " + settings.exposureMicroseconds + " us";
+                        status += String.format(Locale.ROOT, "\nAuto: %s · %s · clip %d%%",
+                                LiveExposureFormat.format(settings.exposureMicroseconds), getGainLabel(settings.gainIndex),
+                                autoSession.measurement.clippedPercent());
                     }
                     queuePreview(new PreviewFrame(frame, palette, status, frameCount, settings,
                             settingsController.getEffect(), captureTimeUs));

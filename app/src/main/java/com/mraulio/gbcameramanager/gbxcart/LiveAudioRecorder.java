@@ -27,6 +27,7 @@ final class LiveAudioRecorder {
     private static final long TIMEOUT_MS = 10_000;
     private final File file;
     private final StopTime stopTime;
+    private final AudioGainController gainController = new AudioGainController();
     private volatile long firstSampleUs = -1;
 
     LiveAudioRecorder(File file, StopTime stopTime) {
@@ -79,6 +80,7 @@ final class LiveAudioRecorder {
                         if (SystemClock.elapsedRealtimeNanos() / 1000 < stopTime.getStopUs()) {
                             pendingBytes = audio.read(pcm, 0, pcm.length, AudioRecord.READ_NON_BLOCKING);
                             if (pendingBytes < 0) throw new IOException("Microphone read failed: " + pendingBytes);
+                            if (pendingBytes > 0) gainController.process(pcm, pendingBytes);
                             if (pendingBytes > 0 && firstSampleUs < 0) {
                                 firstSampleUs = firstSampleTime(audio, pendingBytes / BYTES_PER_SAMPLE);
                             }

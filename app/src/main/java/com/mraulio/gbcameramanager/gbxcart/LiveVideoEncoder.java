@@ -17,8 +17,13 @@ public final class LiveVideoEncoder implements AutoCloseable {
     private static final String MIME_TYPE = "video/avc";
     private static final long TIMEOUT_US = 10_000;
     private static final long TIMEOUT_MS = 10_000;
+    // Even integer scales keep each source pixel on whole 2x2 chroma blocks, so edges stay hard.
+    private static final int[] SCALES = {4, 2, 1};
     private final int width;
     private final int height;
+    private final int scale;
+    private final int outWidth;
+    private final int outHeight;
     private final int colorFormat;
     private final MediaCodec codec;
     private final MediaMuxer muxer;
@@ -41,32 +46,44 @@ public final class LiveVideoEncoder implements AutoCloseable {
         pixels = new int[width * height];
         MediaCodecInfo selected = null;
         int selectedColor = 0;
-        for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
-            if (!info.isEncoder()) continue;
-            for (String type : info.getSupportedTypes()) {
-                if (!MIME_TYPE.equalsIgnoreCase(type)) continue;
-                MediaCodecInfo.CodecCapabilities capabilities = info.getCapabilitiesForType(type);
-                if (!capabilities.getVideoCapabilities().isSizeSupported(width, height)) continue;
-                for (int color : capabilities.colorFormats) {
-                    if (color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
-                            || color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar) {
-                        selected = info;
-                        selectedColor = color;
-                        break;
+        int selectedScale = 1;
+        MediaCodecInfo[] codecs = new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos();
+        search:
+        for (int candidate : SCALES) {
+            for (MediaCodecInfo info : codecs) {
+                if (!info.isEncoder()) continue;
+                for (String type : info.getSupportedTypes()) {
+                    if (!MIME_TYPE.equalsIgnoreCase(type)) continue;
+                    MediaCodecInfo.CodecCapabilities capabilities = info.getCapabilitiesForType(type);
+                    if (!capabilities.getVideoCapabilities().isSizeSupported(width * candidate, height * candidate)) {
+                        continue;
+                    }
+                    for (int color : capabilities.colorFormats) {
+                        if (color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar
+                                || color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420SemiPlanar) {
+                            selected = info;
+                            selectedColor = color;
+                            selectedScale = candidate;
+                            break search;
+                        }
                     }
                 }
-                if (selected != null) break;
             }
-            if (selected != null) break;
         }
         if (selected == null) throw new IOException("No compatible H.264 encoder for " + width + "x" + height);
         colorFormat = selectedColor;
+        scale = selectedScale;
+        outWidth = width * scale;
+        outHeight = height * scale;
         MediaCodec createdCodec = MediaCodec.createByCodecName(selected.getName());
         MediaMuxer createdMuxer = null;
         try {
-            MediaFormat format = MediaFormat.createVideoFormat(MIME_TYPE, width, height);
+            MediaFormat format = MediaFormat.createVideoFormat(MIME_TYPE, outWidth, outHeight);
             format.setInteger(MediaFormat.KEY_COLOR_FORMAT, colorFormat);
-            format.setInteger(MediaFormat.KEY_BIT_RATE, 500_000);
+            // High rate: sharp pixel-art edges are costly for H.264 and every frame must stay clean.
+            format.setInteger(MediaFormat.KEY_BIT_RATE, Math.max(500_000, Math.min(20_000_000, outWidth * outHeight * 30)));
+            format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT601_PAL);
+            format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
             format.setInteger(MediaFormat.KEY_FRAME_RATE, 15);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
             createdCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -91,13 +108,13 @@ public final class LiveVideoEncoder implements AutoCloseable {
         long presentationUs = Math.max(lastPresentationUs + 1, timestampUs - firstTimestampUs);
         int input = acquireInput();
         ByteBuffer buffer = codec.getInputBuffer(input);
-        if (buffer == null || buffer.capacity() < width * height * 3 / 2) {
+        if (buffer == null || buffer.capacity() < outWidth * outHeight * 3 / 2) {
             throw new IOException("H.264 encoder input buffer is too small");
         }
         buffer.clear();
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
         writeYuv420(buffer);
-        codec.queueInputBuffer(input, 0, width * height * 3 / 2, presentationUs, 0);
+        codec.queueInputBuffer(input, 0, outWidth * outHeight * 3 / 2, presentationUs, 0);
         lastPresentationUs = presentationUs;
         frameCount++;
         drain(false);
@@ -158,19 +175,19 @@ public final class LiveVideoEncoder implements AutoCloseable {
     }
 
     private void writeYuv420(ByteBuffer buffer) {
-        int frameSize = width * height;
+        int frameSize = outWidth * outHeight;
         int chromaSize = frameSize / 4;
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int pixel = pixels[y * width + x];
+        for (int y = 0; y < outHeight; y++) {
+            for (int x = 0; x < outWidth; x++) {
+                int pixel = pixels[(y / scale) * width + x / scale];
                 int r = (pixel >> 16) & 0xff;
                 int g = (pixel >> 8) & 0xff;
                 int b = pixel & 0xff;
-                buffer.put(y * width + x, (byte) clamp(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16));
+                buffer.put(y * outWidth + x, (byte) clamp(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16));
                 if ((x & 1) == 0 && (y & 1) == 0) {
                     int u = clamp(((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
                     int v = clamp(((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
-                    int chromaIndex = (y / 2) * (width / 2) + x / 2;
+                    int chromaIndex = (y / 2) * (outWidth / 2) + x / 2;
                     if (colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar) {
                         buffer.put(frameSize + chromaIndex, (byte) u);
                         buffer.put(frameSize + chromaSize + chromaIndex, (byte) v);
