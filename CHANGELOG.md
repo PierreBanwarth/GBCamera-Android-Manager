@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.6 - 2026-12-04
+
+### Fixed
+- Send the firmware-required default clock frequency byte with `CLK_TOGGLE` on L16 and newer, fixing live camera initialization timeouts on recent GBxCart RW firmware.
+
 ## 1.4.5 - 2026-12-04
 
 ### Fixed

@@ -814,14 +814,20 @@ public class GBxCartCommands {
         if (firmwareVersion < 12) {
             return;
         }
-        ByteBuffer bb = ByteBuffer.allocate(5);
-        bb.order(ByteOrder.BIG_ENDIAN);
-        bb.put((byte) (GBxCartConstants.DEVICE_CMD.get("CLK_TOGGLE") & 0xFF));
-        bb.putInt(count);
-        port.write(bb.array(), CAMERA_TIMEOUT);
+        byte[] command = createClockToggleCommand(firmwareVersion, count);
+        port.write(command, CAMERA_TIMEOUT);
         if (!waitForAck(port)) {
             throw new IOException("GBxCart did not acknowledge clock toggle");
         }
+    }
+
+    static byte[] createClockToggleCommand(int firmware, int count) {
+        ByteBuffer bb = ByteBuffer.allocate(firmware >= 16 ? 6 : 5);
+        bb.order(ByteOrder.BIG_ENDIAN);
+        bb.put((byte) (GBxCartConstants.DEVICE_CMD.get("CLK_TOGGLE") & 0xFF));
+        bb.putInt(count);
+        if (firmware >= 16) bb.put((byte) 0);
+        return bb.array();
     }
 
     private static void prepareCameraRegisterBank(UsbSerialPort port, Context context) throws Exception {
