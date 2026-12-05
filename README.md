@@ -1,4 +1,7 @@
 # GBCamera Android Manager
+
+> **Hardware compatibility warning (FlashGBX v5.2.1):** FlashGBX's Game Boy Camera live viewer requires firmware L16 or newer and a physically connected CLK pin. Its release notes also state that GBxCart RW v1.3 is no longer supported because of technical limitations. These are FlashGBX requirements, not a guarantee of compatibility with this Android app: USB detection or standard cartridge access does not confirm live-view support. Check the board revision, firmware and CLK connection; a firmware update or a bodge-wire modification for v1.3 has not been verified. See the [FlashGBX release notes](https://github.com/Lesserkuma/FlashGBX/blob/5b2398bb36a0c2de0acbea9982fe65869317b02d/CHANGES.md) and its [live-view requirements](https://github.com/Lesserkuma/FlashGBX/blob/5b2398bb36a0c2de0acbea9982fe65869317b02d/FlashGBX/PocketCamera.py).
+
 Turn your Game Boy Camera and an Android phone into a digital camera: preview the sensor live through a [GBxCart](https://www.gbxcart.com/), take photos, record videos, and explore your images in the gallery. The app also imports existing cartridge photos and supports the original gallery and printer workflows.
 
 ## What you can do
