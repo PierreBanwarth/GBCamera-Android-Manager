@@ -12,7 +12,7 @@ Turn your Game Boy Camera and an Android phone into a digital camera: preview th
 - **Work with hardware:** use GBxCart, [Arduino Printer Emulator](https://github.com/mofosyne/arduino-gameboy-printer-emulator), compatible serial readers and a Game Boy Printer.
 - **Extract a video image:** seek to a frame and save a PNG to the phone.
 
-Videos and photos currently appear in separate sections of the app gallery. Video frames are encoded with the active palette; changing the palette of a saved video is not yet available. Extracted PNGs retain the encoded colors and are not editable Game Boy photos in the app.
+Photos and live videos share one newest-first gallery grid. Video frames are encoded with the active palette; changing the palette of a saved video is not yet available. Extracted PNGs retain the encoded colors and are not editable Game Boy photos in the app.
 
 ## Getting started
 
@@ -163,7 +163,7 @@ This can prevent clipping introduced by digital gain, but cannot undo distortion
 - **Restore default camera settings** resets sensor values to 256 µs minimum exposure and turns Auto off. It leaves the palette and effects unchanged. Fresh installs use the minimum; existing saved values are kept until changed.
 - **Gallery** returns to the photo/video gallery. **Close camera** returns to the USB tools. Leaving the live camera stops retries, turns the torch off and finishes any active recording.
 
-The gallery shows live videos above the photo grid. Scroll through the thumbnails and use the video page controls to access all recordings. Loading the gallery also copies older live videos in Downloads/GBCamera Manager/Images or the currently configured export folder to Movies/GBCamera Manager on Android 10 and later; the original files are kept.
+The gallery places photos and live videos together in one newest-first grid. Tap a video tile to play it or extract a frame. The main page controls and swipe navigation move through the combined timeline. Loading the gallery also copies older live videos in Downloads/GBCamera Manager/Images or the currently configured export folder to Movies/GBCamera Manager on Android 10 and later; the original files are kept.
 
 ### How smooth transitions work
 

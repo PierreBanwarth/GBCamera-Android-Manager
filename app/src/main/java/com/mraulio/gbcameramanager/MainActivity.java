@@ -65,6 +65,7 @@ import com.mraulio.gbcameramanager.db.ImageDao;
 import com.mraulio.gbcameramanager.db.PaletteDao;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.ui.gbstorage.GoogleDriveSyncManager;
@@ -444,9 +445,25 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 getMenuInflater().inflate(R.menu.gbstorage_menu, menu);
                 break;
         }
+        MenuItem diagnosticItem = menu.findItem(R.id.action_diagnostic_report);
+        if (diagnosticItem == null) {
+            diagnosticItem = menu.add(Menu.NONE, R.id.action_diagnostic_report, Menu.NONE,
+                    R.string.diagnostic_report_menu);
+        }
+        diagnosticItem.setIcon(R.drawable.ic_bug_report);
+        diagnosticItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         updateNavigationView(R.id.nav_extra_gallery, StaticValues.showExtraGallery);
         updateNavigationView(R.id.nav_gbstorage, StaticValues.showGbStorage);
         return super.onPrepareOptionsMenu(menu);
+    }
+
+    @Override
+    public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == R.id.action_diagnostic_report) {
+            DiagnosticReportReview.show(this);
+            return true;
+        }
+        return super.onOptionsItemSelected(item);
     }
 
 

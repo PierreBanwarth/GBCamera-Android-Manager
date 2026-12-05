@@ -580,6 +580,15 @@
                     android:paddingHorizontal="8dp"
                     android:theme="@style/ThemeOverlay.MaterialComponents.Dark">
                     <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/btnLiveCameraDiagnosticReport"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:background="@drawable/live_control_button"
+                        android:backgroundTint="@null"
+                        android:contentDescription="@string/diagnostic_report_menu"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_bug_report" />
+                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnLiveFramingGrid"
                         android:layout_width="36dp"
                         android:layout_height="36dp"

@@ -34,6 +34,7 @@ import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 
 import com.mraulio.gbcameramanager.R;
+import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 
@@ -74,6 +75,7 @@ public class SettingsFragment extends Fragment {
         CheckBox cbShowGbStorage = view.findViewById(R.id.cb_gbstorage);
         Button btnExportDB = view.findViewById(R.id.btnExportDB);
         Button btnRestoreDB = view.findViewById(R.id.btnRestoreDB);
+        Button btnSendDiagnosticReport = view.findViewById(R.id.btnSendDiagnosticReport);
         Button btnChooseExportFolder = view.findViewById(R.id.btnChooseExportFolder);
         Button btnResetExportFolder = view.findViewById(R.id.btnResetExportFolder);
         TextView tvExportLocationValue = view.findViewById(R.id.tvExportLocationValue);
@@ -435,6 +437,7 @@ public class SettingsFragment extends Fragment {
                 tvExportLocationValue.setText(getExportLocationSummary(requireContext()));
             }
         });
+        btnSendDiagnosticReport.setOnClickListener(v -> DiagnosticReportReview.show(requireContext()));
 
         return view;
     }

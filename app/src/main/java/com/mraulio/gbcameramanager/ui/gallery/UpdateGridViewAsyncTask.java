@@ -21,6 +21,34 @@ import java.util.List;
 
 public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
 
+    static Bitmap loadBitmap(GbcImage gbcImage) {
+        String imageHash = gbcImage.getHashCode();
+        Bitmap image = GalleryFragment.diskCache.get(imageHash);
+        Utils.imageBitmapCache.put(imageHash, image);
+        if (image != null) return image;
+
+        byte[] imageBytes = StaticValues.db.imageDataDao().getDataByImageId(imageHash);
+        imageBytes = Utils.ensureGbcImageHasBlackBorder(imageBytes);
+        gbcImage.setImageBytes(imageBytes);
+        if (gbcImage.getFramePaletteId() == null) gbcImage.setFramePaletteId("bw");
+        int height = Utils.getGbcImageHeight(imageBytes);
+        ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);
+        image = imageCodec.decodeWithPalette(Utils.hashPalettes.get(gbcImage.getPaletteId()).getPaletteColorsInt(),
+                imageBytes, gbcImage.isInvertPalette());
+        Utils.imageBitmapCache.put(imageHash, image);
+        GalleryFragment.diskCache.put(imageHash, image);
+        try {
+            if ((image.getHeight() == 144 || image.getHeight() == 160) && gbcImage.getFrameId() != null)
+                image = frameChange(gbcImage, gbcImage.getFrameId(), gbcImage.isInvertPalette(),
+                        gbcImage.isInvertFramePalette(), gbcImage.isLockFrame(), true);
+            Utils.imageBitmapCache.put(imageHash, image);
+            GalleryFragment.diskCache.put(imageHash, image);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return image;
+    }
+
     //I could add a isCancelled flag
     @Override
     protected Void doInBackground(Void... voids) {
@@ -89,13 +117,12 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
 
     @Override
     protected void onPostExecute(Void aVoid) {
-        //Notifies the adapter
-        gridView.setAdapter(GalleryFragment.customGridViewAdapterImage);
         if (updatingFromChangeImage) {
             MainImageDialog.fastImageChange();
             updatingFromChangeImage = false;
             isChanging = false;
         }
+        GalleryFragment.renderGalleryPage();
         loadDialog.dismissDialog();
 
     }

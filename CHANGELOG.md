@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.8 - 2026-12-05
+
+### Added
+- Export a reviewed, versioned JSON diagnostic report by email from Settings and the global debug action.
+- Keep a debug-report action available during the immersive live camera view.
+
+### Improved
+- Show photos and live videos together in one chronological gallery grid.
+
 ## 1.4.7 - 2026-12-04
 
 ### Fixed

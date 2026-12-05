@@ -20,6 +20,7 @@ import android.widget.ImageView;
 import android.widget.TextView;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.mraulio.gbcameramanager.R;
+import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 import com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment;
 import com.mraulio.gbcameramanager.utils.Utils;
 import java.io.BufferedOutputStream;
@@ -130,8 +131,10 @@ public class GBxCartCommands {
         }
         String line = "[" + tag + "] " + message;
         Log.println(priority, TAG, line);
+        DiagnosticSession.recordLog("GBxCart", line);
         if (throwable != null) {
             Log.println(priority, TAG, Log.getStackTraceString(throwable));
+            DiagnosticSession.recordException("GBxCart " + tag, throwable);
         }
         DiagnosticListener listener = diagnosticListener;
         if (listener != null && priority != Log.DEBUG) {

@@ -9,7 +9,7 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Build;
-import android.widget.LinearLayout;
+import android.widget.GridView;
 import android.widget.TextView;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -59,16 +59,16 @@ public class LiveVideoPagingInstrumentedTest {
             Activity current = activity;
             waitForPage(instrumentation, current, "1 /", 12);
             instrumentation.runOnMainSync(() -> {
-                assertTrue(current.findViewById(R.id.btnNextVideos).isEnabled());
-                current.findViewById(R.id.btnNextVideos).performClick();
+                assertTrue(current.findViewById(R.id.btnNextPage).isEnabled());
+                current.findViewById(R.id.btnNextPage).performClick();
             });
             waitForPage(instrumentation, current, "2 /", -1);
             instrumentation.runOnMainSync(() -> {
-                LinearLayout thumbnails = current.findViewById(R.id.liveVideoThumbnails);
-                assertTrue(thumbnails.getChildCount() >= 1);
-                assertTrue(thumbnails.getChildAt(0).getContentDescription().toString().contains(prefix));
-                assertTrue(current.findViewById(R.id.btnPreviousVideos).isEnabled());
-                current.findViewById(R.id.btnPreviousVideos).performClick();
+                GridView grid = current.findViewById(R.id.gridView);
+                assertTrue(grid.getChildCount() >= 1);
+                assertTrue(grid.getChildAt(0).getContentDescription().toString().contains(prefix));
+                assertTrue(current.findViewById(R.id.btnPrevPage).isEnabled());
+                current.findViewById(R.id.btnPrevPage).performClick();
             });
             waitForPage(instrumentation, current, "1 /", 12);
         } finally {
@@ -88,10 +88,11 @@ public class LiveVideoPagingInstrumentedTest {
         while (System.currentTimeMillis() < deadline) {
             AtomicBoolean ready = new AtomicBoolean();
             instrumentation.runOnMainSync(() -> {
-                TextView page = activity.findViewById(R.id.tvVideoPage);
-                LinearLayout thumbnails = activity.findViewById(R.id.liveVideoThumbnails);
+                TextView page = activity.findViewById(R.id.tv_page);
+                GridView grid = activity.findViewById(R.id.gridView);
                 ready.set(page != null && page.getText().toString().startsWith(prefix)
-                        && thumbnails != null && (count < 0 || thumbnails.getChildCount() == count));
+                    && grid != null && grid.getAdapter() != null
+                    && (count < 0 || grid.getAdapter().getCount() == count));
             });
             if (ready.get()) return;
             Thread.sleep(100);

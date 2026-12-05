@@ -11,6 +11,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
+
 import java.io.BufferedWriter;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -28,6 +30,7 @@ public class UncaughtExceptionHandler implements Thread.UncaughtExceptionHandler
     @Override
     public void uncaughtException(Thread thread, Throwable ex) {
         String stackTrace = Log.getStackTraceString(ex);
+        DiagnosticSession.recordException("Uncaught " + thread.getName(), ex);
         Log.e("GBCamera Manager", "Unhandled Exception in thread " + thread.getName() + ": " + stackTrace);
         logError(stackTrace);
         new Handler(Looper.getMainLooper()).post(new Runnable() {

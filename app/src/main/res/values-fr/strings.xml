@@ -7,6 +7,17 @@
     <string name="gbx_diagnostic_copy">Copier le journal</string>
     <string name="gbx_diagnostic_title">Diagnostics de connexion GBxCart</string>
     <string name="gbx_diagnostic_copied">Journal de diagnostic copié.</string>
+    <string name="diagnostic_report_send">Envoyer un rapport de diagnostic</string>
+    <string name="diagnostic_report_menu">Rapport debug</string>
+    <string name="diagnostic_report_title">Vérifier le rapport de diagnostic</string>
+    <string name="diagnostic_report_review_hint">Vérifiez les informations ci-dessous avant de choisir une application de messagerie. Le rapport exclut les numéros de série, les fichiers personnels et les journaux système Android.</string>
+    <string name="diagnostic_recipient">Adresse e-mail du destinataire</string>
+    <string name="diagnostic_report_send_action">Continuer vers l’e-mail</string>
+    <string name="diagnostic_email_body">Je joins un rapport de diagnostic de GBCamera Manager pour aider à analyser un problème. J’ai vérifié le rapport avant de le partager.</string>
+    <string name="diagnostic_email_chooser">Envoyer le rapport de diagnostic</string>
+    <string name="diagnostic_no_email_app">Aucune application de messagerie n’est disponible pour envoyer ce rapport.</string>
+    <string name="diagnostic_report_error">Impossible de créer ou partager le rapport de diagnostic : %1$s</string>
+    <string name="diagnostic_report_cancel">Annuler</string>
     <string name="live_camera_retry">Réessayer maintenant</string>
     <string name="live_camera_connecting">Connexion au lecteur…</string>
     <string name="live_camera_waiting_usb">En attente de l’autorisation USB Android…</string>

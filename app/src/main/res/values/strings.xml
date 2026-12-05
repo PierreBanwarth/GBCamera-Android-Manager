@@ -77,6 +77,17 @@
     <string name="gbx_diagnostic_copy">Copy diagnostics</string>
     <string name="gbx_diagnostic_title">GBxCart connection diagnostics</string>
     <string name="gbx_diagnostic_copied">Diagnostics copied to clipboard.</string>
+    <string name="diagnostic_report_send">Send diagnostic report</string>
+    <string name="diagnostic_report_menu">Debug report</string>
+    <string name="diagnostic_report_title">Review diagnostic report</string>
+    <string name="diagnostic_report_review_hint">Review the information below before choosing an email application. The report excludes serial numbers, personal files and Android system logs.</string>
+    <string name="diagnostic_recipient">Recipient email</string>
+    <string name="diagnostic_report_send_action">Continue to email</string>
+    <string name="diagnostic_email_body">I am attaching a GBCamera Manager diagnostic report to help investigate an issue. I reviewed the report before sharing it.</string>
+    <string name="diagnostic_email_chooser">Send diagnostic report</string>
+    <string name="diagnostic_no_email_app">No email application is available to send this report.</string>
+    <string name="diagnostic_report_error">Could not create or share the diagnostic report: %1$s</string>
+    <string name="diagnostic_report_cancel">Cancel</string>
     <string name="live_camera_retry">Retry now</string>
     <string name="live_camera_connecting">Connecting to the reader…</string>
     <string name="live_camera_waiting_usb">Waiting for Android USB permission…</string>
