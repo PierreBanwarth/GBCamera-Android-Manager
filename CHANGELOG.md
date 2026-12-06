@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.11 - 2026-12-06
+
+### Improved
+- Probe each CDC serial port until a valid GBxCart firmware response is found.
+- Add bounded live-camera and firmware capability details to diagnostic reports.
+- Report a missing bootloader-reset capability flag as unknown instead of false.
+
+### Fixed
+- Trigger live-camera captures with exposure-derived clock pulses to avoid reading stale SRAM frames.
+- Wait through transient empty CDC reads while receiving GBxCart acknowledgements.
+
 ## 1.4.10 - 2026-12-06
 
 ### Added

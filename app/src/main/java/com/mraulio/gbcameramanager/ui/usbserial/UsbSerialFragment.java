@@ -127,6 +127,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     boolean ape = false;
     static UsbDeviceConnection connection;
     static UsbSerialPort port = null;
+    private List<UsbSerialPort> gbxCandidatePorts = Collections.emptyList();
     static UsbManager manager = MainActivity.manager;
     SerialInputOutputManager usbIoManager;
     String romName = "";
@@ -944,11 +945,45 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             connect();
             if (usbIoManager != null) {
                 usbIoManager.stop();
+                usbIoManager = null;
             }
-            port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-            port.setDTR(true);
-            port.setRTS(true);
-            if (!GBxCartCommands.readFirmwareInfo(port)) {
+            List<UsbSerialPort> portsToProbe = gbxCandidatePorts.isEmpty()
+                    ? Collections.singletonList(port) : gbxCandidatePorts;
+            boolean firmwareIdentified = false;
+            for (int index = 0; index < portsToProbe.size(); index++) {
+                UsbSerialPort candidate = portsToProbe.get(index);
+                try {
+                    if (port != candidate) {
+                        if (port != null && port.isOpen()) port.close();
+                        candidate.open(connection);
+                        port = candidate;
+                    }
+                    port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+                    port.setDTR(true);
+                    port.setRTS(true);
+                    String probeMessage = "Probing GBxCart serial port " + (index + 1) + "/" + portsToProbe.size();
+                    DiagnosticSession.recordLog("USB", probeMessage);
+                    tv.append("\n" + probeMessage);
+                    if (GBxCartCommands.readFirmwareInfo(port)) {
+                        firmwareIdentified = true;
+                        DiagnosticSession.recordLog("USB", "GBxCart firmware identified on serial port "
+                                + (index + 1) + "/" + portsToProbe.size());
+                        break;
+                    }
+                } catch (SecurityException e) {
+                    throw e;
+                } catch (Exception e) {
+                    DiagnosticSession.recordException("GBxCart serial port " + (index + 1), e);
+                    tv.append("\nSerial port " + (index + 1) + " probe failed: " + e.getMessage());
+                }
+                if (port != null && port.isOpen()) {
+                    try {
+                        port.close();
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
+            if (!firmwareIdentified) {
                 throw new IOException(getString(R.string.gbx_firmware_identification_failed));
             }
             DiagnosticSession.setSerialStatus("connected; firmware identified");
@@ -2674,12 +2709,17 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
 
         if (driver instanceof Ch34xSerialDriver) {
-            port = new CompatibleCh34xSerialPort((Ch34xSerialDriver) driver, device, 0);
+            gbxCandidatePorts = Collections.singletonList(
+                    new CompatibleCh34xSerialPort((Ch34xSerialDriver) driver, device, 0));
             Log.w("UsbSerial", "Using tolerant CH34x initialization for GBFlash-compatible hardware");
             tv.append("\nUsing CH34x compatibility initialization");
         } else {
-            port = driver.getPorts().get(0);
+            gbxCandidatePorts = new ArrayList<>(driver.getPorts());
         }
+        if (gbxCandidatePorts.isEmpty()) {
+            throw new IllegalStateException("USB serial driver did not expose any ports");
+        }
+        port = gbxCandidatePorts.get(0);
         try {
             if (port.isOpen()) port.close();
             port.open(connection);
@@ -2770,6 +2810,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
         } catch (Exception ignored) {
         }
+        gbxCandidatePorts = Collections.emptyList();
         DiagnosticSession.setSerialStatus("not connected");
     }
 

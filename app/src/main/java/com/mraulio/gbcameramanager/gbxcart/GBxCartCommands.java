@@ -53,7 +53,6 @@ public class GBxCartCommands {
 
     private static final int TIMEOUT = 2000;
         private static final int CAMERA_TIMEOUT = 10000;
-        private static final int CAMERA_CLOCK_TOGGLES_PER_POLL = 35000;
         private static final int CAMERA_READ_CHUNK_SIZE = 64;
             private static final int CAMERA_LIVE_FRAME_ADDRESS = 0xA100;
             public static final int CAMERA_LIVE_FRAME_SIZE = 16 * 14 * 16;
@@ -389,6 +388,7 @@ public class GBxCartCommands {
                 throw new IOException("Invalid firmware value " + firmware + " from bytes 2-3");
             }
 
+            String bootloaderResetStatus = "false";
             if (firmware < 2) {
                 GBxCartCommands.firmwareVersion = firmware;
                 GBxCartCommands.powerControlSupport = false;
@@ -400,9 +400,24 @@ public class GBxCartCommands {
                 GBxCartCommands.bootloaderResetSupport = false;
                 GBxCartCommands.deviceName = "GBxCart RW";
             } else {
+                if (data.length >= 10) {
+                    int nameLength = data[9] & 0xFF;
+                    int flagsIndex = 10 + nameLength;
+                    int expectedLength = 12 + nameLength;
+                    String powerFlag = data.length > flagsIndex
+                            ? String.format(Locale.ROOT, "0x%02X", data[flagsIndex] & 0xFF) : "missing";
+                    String bootloaderFlag = data.length > flagsIndex + 1
+                            ? String.format(Locale.ROOT, "0x%02X", data[flagsIndex + 1] & 0xFF) : "missing";
+                    diagnostic(Log.INFO, "Firmware", "Capability response " + data.length + "/"
+                            + expectedLength + " byte(s): powerControl=" + powerFlag
+                            + ", bootloaderReset=" + bootloaderFlag, null);
+                }
                 FirmwareInfoResponse info = FirmwareInfoResponse.parse(data);
                 if (!info.bootloaderResetFlagPresent) {
-                    diagnostic(Log.WARN, "Firmware", "Firmware response omitted the optional bootloader-reset flag; treating it as unsupported", null);
+                    diagnostic(Log.WARN, "Firmware", "Firmware response omitted the bootloader-reset capability flag; capability is unknown", null);
+                    bootloaderResetStatus = "unknown";
+                } else {
+                    bootloaderResetStatus = Boolean.toString(info.bootloaderResetSupport);
                 }
                 GBxCartCommands.firmwareVersion = firmware;
                 GBxCartCommands.powerControlSupport = info.powerControlSupport;
@@ -410,7 +425,7 @@ public class GBxCartCommands {
                 GBxCartCommands.deviceName = info.deviceName;
             }
             diagnostic(Log.INFO, "Firmware", "version=" + firmwareVersion + ", device=\"" + deviceName
-                    + "\", powerControl=" + powerControlSupport + ", bootloaderReset=" + bootloaderResetSupport, null);
+                    + "\", powerControl=" + powerControlSupport + ", bootloaderReset=" + bootloaderResetStatus, null);
             return true;
         } catch (Exception e) {
             diagnostic(Log.ERROR, "Firmware", "Firmware query failed; no GBxCart operation will continue", e);
@@ -429,29 +444,37 @@ public class GBxCartCommands {
 
     private static boolean waitForAck(UsbSerialPort port) {
         byte[] ack = new byte[64];
+        long deadline = System.currentTimeMillis() + TIMEOUT;
+        int received = 0;
         try {
             diagnostic(Log.DEBUG, "ACK", "Waiting for 0x01 or 0x03 (timeout=" + TIMEOUT + "ms)", null);
-            int len = port.read(ack, TIMEOUT);
-            if (len > 0) {
-                if (Log.isLoggable(TAG, Log.DEBUG)) {
-                    diagnostic(Log.DEBUG, "ACK", "RX packet " + bytesToHex(ack, len), null);
-                }
-                for (int index = 0; index < len; index++) {
-                    int value = ack[index] & 0xFF;
-                    if (value == 0x01 || value == 0x03) {
-                        if (Log.isLoggable(TAG, Log.DEBUG)) {
-                            diagnostic(Log.DEBUG, "ACK", "Valid ACK 0x"
-                                    + String.format(Locale.ROOT, "%02X", value) + " at byte " + index, null);
-                        }
-                        return true;
+            while (System.currentTimeMillis() < deadline) {
+                int remaining = Math.max(1, (int) (deadline - System.currentTimeMillis()));
+                int len = port.read(ack, remaining);
+                if (len > 0) {
+                    received += len;
+                    if (Log.isLoggable(TAG, Log.DEBUG)) {
+                        diagnostic(Log.DEBUG, "ACK", "RX packet " + bytesToHex(ack, len), null);
                     }
+                    for (int index = 0; index < len; index++) {
+                        int value = ack[index] & 0xFF;
+                        if (value == 0x01 || value == 0x03) {
+                            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                                diagnostic(Log.DEBUG, "ACK", "Valid ACK 0x"
+                                        + String.format(Locale.ROOT, "%02X", value) + " at byte " + index, null);
+                            }
+                            return true;
+                        }
+                    }
+                } else if (System.currentTimeMillis() < deadline) {
+                    Thread.sleep(Math.min(10, remaining));
                 }
-                diagnostic(Log.ERROR, "ACK", "No valid ACK in " + len + "-byte packet", null);
-            } else if (len == 0) {
-                diagnostic(Log.ERROR, "ACK", "Timeout: no ACK received", null);
-            } else {
-                diagnostic(Log.ERROR, "ACK", "Unexpected ACK length " + len, null);
             }
+            diagnostic(Log.ERROR, "ACK", received == 0 ? "Timeout: no ACK received"
+                    : "No valid ACK in " + received + " received byte(s)", null);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            diagnostic(Log.ERROR, "ACK", "Interrupted while waiting for ACK", e);
         } catch (Exception e) {
             diagnostic(Log.ERROR, "ACK", "Failed while reading ACK", e);
         }
@@ -851,6 +874,16 @@ public class GBxCartCommands {
         writeRomRegister(0x4000, 0x10, port, context);
     }
 
+    static int cameraCaptureClockCount(LiveCameraSettings settings) {
+        LiveCameraSettings constrained = settings.constrain();
+        int exposureRegister = constrained.exposureMicroseconds >> 4;
+        int clocks = 32446 + 16 * exposureRegister + 1024;
+        if ((EDGE_OPERATION_VALUES[constrained.edgeOperation] & 0x40) == 0) {
+            clocks += 512;
+        }
+        return clocks;
+    }
+
     private static void initializeLiveCamera(UsbSerialPort port, Context context, LiveCameraSettings settings) throws Exception {
         prepareCameraRegisterBank(port, context);
         writeSramWindow(0xA001, settings.constrain().toParameterRegisters(), port, context);
@@ -859,7 +892,8 @@ public class GBxCartCommands {
     }
 
     private static byte[] captureLiveCameraFrame(UsbSerialPort port, Context context, LiveCameraSettings settings,
-                                                  byte[] previousParameters, byte[] previousDither) throws Exception {
+                                                  byte[] previousParameters, byte[] previousDither,
+                                                  int captureNumber) throws Exception {
         LiveCameraSettings constrained = settings.constrain();
         DiagnosticSession.setCameraStage("capture_setup");
         prepareCameraRegisterBank(port, context);
@@ -871,22 +905,40 @@ public class GBxCartCommands {
         if (!Arrays.equals(dither, previousDither)) {
             writeSramWindow(0xA006, dither, port, context);
         }
+        int exposureRegister = constrained.exposureMicroseconds >> 4;
+        int clockCount = cameraCaptureClockCount(constrained);
+        if (captureNumber <= 3) {
+            DiagnosticSession.recordLog("Camera", "Capture " + captureNumber + " trigger=0x03, exposureRegister="
+                    + exposureRegister + ", clockPulses=" + clockCount);
+        }
         DiagnosticSession.setCameraStage("capture_trigger");
-        writeSramWindow(0xA000, new byte[] {0x01}, port, context);
+        writeSramWindow(0xA000, new byte[] {0x03}, port, context);
+        DiagnosticSession.setCameraStage("camera_clock_generation");
+        toggleClock(clockCount, port);
 
         long deadline = System.currentTimeMillis() + CAMERA_TIMEOUT;
+        int statusReadCount = 0;
         byte status;
-        do {
+        while (true) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new InterruptedException("Live camera capture interrupted");
+            }
             DiagnosticSession.setCameraStage("camera_status_read");
             status = readSramByte(0, port, context);
+            statusReadCount++;
             if ((status & 0x01) == 0) {
                 break;
             }
             if (System.currentTimeMillis() >= deadline) {
                 throw new IOException("Timed out waiting for Game Boy Camera capture, status 0x" + Integer.toHexString(status & 0xFF));
             }
-            toggleClock(CAMERA_CLOCK_TOGGLES_PER_POLL, port);
-        } while (!Thread.currentThread().isInterrupted());
+            Thread.sleep(10);
+        }
+        if (captureNumber <= 3) {
+            DiagnosticSession.recordLog("Camera", "Capture " + captureNumber + " completed with status=0x"
+                    + String.format(Locale.ROOT, "%02X", status & 0xFF) + " after " + statusReadCount
+                    + " status read(s)");
+        }
 
         DiagnosticSession.setCameraStage("frame_bank_select");
         writeRomRegister(0x0000, 0x0A, port, context);
@@ -1131,6 +1183,7 @@ public class GBxCartCommands {
                 double fps = 0;
                 LiveAutoExposure.Session autoSession = null;
                 long previousCaptureTimeUs = -1;
+                byte[] previousFrame = null;
 
                 while (!isCancelled() && !Thread.currentThread().isInterrupted()) {
                     if (previewFailure != null) throw previewFailure;
@@ -1142,7 +1195,16 @@ public class GBxCartCommands {
                         autoSession = new LiveAutoExposure.Session();
                         settings = renderSettingsFromExposure(settings.withExposure(MIN_EXPOSURE_MICROSECONDS), autoSession);
                     }
-                    byte[] frame = captureLiveCameraFrame(port, context, settings, previousParameters, previousDither);
+                        int captureNumber = frameCount + 1;
+                        byte[] frame = captureLiveCameraFrame(port, context, settings, previousParameters,
+                            previousDither, captureNumber);
+                        if (captureNumber <= 3) {
+                        String frameComparison = previousFrame == null ? "not_available"
+                            : Boolean.toString(Arrays.equals(previousFrame, frame));
+                        DiagnosticSession.recordLog("Camera", "Frame " + captureNumber + " read " + frame.length
+                            + " byte(s); identicalToPrevious=" + frameComparison);
+                        }
+                        previousFrame = frame;
                     long captureTimeUs = android.os.SystemClock.elapsedRealtimeNanos() / 1000;
                     long captureIntervalUs = previousCaptureTimeUs < 0 ? 0 : captureTimeUs - previousCaptureTimeUs;
                     previousCaptureTimeUs = captureTimeUs;
