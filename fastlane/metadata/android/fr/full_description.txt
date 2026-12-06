@@ -1,0 +1,12 @@
+Transformez votre Game Boy Camera et votre téléphone Android en appareil photo. Prévisualisez le capteur avec un lecteur USB compatible, prenez des photos, enregistrez des vidéos et retrouvez vos images dans la galerie.
+
+Fonctionnalités :
+• Réglez l'exposition, les paramètres d'image, les palettes et le tramage en mode caméra.
+• Enregistrez des vidéos avec le son du microphone et des effets temporels en option.
+• Importez les photos de la cartouche, modifiez les palettes et les cadres, créez des animations et des images HDR, puis exportez ou partagez vos créations.
+• Regroupez les nouvelles photos et vidéos dans des sessions nommées.
+• Sauvegardez les médias accessibles, la base de données, les sessions et les réglages sur le stockage partagé, ou synchronisez photos et vidéos vers un partage Samba.
+
+La vue en direct nécessite une Game Boy Camera et un lecteur USB compatible. La compatibilité dépend du lecteur, du firmware et des connexions matérielles. La cadence dépend de l'exposition et du transfert USB.
+
+Les sauvegardes automatiques nécessitent des autorisations de stockage et l'accès au dossier. Une sauvegarde conservée sur le même téléphone ne protège pas contre sa perte.

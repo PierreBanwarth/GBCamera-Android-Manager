@@ -1,0 +1,12 @@
+Turn your Game Boy Camera and Android phone into a digital camera. Preview the sensor through a compatible USB reader, take photos, record videos, and explore your images in the gallery.
+
+Features:
+• Adjust exposure, image settings, palettes and dithering in the live camera view.
+• Record video with optional microphone audio and temporal effects.
+• Import cartridge photos, edit palettes and frames, create animations and HDR images, and export or share your work.
+• Group new photos and videos into named capture sessions.
+• Back up accessible media, the database, sessions and settings to shared storage, or sync photos and videos to a Samba share.
+
+Live view requires a Game Boy Camera and a compatible USB reader. Compatibility depends on the reader, firmware and hardware connections. Capture speed depends on exposure and USB transfer.
+
+Automatic backups require storage permissions and folder access. Backups kept on the same phone do not protect against loss of the device.

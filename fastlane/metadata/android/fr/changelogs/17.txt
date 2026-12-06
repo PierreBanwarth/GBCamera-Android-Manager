@@ -1,0 +1,1 @@
+Sessions de capture nommées, sauvegardes horaires rotatives de la base, des réglages et des médias accessibles, synchronisation Samba en option. Améliorations de la galerie, des palettes et des commandes USB.
