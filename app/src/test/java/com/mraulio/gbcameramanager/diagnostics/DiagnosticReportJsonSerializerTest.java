@@ -24,6 +24,8 @@ public class DiagnosticReportJsonSerializerTest {
         report.generated_at = "2026-12-05T12:00:00.000Z";
         report.connection = new DiagnosticReport.Connection();
         report.connection.usb_status = "not connected";
+        report.connection.camera_status = "failed";
+        report.connection.camera_stage = "frame_sram_read";
         report.usb_reader = new DiagnosticReport.UsbReader();
         report.usb_reader.manufacturer = null;
         report.application_logs = Collections.singletonList("USB: api_key=<redacted>");
@@ -32,8 +34,10 @@ public class DiagnosticReportJsonSerializerTest {
         JsonObject json = JsonParser.parseString(new DiagnosticReportJsonSerializer().serialize(report)
                 ).getAsJsonObject();
 
-        assertEquals(1, json.get("report_version").getAsInt());
+        assertEquals(2, json.get("report_version").getAsInt());
         assertEquals("2026-12-05T12:00:00.000Z", json.get("generated_at").getAsString());
+        assertEquals("failed", json.getAsJsonObject("connection").get("camera_status").getAsString());
+        assertEquals("frame_sram_read", json.getAsJsonObject("connection").get("camera_stage").getAsString());
         assertTrue(json.getAsJsonObject("usb_reader").get("manufacturer").isJsonNull());
         assertFalse(json.has("device_serial"));
         assertFalse(json.has("password"));

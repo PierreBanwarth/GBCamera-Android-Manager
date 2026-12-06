@@ -143,7 +143,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public static List<byte[]> fullRomFileBytes = new ArrayList<>();
     static TextView tv;
     private Button btnLiveCameraCopyDiagnostics;
-    private TextView tvUsbConnectionStatus;
     private View usbConnectionDot;
     private boolean hasSavedNavigationBarAppearance;
     private int originalNavigationBarColor;
@@ -339,7 +338,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         gridView = view.findViewById(R.id.gridView);
         gridView.setNumColumns(2);//To see the images bigger in case there is corruption extracting with gbxcart
         tv = view.findViewById(R.id.textV);
-        tvUsbConnectionStatus = view.findViewById(R.id.tvUsbConnectionStatus);
         usbConnectionDot = view.findViewById(R.id.usbConnectionDot);
         updateUsbConnectionStatus(detectUsbConnectionState());
         btnLiveCameraCopyDiagnostics = view.findViewById(R.id.btnLiveCameraCopyDiagnostics);
@@ -1375,6 +1373,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         cameraWanted = true;
         cameraFailure = null;
         DiagnosticSession.setCameraStatus("initializing");
+        DiagnosticSession.setCameraStage("reader_connection");
         setGbxCartLiveCameraLayout(true);
         lastGbxCartLiveCameraFrame = null;
         lastFramePalette = null;
@@ -1390,6 +1389,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (!ensureGbxConnection(PendingUsbAction.GBX_LIVE_CAMERA)) {
             if (usbPermissionRequestInFlight) {
                 DiagnosticSession.setCameraStatus("waiting for USB permission");
+                DiagnosticSession.setCameraStage("usb_permission");
                 tvGbxCartLiveCameraStatus.setText(R.string.live_camera_waiting_usb);
             } else {
                 DiagnosticSession.setCameraStatus("reader connection failed");
@@ -1409,6 +1409,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
         if (livePalette == null) {
             DiagnosticSession.setCameraStatus("initialization failed: no palette");
+            DiagnosticSession.setCameraStage("palette_setup");
             toast(requireContext(), getString(R.string.live_camera_no_palettes));
             cameraWanted = false;
             setGbxCartLiveCameraLayout(false);
@@ -1477,6 +1478,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (progress.bitmap != null && progress.effect != liveEffect) return;
                 if (progress.bitmap != null) {
                     DiagnosticSession.setCameraStatus("ready");
+                    DiagnosticSession.setCameraStage("preview_ready");
                     if (!gbxCartRecordingActive) btnRecordGbxCartLiveCamera.setEnabled(true);
                     livePreviewDrawable.setFrame(progress.bitmap, progress.effect.mode == LiveEffect.Mode.FADE);
                 }
@@ -2598,11 +2600,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void updateUsbConnectionStatus(UsbConnectionState state) {
-        TextView statusLabel = tvUsbConnectionStatus;
         View statusDot = usbConnectionDot;
-        if (statusLabel == null || statusDot == null || !isAdded()) return;
+        if (statusDot == null || !isAdded()) return;
         if (Looper.myLooper() != Looper.getMainLooper()) {
-            statusLabel.post(() -> updateUsbConnectionStatus(state));
+            statusDot.post(() -> updateUsbConnectionStatus(state));
             return;
         }
 
@@ -2623,8 +2624,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 color = R.color.usb_status_disconnected;
                 break;
         }
-        statusLabel.setText(label);
-        statusLabel.setContentDescription(getString(label));
+        statusDot.setContentDescription(getString(label));
         GradientDrawable dot = (GradientDrawable) statusDot.getBackground().mutate();
         dot.setColor(ContextCompat.getColor(requireContext(), color));
         statusDot.setBackground(dot);

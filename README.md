@@ -4,6 +4,8 @@
 
 Turn your Game Boy Camera and an Android phone into a digital camera: preview the sensor live through a [GBxCart](https://www.gbxcart.com/), take photos, record videos, and explore your images in the gallery. The app also imports existing cartridge photos and supports the original gallery and printer workflows.
 
+The live camera works with the original Nintendo Game Boy Camera cartridge when connected through a supported USB reader.
+
 ## What you can do
 
 - **Shoot live:** view the sensor, adjust exposure and other image settings, choose a palette or dither pattern, and use an optional framing grid or phone torch.

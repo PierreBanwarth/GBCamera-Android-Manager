@@ -50,7 +50,8 @@ public final class DiagnosticReportGenerator {
         report.connection = new DiagnosticReport.Connection();
         report.connection.usb_status = snapshot.usbStatus;
         report.connection.serial_status = snapshot.serialStatus;
-        report.connection.camera_initialization_status = snapshot.cameraStatus;
+        report.connection.camera_status = snapshot.cameraStatus;
+        report.connection.camera_stage = snapshot.cameraStage;
         report.application_logs = snapshot.logs;
         report.relevant_exceptions = snapshot.exceptions;
 

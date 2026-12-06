@@ -351,7 +351,7 @@ public class GBxCartCommands {
                 byte[] chunk = new byte[64];
                 int chunkLength = port.read(chunk, Math.max(1, (int) (deadline - System.currentTimeMillis())));
                 if (chunkLength <= 0) {
-                    break;
+                    continue;
                 }
                 diagnostic(Log.DEBUG, "Firmware", "RX chunk " + chunkLength + " byte(s): "
                         + bytesToHex(chunk, chunkLength), null);
@@ -779,9 +779,7 @@ public class GBxCartCommands {
     }
 
     private static byte[] readSramWindow(int address, int length, UsbSerialPort port, Context context) throws Exception {
-        // LK L15 streams large reads internally; keep the conservative size for older firmware.
-        int maxTransfer = firmwareVersion >= 15 ? CAMERA_LIVE_FRAME_SIZE : CAMERA_READ_CHUNK_SIZE;
-        int transferSize = Math.min(maxTransfer, length);
+        int transferSize = Math.min(CAMERA_READ_CHUNK_SIZE, length);
         if (!setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)
                 || !setFwVariable("TRANSFER_SIZE", transferSize, port, context)
                 || !setFwVariable("ADDRESS", 0xA000 + address, port, context)
@@ -863,6 +861,7 @@ public class GBxCartCommands {
     private static byte[] captureLiveCameraFrame(UsbSerialPort port, Context context, LiveCameraSettings settings,
                                                   byte[] previousParameters, byte[] previousDither) throws Exception {
         LiveCameraSettings constrained = settings.constrain();
+        DiagnosticSession.setCameraStage("capture_setup");
         prepareCameraRegisterBank(port, context);
         byte[] parameters = constrained.toParameterRegisters();
         byte[] dither = constrained.createDitherPatternRegisters();
@@ -872,11 +871,13 @@ public class GBxCartCommands {
         if (!Arrays.equals(dither, previousDither)) {
             writeSramWindow(0xA006, dither, port, context);
         }
+        DiagnosticSession.setCameraStage("capture_trigger");
         writeSramWindow(0xA000, new byte[] {0x01}, port, context);
 
         long deadline = System.currentTimeMillis() + CAMERA_TIMEOUT;
         byte status;
         do {
+            DiagnosticSession.setCameraStage("camera_status_read");
             status = readSramByte(0, port, context);
             if ((status & 0x01) == 0) {
                 break;
@@ -887,8 +888,10 @@ public class GBxCartCommands {
             toggleClock(CAMERA_CLOCK_TOGGLES_PER_POLL, port);
         } while (!Thread.currentThread().isInterrupted());
 
+        DiagnosticSession.setCameraStage("frame_bank_select");
         writeRomRegister(0x0000, 0x0A, port, context);
         writeRomRegister(0x4000, 0x00, port, context);
+        DiagnosticSession.setCameraStage("frame_sram_read");
         return readSramWindow(CAMERA_LIVE_FRAME_ADDRESS - 0xA000, CAMERA_LIVE_FRAME_SIZE, port, context);
     }
 
@@ -1113,9 +1116,13 @@ public class GBxCartCommands {
             LiveCameraSettings settings = settingsController.getSettings().constrain();
             try {
                 publishProgress(new LiveCameraProgress(null, null, "Preparing GBxCart live camera...", frameCount, settings));
+                DiagnosticSession.setCameraStage("power_off");
                 powerOff(port, context);
+                DiagnosticSession.setCameraStage("configure_cart_mode");
                 setCartType(port, context);
+                DiagnosticSession.setCameraStage("power_on");
                 powerOn(port, context);
+                DiagnosticSession.setCameraStage("camera_register_setup");
                 initializeLiveCamera(port, context, settings);
                 byte[] previousParameters = settings.toParameterRegisters();
                 byte[] previousDither = settings.createDitherPatternRegisters();

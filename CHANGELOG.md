@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.4.10 - 2026-12-06
+
+### Added
+- Document support for the original Nintendo Game Boy Camera cartridge.
+
+### Improved
+- Add the camera operation stage to diagnostic reports so connection, setup and frame-read failures are distinguishable.
+- Move the accessible USB connection indicator into the live camera control row and remove its separate text row.
+- Continue firmware queries across transient empty serial reads.
+
+### Fixed
+- Read live camera SRAM in bounded chunks to avoid truncated frame transfers on USB serial adapters.
+
 ## 1.4.9 - 2026-12-06
 
 ### Added

@@ -12,6 +12,7 @@ public final class DiagnosticSession {
     private static String usbStatus = "unknown";
     private static String serialStatus = "unknown";
     private static String cameraStatus = "unknown";
+    private static String cameraStage = "not_started";
     private static String readerManufacturer;
     private static String readerProduct;
     private static String readerChipset;
@@ -43,6 +44,10 @@ public final class DiagnosticSession {
         cameraStatus = status;
     }
 
+    public static synchronized void setCameraStage(String stage) {
+        cameraStage = stage;
+    }
+
     public static synchronized void setCartridgeTitle(String title) {
         cartridgeTitle = title;
     }
@@ -61,7 +66,7 @@ public final class DiagnosticSession {
     public static synchronized Snapshot snapshot() {
         return new Snapshot(usbStatus, serialStatus, cameraStatus, readerManufacturer, readerProduct,
                 readerChipset, readerVid, readerPid, cartridgeTitle,
-                new ArrayList<>(LOGS), new ArrayList<>(EXCEPTIONS));
+            cameraStage, new ArrayList<>(LOGS), new ArrayList<>(EXCEPTIONS));
     }
 
     private static void addBounded(ArrayDeque<String> target, String value) {
@@ -87,13 +92,14 @@ public final class DiagnosticSession {
         public final String readerVid;
         public final String readerPid;
         public final String cartridgeTitle;
+        public final String cameraStage;
         public final List<String> logs;
         public final List<String> exceptions;
 
         Snapshot(String usbStatus, String serialStatus, String cameraStatus,
                  String readerManufacturer, String readerProduct, String readerChipset,
                  String readerVid, String readerPid, String cartridgeTitle,
-                 List<String> logs, List<String> exceptions) {
+                 String cameraStage, List<String> logs, List<String> exceptions) {
             this.usbStatus = usbStatus;
             this.serialStatus = serialStatus;
             this.cameraStatus = cameraStatus;
@@ -103,6 +109,7 @@ public final class DiagnosticSession {
             this.readerVid = readerVid;
             this.readerPid = readerPid;
             this.cartridgeTitle = cartridgeTitle;
+            this.cameraStage = cameraStage;
             this.logs = logs;
             this.exceptions = exceptions;
         }
