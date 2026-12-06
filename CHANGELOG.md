@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.4.9 - 2026-12-06
+
+### Added
+- Create named capture sessions that group live photos and videos in the gallery and prefix new media filenames.
+- Configure hourly Samba sync for missing photos and live videos on unmetered networks.
+- Back up the database, sessions, settings and accessible app media automatically every hour, retaining seven rotating copies in shared Downloads.
+
+### Improved
+- Refresh the gallery, palette editor and USB connection controls, including session headers and selection indicators.
+- Restore complete backups without overwriting existing media, and report backup failures in Settings.
+
+### Fixed
+- Prevent gallery session rows from overlapping before scrolling, including mixed photo and video rows.
+- Match empty space around gallery photos to the gallery background instead of white.
+
 ## 1.4.8 - 2026-12-05
 
 ### Added

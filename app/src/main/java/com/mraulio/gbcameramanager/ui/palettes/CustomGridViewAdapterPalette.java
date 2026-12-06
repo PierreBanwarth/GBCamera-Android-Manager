@@ -6,6 +6,7 @@ import static com.mraulio.gbcameramanager.utils.Utils.toast;
 import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.view.LayoutInflater;
@@ -17,7 +18,7 @@ import android.widget.PopupMenu;
 import android.widget.RelativeLayout;
 import android.widget.TextView;
 
-import androidx.cardview.widget.CardView;
+import com.google.android.material.card.MaterialCardView;
 
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
@@ -38,6 +39,7 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
     int lastSelectedFramePosition = -1; //No frame palette selected initially
     boolean showFavorite;
     CustomGridViewAdapterPalette customGridViewAdapterPalette;
+    private PaletteCarouselView paletteCarousel;
 
     public CustomGridViewAdapterPalette(Context context, int layoutResourceId,
                                         ArrayList<GbcPalette> data, boolean showTextView, boolean checkDuplicate, boolean showFavorite) {
@@ -54,14 +56,39 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
         this.customGridViewAdapterPalette = customGridViewAdapterPalette;
     }
 
+    void attachCarousel(PaletteCarouselView paletteCarousel) {
+        this.paletteCarousel = paletteCarousel;
+    }
+
+    ArrayList<GbcPalette> getPaletteData() {
+        return data;
+    }
+
+    int getLastSelectedImagePosition() {
+        return lastSelectedImagePosition;
+    }
+
+    int getLastSelectedFramePosition() {
+        return lastSelectedFramePosition;
+    }
+
+    @Override
+    public void notifyDataSetChanged() {
+        super.notifyDataSetChanged();
+        if (paletteCarousel != null) {
+            paletteCarousel.setSelectedIndices(lastSelectedImagePosition, lastSelectedFramePosition);
+        }
+    }
+
     @Override
     public View getView(int position, View convertView, ViewGroup parent) {
         View row = convertView;
         RecordHolder holder = null;
         int notSelectedColor = Color.parseColor("#FFFFFF");
-        int selectedImageColor = Color.parseColor("#8C97B3");
-        int selectedFrameColor = Color.parseColor("#CEBB8D");
+        int selectedImageColor = Color.parseColor("#008577");
+        int selectedFrameColor = Color.parseColor("#E58A2B");
         int sameSelectedPalette = Color.parseColor("#AE4F4F");
+        int defaultStrokeColor = Color.parseColor("#1F161C2E");
         String id = data.get(position).getPaletteId();
 
         if (row == null) {
@@ -73,7 +100,7 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
             holder.txtTimesUsed = (TextView) row.findViewById(R.id.tv_palette_times_used);
             holder.imageItem = (ImageView) row.findViewById(R.id.image_view_palette);
             holder.starItem = (ImageView) row.findViewById(R.id.iv_star);
-            holder.cardView = (CardView) row.findViewById(R.id.cardViewPalette);
+            holder.cardView = (MaterialCardView) row.findViewById(R.id.cardViewPalette);
             holder.btnMenu = (TextView) row.findViewById(R.id.btn_menu_palette);
             holder.rlTvs = (RelativeLayout) row.findViewById(R.id.ly_tvs);
             row.setTag(holder);
@@ -89,18 +116,25 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
         } else {
             holder.starItem.setVisibility(View.GONE);
         }
-        holder.cardView.setBackgroundColor(notSelectedColor);
+        holder.cardView.setCardBackgroundColor(notSelectedColor);
         holder.imageItem.setBackgroundColor(notSelectedColor);
+        int strokeColor = defaultStrokeColor;
+        int strokeWidth = Math.round(1 * context.getResources().getDisplayMetrics().density);
 
         if (position == lastSelectedImagePosition && position == lastSelectedFramePosition) {
-            holder.imageItem.setBackgroundColor(sameSelectedPalette);
+            strokeColor = sameSelectedPalette;
+            strokeWidth = Math.round(3 * context.getResources().getDisplayMetrics().density);
         } else if (position == lastSelectedImagePosition) {
-            holder.imageItem.setBackgroundColor(selectedImageColor);
+            strokeColor = selectedImageColor;
+            strokeWidth = Math.round(3 * context.getResources().getDisplayMetrics().density);
         } else if (position == lastSelectedFramePosition) {
-            holder.imageItem.setBackgroundColor(selectedFrameColor);
+            strokeColor = selectedFrameColor;
+            strokeWidth = Math.round(3 * context.getResources().getDisplayMetrics().density);
         }
+        holder.cardView.setStrokeColor(ColorStateList.valueOf(strokeColor));
+        holder.cardView.setStrokeWidth(strokeWidth);
         if (!showFavorite && data.get(position).isFavorite()) {
-            holder.cardView.setBackgroundColor(context.getResources().getColor(R.color.favorite_dim));
+            holder.cardView.setCardBackgroundColor(context.getResources().getColor(R.color.favorite_dim));
         }
         if (!showTextView) {
             holder.txtTitle.setVisibility(View.GONE);
@@ -127,13 +161,13 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
         Bitmap image = data.get(position).paletteViewer();
 
         if (showFavorite && data.get(position).isFavorite()) {
-            holder.imageItem.setBackgroundColor(context.getResources().getColor(R.color.favorite));
+            holder.cardView.setCardBackgroundColor(context.getResources().getColor(R.color.favorite_dim));
         }
 
         if (checkDuplicate) {
             for (GbcPalette objeto : Utils.gbcPalettesList) {
                 if (objeto.getPaletteId().equals(id)) {
-                    holder.imageItem.setBackgroundColor(context.getResources().getColor(R.color.duplicated));
+                    holder.cardView.setStrokeColor(ColorStateList.valueOf(context.getResources().getColor(R.color.duplicated)));
                 }
             }
         }
@@ -147,7 +181,7 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
 
     private class RecordHolder {
         TextView txtTitle, btnMenu, txtTimesUsed;
-        CardView cardView;
+        MaterialCardView cardView;
         ImageView imageItem, starItem;
         RelativeLayout rlTvs;
     }

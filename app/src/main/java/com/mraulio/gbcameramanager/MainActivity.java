@@ -66,6 +66,7 @@ import com.mraulio.gbcameramanager.db.PaletteDao;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
+import com.mraulio.gbcameramanager.backup.AutomaticBackupScheduler;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.ui.gbstorage.GoogleDriveSyncManager;
@@ -218,6 +219,8 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         StaticValues.db = Room.databaseBuilder(getApplicationContext(),
                         AppDatabase.class, "Database")
                 .build();
+        AutomaticBackupScheduler.configure(this, AutomaticBackupScheduler.preferences(this)
+                .getBoolean(AutomaticBackupScheduler.ENABLED, true));
 
         handleIncomingIntent(getIntent());
         autoCameraOnLaunch = savedInstanceState == null
@@ -356,10 +359,8 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             autoCameraOnLaunch = false;
         } else if (autoCameraOnLaunch) {
             NavDestination current = navController.getCurrentDestination();
-            UsbManager usbManager = (UsbManager) getSystemService(Context.USB_SERVICE);
             if (CameraUsbDevices.shouldAutoOpen(autoCameraOnLaunch,
-                    current != null && current.getId() == R.id.nav_gallery,
-                    CameraUsbDevices.hasCandidate(usbManager))) {
+                    current != null && current.getId() == R.id.nav_gallery)) {
                 navController.navigate(R.id.nav_camera);
             }
             autoCameraOnLaunch = false;
@@ -382,18 +383,10 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             case GALLERY:
                 menu.clear(); // Cleans the current menu
                 getMenuInflater().inflate(R.menu.gallery_menu, menu); // Inflates the menu
-                if (StaticValues.showEditMenuButton) {
-                    menu.getItem(0).setVisible(true);
-                }
                 if (selectionMode[0]) {
                     StaticValues.fab.show();
                 } else {
                     StaticValues.fab.hide();
-                }
-                if (showInfo) {
-                    menu.getItem(1).setIcon(R.drawable.ic_visibility_off);
-                } else {
-                    menu.getItem(1).setIcon(R.drawable.ic_visibility_on);
                 }
                 if (StaticValues.fab != null) {
                     Activity activity = this;
@@ -454,6 +447,20 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         diagnosticItem.setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS);
         updateNavigationView(R.id.nav_extra_gallery, StaticValues.showExtraGallery);
         updateNavigationView(R.id.nav_gbstorage, StaticValues.showGbStorage);
+        return super.onCreateOptionsMenu(menu);
+    }
+
+    @Override
+    public boolean onPrepareOptionsMenu(Menu menu) {
+        MenuItem multiEditItem = menu.findItem(R.id.action_multi_edit);
+        if (multiEditItem != null) {
+            multiEditItem.setVisible(StaticValues.currentFragment == StaticValues.CURRENT_FRAGMENT.GALLERY
+                    && StaticValues.showEditMenuButton);
+        }
+        MenuItem infoItem = menu.findItem(R.id.action_toggle_info);
+        if (infoItem != null && StaticValues.currentFragment == StaticValues.CURRENT_FRAGMENT.GALLERY) {
+            infoItem.setIcon(showInfo ? R.drawable.ic_visibility_off : R.drawable.ic_visibility_on);
+        }
         return super.onPrepareOptionsMenu(menu);
     }
 
@@ -574,10 +581,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
         @Override
         protected void onPostExecute(Void aVoid) {
-            GalleryFragment gf = new GalleryFragment();
             doneLoading = true;
             openingFromIntent(mNavController);
-            gf.updateFromMain(MainActivity.this);
+            GalleryFragment.updateActiveFromMain(MainActivity.this);
             if (mLoadDialog != null && mLoadDialog.isShowing()) {
                 mLoadDialog.dismissDialog();
             }

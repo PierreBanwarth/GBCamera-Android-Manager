@@ -15,7 +15,6 @@ import static com.mraulio.gbcameramanager.ui.gallery.CollageMaker.addPadding;
 import static com.mraulio.gbcameramanager.ui.gallery.CollageMaker.applyBorderToIV;
 import static com.mraulio.gbcameramanager.ui.gallery.CollageMaker.createCollage;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.averageImages;
-import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.checkSorting;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.encodeData;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.frameChange;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.makeSquareImage;
@@ -23,6 +22,8 @@ import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.mediaScanner;
 
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.showFilterDialog;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.sortImages;
+import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.sortByDate;
+import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.sortByTitle;
 
 import static com.mraulio.gbcameramanager.ui.gallery.PaperUtils.paperDialog;
 import static com.mraulio.gbcameramanager.utils.StaticValues.showGbStorage;
@@ -54,6 +55,7 @@ import android.graphics.Color;
 import android.graphics.Matrix;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbManager;
+import android.net.Uri;
 import android.media.MediaCodec;
 import android.media.MediaCodecInfo;
 import android.media.MediaFormat;
@@ -62,6 +64,7 @@ import android.media.MediaMetadataRetriever;
 
 import android.os.Bundle;
 import android.util.DisplayMetrics;
+import android.util.LruCache;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
@@ -71,6 +74,7 @@ import android.view.Window;
 import android.widget.AdapterView;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -95,6 +99,8 @@ import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
+import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
+import com.mraulio.gbcameramanager.sessions.CaptureSessionManager.CaptureSession;
 import com.mraulio.gbcameramanager.ui.gbstorage.GbStorageSyncManager;
 import com.mraulio.gbcameramanager.ui.usbserial.PrintOverArduino;
 import com.mraulio.gbcameramanager.utils.AnimatedGifEncoder;
@@ -128,8 +134,11 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import javax.xml.transform.Result;
 
@@ -140,9 +149,16 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     private static GalleryFragment activeGallery;
     private static List<LiveVideoLibrary.Video> liveVideos = new ArrayList<>();
     private static List<GalleryTimeline.Item> galleryTimeline = new ArrayList<>();
-    private static int galleryPage;
-    private static int galleryLastPage;
     private static int galleryLoadGeneration;
+    private static int galleryPreparationGeneration;
+    private static final ExecutorService galleryThumbnailExecutor = Executors.newSingleThreadExecutor();
+    private static final HashSet<String> loadingThumbnailKeys = new HashSet<>();
+    private static final LruCache<String, Bitmap> liveVideoThumbnailCache = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        @Override
+        protected int sizeOf(String key, Bitmap value) {
+            return value.getByteCount();
+        }
+    };
     private final BroadcastReceiver liveVideoSavedReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
@@ -165,7 +181,6 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     public static List<GbcImage> filteredGbcImages = new ArrayList<>();
     static boolean updatingFromChangeImage = false;
     static List<Integer> selectedImages = new ArrayList<>();
-    static StringBuilder sbTitle = new StringBuilder();
     static int itemsPerPage = StaticValues.imagesPage;
     static int startIndex = 0;
     static int endIndex = 0;
@@ -176,12 +191,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     static boolean crop = false;
     boolean showPalettes = true;
     public static boolean showInfo = false;
-    static TextView tv_page;
     boolean keepFrame = false;
     public static CustomGridViewAdapterImage customGridViewAdapterImage;
     static List<Bitmap> imagesForPage;
     static List<GbcImage> gbcImagesForPage;
     public static TextView tv;
+        private TextView activeCaptureSessionLabel;
     DisplayMetrics displayMetrics;
     public static DiskCache diskCache;
 
@@ -219,69 +234,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         getActivity().getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
         tv = view.findViewById(R.id.text_gallery);
         gridView = view.findViewById(R.id.gridView);
+        activeCaptureSessionLabel = view.findViewById(R.id.tvActiveCaptureSession);
+        updateCaptureSessionLabel(activeCaptureSessionLabel);
         loadDialog = new LoadingDialog(getContext(), null);
         setHasOptionsMenu(true);
 
         diskCache = new DiskCache(getContext());
-
-        Button btnPrevPage = view.findViewById(R.id.btnPrevPage);
-        Button btnNextPage = view.findViewById(R.id.btnNextPage);
-        Button btnFirstPage = view.findViewById(R.id.btnFirstPage);
-        Button btnLastPage = view.findViewById(R.id.btnLastPage);
-        tv_page = view.findViewById(R.id.tv_page);
-        setTooltip(btnFirstPage, R.string.tooltip_first_page);
-        setTooltip(btnPrevPage, R.string.tooltip_previous_page);
-        setTooltip(tv_page, R.string.tooltip_page_selector);
-        setTooltip(btnNextPage, R.string.tooltip_next_page);
-        setTooltip(btnLastPage, R.string.tooltip_last_page);
-
-        tv_page.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                AlertDialog spinnerDialog = numberPickerPageDialog(getContext());
-
-                spinnerDialog.show();
-            }
-        });
-
-        view.setOnTouchListener(new OnSwipeTouchListener.OnSwipesTouchListener(getContext()) {
-            @Override
-            public void onSwipeLeft() {
-                nextGalleryPage();
-            }
-
-            @Override
-            public void onSwipeRight() {
-                prevGalleryPage();
-            }
-        });
-
-        btnPrevPage.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                prevGalleryPage();
-            }
-        });
-
-        btnNextPage.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                nextGalleryPage();
-            }
-        });
-        btnFirstPage.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                goToGalleryPage(0);
-            }
-
-        });
-        btnLastPage.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View view) {
-                goToGalleryPage(galleryLastPage);
-            }
-        });
 
         /**
          * Dialog when clicking an image
@@ -291,36 +249,21 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             public void onItemClick(AdapterView<?> parent, View view, int position, long id) {
                 GalleryTimeline.Item item = galleryTimelineItem(position);
                 if (item == null) return;
+                if (item.isSessionHeader()) {
+                    CaptureSession session = CaptureSessionManager.findById(requireContext(), item.sessionId);
+                    if (session != null) showEditCaptureSessionDialog(session);
+                    return;
+                }
+                if (item.isSessionHeaderFiller() || item.isSessionGap() || item.isSpacer()) return;
                 if (item.isVideo()) {
                     if (!selectionMode[0]) showLiveVideoActions(requireContext(), item.video);
                     return;
                 }
                 int globalImageIndex = item.photoIndex;
                 if (!selectionMode[0]) {
-                    int photoPosition = setPhotoPage(globalImageIndex);
-                    MainImageDialog mainImageDialog = new MainImageDialog(gridView, keepFrame, lastPage, photoPosition,
-                            filteredGbcImages, getContext(), displayMetrics, showPalettes, getActivity(),
-                            port, usbIoManager, tvResponseBytes, connection, tv, manager, null, null);
-                    mainImageDialog.showImageDialog();
+                    openGalleryPhoto(globalImageIndex);
                 } else {
-                    if (selectedImages.contains(globalImageIndex)) {
-                        selectedImages.remove(Integer.valueOf(globalImageIndex));
-
-                    } else if (!selectedImages.contains(globalImageIndex)) {
-                        selectedImages.add(globalImageIndex);
-                    }
-                    if (selectedImages.size() == 0) {
-                        hideSelectionOptions(getActivity());
-                    } else {
-                        updateTitleText();
-                        if (selectedImages.size() > 1) {
-                            showEditMenuButton = true;
-                        } else {
-                            showEditMenuButton = false;
-                        }
-                        getActivity().invalidateOptionsMenu();
-                    }
-                    customGridViewAdapterImage.notifyDataSetChanged();
+                    toggleGallerySelection(globalImageIndex);
                 }
             }
         });
@@ -330,51 +273,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             @Override
             public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
                 GalleryTimeline.Item item = galleryTimelineItem(position);
-                if (item == null || item.isVideo()) return true;
-                int globalImageIndex = item.photoIndex;
-
-                if (!selectionMode[0]) StaticValues.fab.show();
-                if (selectionMode[0]) {
-
-                    Collections.sort(selectedImages);
-
-                    int firstImage = selectedImages.get(0);
-                    int lastImage = selectedImages.get(selectedImages.size() - 1);
-                    selectedImages.clear();
-                    selectedImages.add(globalImageIndex);
-                    if (firstImage < globalImageIndex) {
-                        selectedImages.clear();
-                        for (int i = firstImage; i < globalImageIndex; i++) {
-                            if (!selectedImages.contains(i)) {
-                                selectedImages.add(i);
-                            }
-                        }
-                        selectedImages.add(globalImageIndex);
-                    } else if (firstImage > globalImageIndex) {
-                        for (int i = lastImage; i > globalImageIndex; i--) {
-                            if (!selectedImages.contains(i)) {
-                                selectedImages.add(i);
-                            }
-                        }
-                    }
-
-                    alreadyMultiSelect = true;
-                    if (selectedImages.size() > 1) {
-                        showEditMenuButton = true;
-                    } else {
-                        showEditMenuButton = false;
-                    }
-                    getActivity().invalidateOptionsMenu();
-                    updateTitleText();
-
-                } else {
-                    selectedImages.add(globalImageIndex);
-                    selectionMode[0] = true;
-                    alreadyMultiSelect = false;
-                    updateTitleText();
-                }
-                if (customGridViewAdapterImage != null) customGridViewAdapterImage.notifyDataSetChanged();
-
+                if (item == null || item.isVideo() || item.isSessionHeader()
+                    || item.isSessionHeaderFiller() || item.isSessionGap() || item.isSpacer()) return true;
+                toggleGallerySelection(item.photoIndex);
                 return true;
             }
         });
@@ -417,8 +318,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     }
 
     private static GalleryTimeline.Item galleryTimelineItem(int position) {
-        return GalleryTimeline.atPagePosition(galleryTimeline, galleryPage,
-                Math.max(1, StaticValues.imagesPage), position);
+        return position >= 0 && position < galleryTimeline.size() ? galleryTimeline.get(position) : null;
     }
 
     private static int setPhotoPage(int globalImageIndex) {
@@ -430,84 +330,156 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         return globalImageIndex - pageStart;
     }
 
-    private static void prevGalleryPage() {
-        goToGalleryPage(galleryPage - 1);
-    }
+    private void openGalleryPhoto(int globalImageIndex) {
+        if (globalImageIndex < 0 || globalImageIndex >= filteredGbcImages.size()) return;
+        GbcImage image = filteredGbcImages.get(globalImageIndex);
+        Bitmap cached = imageBitmapCache.get(image.getHashCode());
+        if (cached != null && !cached.isRecycled()) {
+            showGalleryPhoto(globalImageIndex);
+            return;
+        }
 
-    private static void nextGalleryPage() {
-        goToGalleryPage(galleryPage + 1);
-    }
-
-    private static void goToGalleryPage(int page) {
-        galleryPage = Math.max(0, Math.min(page, galleryLastPage));
-        renderGalleryPage();
-    }
-
-    static void renderGalleryPage() {
-        if (gridView == null || galleryTimeline.isEmpty()) return;
-        int pageSize = Math.max(1, StaticValues.imagesPage);
-        int start = galleryPage * pageSize;
-        int end = Math.min(start + pageSize, galleryTimeline.size());
-        List<GalleryTimeline.Item> pageItems = new ArrayList<>(galleryTimeline.subList(start, end));
-        int generation = ++galleryLoadGeneration;
-        Context context = gridView.getContext();
-        new AppTask<Void, Void, List<GalleryTimeline.Item>>() {
+        loadDialog.showDialog();
+        new AppTask<Void, Void, Bitmap>() {
             @Override
-            protected List<GalleryTimeline.Item> doInBackground(Void... unused) {
-                for (GalleryTimeline.Item item : pageItems) {
-                    if (item.isVideo()) {
-                        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
-                        try {
-                            retriever.setDataSource(context, item.video.uri);
-                            item.thumbnail = retriever.getFrameAtTime(0);
-                        } catch (IllegalArgumentException | SecurityException | IllegalStateException e) {
-                            Log.w("GalleryFragment", "Could not read video thumbnail " + item.video.uri, e);
-                        } finally {
-                            try {
-                                retriever.release();
-                            } catch (IOException e) {
-                                Log.w("GalleryFragment", "Could not release video thumbnail reader", e);
-                            }
-                        }
-                    } else {
-                        item.thumbnail = UpdateGridViewAsyncTask.loadBitmap(item.image);
-                    }
-                }
-                return pageItems;
+            protected Bitmap doInBackground(Void... params) {
+                return UpdateGridViewAsyncTask.loadBitmap(image);
             }
 
             @Override
-            protected void onPostExecute(List<GalleryTimeline.Item> result) {
-                if (generation != galleryLoadGeneration || gridView == null) return;
-                List<GbcImage> pagePhotos = new ArrayList<>();
-                List<Bitmap> photoBitmaps = new ArrayList<>();
-                for (GalleryTimeline.Item item : result) {
-                    if (!item.isVideo()) {
-                        pagePhotos.add(item.image);
-                        photoBitmaps.add(item.thumbnail);
-                    }
-                }
-                customGridViewAdapterImage = new CustomGridViewAdapterImage(context, R.layout.row_items,
-                        pagePhotos, photoBitmaps, false, showInfo, true, selectedImages);
-                gridView.setAdapter(new UnifiedGalleryAdapter(context, result, customGridViewAdapterImage,
-                        video -> {
-                            if (activeGallery != null && !selectionMode[0])
-                                activeGallery.showLiveVideoActions(context, video);
-                        }));
-                tv_page.setText((galleryPage + 1) + " / " + (galleryLastPage + 1));
-                View root = gridView.getRootView();
-                root.findViewById(R.id.btnFirstPage).setEnabled(galleryPage > 0);
-                root.findViewById(R.id.btnPrevPage).setEnabled(galleryPage > 0);
-                root.findViewById(R.id.btnNextPage).setEnabled(galleryPage < galleryLastPage);
-                root.findViewById(R.id.btnLastPage).setEnabled(galleryPage < galleryLastPage);
-                updateTitleText();
+            protected void onPostExecute(Bitmap bitmap) {
+                loadDialog.dismissDialog();
+                if (!isAdded() || getView() == null || bitmap == null) return;
+                int currentIndex = filteredGbcImages.indexOf(image);
+                if (currentIndex >= 0) showGalleryPhoto(currentIndex);
             }
 
             @Override
             protected void onError(Throwable error) {
-                Log.e("GalleryFragment", "Could not render gallery page", error);
+                loadDialog.dismissDialog();
+                Log.e("GalleryFragment", "Could not load photo for editor", error);
             }
         }.execute();
+    }
+
+    private void showGalleryPhoto(int globalImageIndex) {
+        int photoPosition = setPhotoPage(globalImageIndex);
+        MainImageDialog mainImageDialog = new MainImageDialog(gridView, keepFrame, lastPage, photoPosition,
+                filteredGbcImages, getContext(), displayMetrics, showPalettes, getActivity(),
+                port, usbIoManager, tvResponseBytes, connection, tv, manager, null, null);
+        mainImageDialog.showImageDialog();
+    }
+
+    static void renderGalleryPage() {
+        if (gridView == null || galleryTimeline.isEmpty()) return;
+        int firstVisiblePosition = gridView.getFirstVisiblePosition();
+        View firstVisibleChild = gridView.getChildAt(0);
+        int firstVisibleTop = firstVisibleChild == null ? 0 : firstVisibleChild.getTop();
+        List<GalleryTimeline.Item> items = new ArrayList<>(galleryTimeline);
+        int generation = ++galleryLoadGeneration;
+        Context context = gridView.getContext();
+        for (GalleryTimeline.Item item : items) {
+                if (!item.isVideo() && !item.isSessionHeader() && !item.isSessionHeaderFiller()
+                    && !item.isSessionGap() && !item.isSpacer()) {
+                item.thumbnail = imageBitmapCache.get(item.image.getHashCode());
+            }
+        }
+        List<Bitmap> photoBitmaps = new ArrayList<>(filteredGbcImages.size());
+        for (GbcImage image : filteredGbcImages) {
+            photoBitmaps.add(imageBitmapCache.get(image.getHashCode()));
+        }
+        customGridViewAdapterImage = new CustomGridViewAdapterImage(context, R.layout.row_items,
+                filteredGbcImages, photoBitmaps, false, showInfo, true, selectedImages);
+        UnifiedGalleryAdapter adapter = new UnifiedGalleryAdapter(context, items, customGridViewAdapterImage,
+                new UnifiedGalleryAdapter.Listener() {
+                    @Override
+                    public void onVideoClick(LiveVideoLibrary.Video video) {
+                        if (activeGallery != null && !selectionMode[0])
+                            activeGallery.showLiveVideoActions(context, video);
+                    }
+
+                    @Override
+                    public void onThumbnailNeeded(GalleryTimeline.Item item, int position) {
+                        loadGalleryThumbnail(item, position, generation);
+                    }
+                });
+        gridView.setAdapter(adapter);
+        if (firstVisiblePosition > 0) {
+            gridView.setSelectionFromTop(Math.min(firstVisiblePosition, items.size() - 1), firstVisibleTop);
+        }
+        updateTitleText();
+    }
+
+    private static void loadGalleryThumbnail(GalleryTimeline.Item item, int position, int generation) {
+        String key = generation + ":" + (item.isVideo()
+            ? "video:" + item.video.uri : "photo:" + item.image.getHashCode());
+        synchronized (loadingThumbnailKeys) {
+            if (!loadingThumbnailKeys.add(key)) return;
+        }
+        galleryThumbnailExecutor.execute(() -> {
+            Bitmap thumbnail;
+            try {
+                thumbnail = item.isVideo()
+                        ? loadVideoThumbnail(gridView.getContext().getApplicationContext(), item.video.uri)
+                        : UpdateGridViewAsyncTask.loadBitmap(item.image);
+            } catch (RuntimeException error) {
+                Log.w("GalleryFragment", "Could not load gallery thumbnail " + key, error);
+                thumbnail = null;
+            } finally {
+                synchronized (loadingThumbnailKeys) {
+                    loadingThumbnailKeys.remove(key);
+                }
+            }
+            if (thumbnail == null || gridView == null) return;
+            item.thumbnail = thumbnail;
+            Bitmap loadedThumbnail = thumbnail;
+            gridView.post(() -> {
+                if (generation != galleryLoadGeneration || gridView == null) return;
+                if (!(gridView.getAdapter() instanceof UnifiedGalleryAdapter)) return;
+                UnifiedGalleryAdapter adapter = (UnifiedGalleryAdapter) gridView.getAdapter();
+                if (position >= adapter.getCount() || adapter.getItem(position) != item) return;
+                if (!item.isVideo()) adapter.setPhotoBitmap(item.photoIndex, loadedThumbnail);
+                int childPosition = position - gridView.getFirstVisiblePosition();
+                if (childPosition < 0 || childPosition >= gridView.getChildCount()) return;
+                View child = gridView.getChildAt(childPosition);
+                ImageView imageView = child.findViewById(item.isVideo()
+                        ? R.id.galleryVideoThumbnail : R.id.imageView);
+                if (imageView != null) {
+                    imageView.setImageBitmap(item.isVideo()
+                            ? loadedThumbnail : adapter.getPhotoBitmap(item.photoIndex));
+                }
+            });
+        });
+    }
+
+    private static Bitmap loadVideoThumbnail(Context context, Uri uri) {
+        String key = uri.toString();
+        Bitmap cached = liveVideoThumbnailCache.get(key);
+        if (cached != null && !cached.isRecycled()) return cached;
+
+        MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+        Bitmap frame = null;
+        try {
+            retriever.setDataSource(context, uri);
+            frame = retriever.getFrameAtTime(0);
+            if (frame == null) return null;
+            float scale = Math.min(320f / frame.getWidth(), 224f / frame.getHeight());
+            int width = Math.max(1, Math.round(frame.getWidth() * scale));
+            int height = Math.max(1, Math.round(frame.getHeight() * scale));
+            Bitmap thumbnail = Bitmap.createScaledBitmap(frame, width, height, true);
+            if (thumbnail != frame) frame.recycle();
+            liveVideoThumbnailCache.put(key, thumbnail);
+            return thumbnail;
+        } catch (IllegalArgumentException | SecurityException | IllegalStateException e) {
+            Log.w("GalleryFragment", "Could not read video thumbnail " + uri, e);
+            return null;
+        } finally {
+            try {
+                retriever.release();
+            } catch (IOException e) {
+                Log.w("GalleryFragment", "Could not release video thumbnail reader", e);
+            }
+        }
     }
 
     private void showLiveVideoActions(Context context, LiveVideoLibrary.Video video) {
@@ -587,29 +559,131 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     }
 
     private static void updateTitleText() {
-        if (!selectedFilterTags.isEmpty() || !hiddenFilterTags.isEmpty() || filterByDate) {
-            sbTitle.append(tv.getContext().getString(R.string.filtered_images) + filteredGbcImages.size());
+        if (tv == null) return;
+        if (galleryTimeline.isEmpty()) {
+            boolean noMedia = Utils.gbcImagesList.isEmpty() && liveVideos.isEmpty();
+            tv.setText(noMedia ? R.string.no_images : R.string.no_filtered_images);
+            tv.setVisibility(VISIBLE);
+            return;
+        }
+        if (!selectedImages.isEmpty()) {
+            tv.setText(tv.getContext().getString(R.string.selected_images) + selectedImages.size());
+            tv.setVisibility(VISIBLE);
+        } else if (!selectedFilterTags.isEmpty() || !hiddenFilterTags.isEmpty() || filterByDate) {
+            tv.setText(tv.getContext().getString(R.string.filtered_images) + filteredGbcImages.size());
+            tv.setVisibility(VISIBLE);
         } else {
-            sbTitle.append(tv.getContext().getString(R.string.total_images) + filteredGbcImages.size());
+            tv.setText("");
+            tv.setVisibility(GONE);
         }
-        int videoCount = 0;
-        for (GalleryTimeline.Item item : galleryTimeline) {
-            if (item.isVideo()) videoCount++;
+    }
+
+    private void updateCaptureSessionLabel(TextView label) {
+        CaptureSession active = CaptureSessionManager.active(requireContext());
+        if (active == null) {
+            label.setVisibility(View.GONE);
+        } else {
+            boolean representedInGallery = false;
+            for (GalleryTimeline.Item item : galleryTimeline) {
+                if (active.id.equals(item.sessionId)) {
+                    representedInGallery = true;
+                    break;
+                }
+            }
+            if (representedInGallery) {
+                label.setVisibility(View.GONE);
+                return;
+            }
+            label.setText(active.title);
+            label.setContentDescription(getString(R.string.capture_session_active, active.title, active.prefix));
+            label.setVisibility(View.VISIBLE);
         }
-        if (videoCount > 0) {
-            sbTitle.append("  ").append(tv.getContext().getString(R.string.live_videos_title))
-                    .append(": ").append(videoCount);
+    }
+
+    private void showCreateCaptureSessionDialog(TextView activeSessionLabel) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_capture_session, null, false);
+        EditText title = dialogView.findViewById(R.id.etCaptureSessionTitle);
+        EditText tags = dialogView.findViewById(R.id.etCaptureSessionTags);
+        EditText prefix = dialogView.findViewById(R.id.etCaptureSessionPrefix);
+        TextView error = dialogView.findViewById(R.id.tvCaptureSessionError);
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.capture_session_new)
+                .setView(dialogView)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.capture_session_create, null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            try {
+                CaptureSessionManager.create(requireContext(), title.getText().toString(),
+                        prefix.getText().toString(), tags.getText().toString());
+                updateCaptureSessionLabel(activeSessionLabel);
+                updateGridView();
+                dialog.dismiss();
+            } catch (IllegalArgumentException e) {
+                error.setText(e.getMessage());
+                error.setVisibility(View.VISIBLE);
+            }
+        }));
+        dialog.show();
+    }
+
+    private void showEditCaptureSessionDialog(CaptureSession session) {
+        View dialogView = getLayoutInflater().inflate(R.layout.dialog_capture_session, null, false);
+        EditText title = dialogView.findViewById(R.id.etCaptureSessionTitle);
+        EditText tags = dialogView.findViewById(R.id.etCaptureSessionTags);
+        EditText prefix = dialogView.findViewById(R.id.etCaptureSessionPrefix);
+        TextView error = dialogView.findViewById(R.id.tvCaptureSessionError);
+        title.setText(session.title);
+        prefix.setVisibility(View.GONE);
+        ArrayList<String> extraTags = new ArrayList<>();
+        for (String tag : session.getTags()) {
+            if (!tag.equals(session.title)) extraTags.add(tag);
         }
-        if (selectedImages.size() > 0) {
-            sbTitle.append("  " + tv.getContext().getString(R.string.selected_images) + selectedImages.size());
+        tags.setText(String.join(", ", extraTags));
+
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.capture_session_edit)
+                .setView(dialogView)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.capture_session_update, null)
+                .create();
+        dialog.setOnShowListener(ignored -> dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+            try {
+                CaptureSession updated = CaptureSessionManager.update(requireContext(), session.id,
+                        title.getText().toString(), tags.getText().toString());
+                updateSessionImageTags(session, updated);
+                updateCaptureSessionLabel(activeCaptureSessionLabel);
+                updateGridView();
+                dialog.dismiss();
+            } catch (IllegalArgumentException e) {
+                error.setText(e.getMessage());
+                error.setVisibility(View.VISIBLE);
+            }
+        }));
+        dialog.show();
+    }
+
+    private void updateSessionImageTags(CaptureSession oldSession, CaptureSession updatedSession) {
+        for (GbcImage image : Utils.gbcImagesList) {
+            String name = image.getName();
+            if (name == null || !name.startsWith(oldSession.prefix + "_")) continue;
+            HashSet<String> imageTags = image.getTags();
+            imageTags.removeAll(oldSession.getTags());
+            imageTags.addAll(updatedSession.getTags());
+            new UpdateImageAsyncTask(image).execute();
         }
-        tv.setText(sbTitle.toString());
-        sbTitle.setLength(0);
+        if (selectedFilterTags.remove(oldSession.title)) selectedFilterTags.add(updatedSession.title);
+        if (hiddenFilterTags.remove(oldSession.title)) hiddenFilterTags.add(updatedSession.title);
+        retrieveTags(Utils.gbcImagesList);
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         switch (item.getItemId()) {
+            case R.id.action_new_capture_session:
+                showCreateCaptureSessionDialog(getView().findViewById(R.id.tvActiveCaptureSession));
+                return true;
+
             case R.id.action_multi_edit:
                 if (selectionMode[0] && selectedImages.size() > 1) {
                     MainImageDialog mainImageDialog = new MainImageDialog(gridView, keepFrame, lastPage, 0,
@@ -1619,53 +1693,76 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         }
     }
 
-    private void setTooltip(View view, int resId) {
-        String tooltip = getString(resId);
-        TooltipCompat.setTooltipText(view, tooltip);
-        view.setContentDescription(tooltip);
-    }
-
-    private AlertDialog numberPickerPageDialog(Context context) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-
-        NumberPicker numberPicker = new NumberPicker(context);
-        builder.setTitle(getString(R.string.page_selector_dialog));
-        builder.setView(numberPicker);
-        numberPicker.setMinValue(1);
-        numberPicker.setMaxValue(Math.max(1, galleryLastPage + 1));
-        numberPicker.setWrapSelectorWheel(true);
-        numberPicker.setValue(galleryPage + 1);
-
-        // Disable keyboard
-        numberPicker.setDescendantFocusability(NumberPicker.FOCUS_BLOCK_DESCENDANTS);
-
-        AlertDialog dialog = builder.create();
-
-        numberPicker.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                int selectedValue = numberPicker.getValue();
-
-                if (selectedValue != galleryPage + 1) {
-                    goToGalleryPage(selectedValue - 1);
-                }
-                dialog.hide();
-            }
-        });
-        return dialog;
-    }
-
     public void updateFromMain(Context context) {
-        if (Utils.gbcImagesList.size() > 0) {
-            retrieveTags(gbcImagesList);
-            checkSorting(context);
-            selectedFilterTags = getSelectedTags();
-            hiddenFilterTags = getHiddenTags();
-            updateGridView();
-            updateTitleText();
-            tv_page.setText((currentPage + 1) + " / " + (lastPage + 1));
-        } else {
-            tv.setText(tv.getContext().getString(R.string.no_images));
+        GalleryFragment target = activeGallery;
+        if (target == null || target.getView() == null) return;
+        if (Utils.gbcImagesList.isEmpty()) {
+            tv.setText(R.string.no_images);
+            tv.setVisibility(VISIBLE);
+            return;
+        }
+
+        int generation = ++galleryPreparationGeneration;
+        tv.setText(R.string.loading);
+        tv.setVisibility(VISIBLE);
+        new AppTask<Void, Void, GalleryData>() {
+            @Override
+            protected GalleryData doInBackground(Void... params) {
+                List<GbcImage> images = new ArrayList<>(Utils.gbcImagesList);
+                if (StaticValues.sortModeEnum == StaticValues.SORT_MODE.IMPORT_DATE) {
+                    images = new ArrayList<>(StaticValues.db.imageDao().getAll());
+                    if (StaticValues.sortDescending) Collections.reverse(images);
+                } else if (StaticValues.sortModeEnum == StaticValues.SORT_MODE.TITLE) {
+                    sortByTitle(images, StaticValues.sortDescending);
+                } else {
+                    sortByDate(images, StaticValues.sortDescending);
+                }
+
+                LinkedHashSet<String> tags = new LinkedHashSet<>();
+                for (GbcImage image : images) {
+                    if (image.getTags() != null) tags.addAll(image.getTags());
+                }
+                return new GalleryData(images, tags);
+            }
+
+            @Override
+            protected void onPostExecute(GalleryData data) {
+                if (generation != galleryPreparationGeneration || activeGallery == null
+                        || activeGallery.getView() == null) return;
+                Utils.gbcImagesList = data.images;
+                Utils.tagsHash.clear();
+                Utils.tagsHash.addAll(data.tags);
+                selectedFilterTags = getSelectedTags();
+                hiddenFilterTags = getHiddenTags();
+                updateGridView();
+            }
+
+            @Override
+            protected void onError(Throwable error) {
+                Log.e("GalleryFragment", "Could not prepare gallery", error);
+                if (generation == galleryPreparationGeneration && activeGallery != null
+                        && activeGallery.getView() != null) {
+                    tv.setText(R.string.no_images);
+                    tv.setVisibility(VISIBLE);
+                    toast(context, error.getMessage());
+                }
+            }
+        }.execute();
+    }
+
+    public static void updateActiveFromMain(Context context) {
+        if (activeGallery != null && activeGallery.getView() != null) {
+            activeGallery.updateFromMain(context);
+        }
+    }
+
+    private static final class GalleryData {
+        final List<GbcImage> images;
+        final LinkedHashSet<String> tags;
+
+        GalleryData(List<GbcImage> images, LinkedHashSet<String> tags) {
+            this.images = images;
+            this.tags = tags;
         }
     }
 
@@ -1703,10 +1800,11 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
         boolean hasPhotoFilters = !selectedFilterTags.isEmpty() || !hiddenFilterTags.isEmpty() || filterByDate;
         galleryTimeline = GalleryTimeline.merge(filteredGbcImages,
-                hasPhotoFilters ? Collections.emptyList() : liveVideos);
-        int galleryPageSize = Math.max(1, StaticValues.imagesPage);
-        galleryLastPage = galleryTimeline.isEmpty() ? 0 : (galleryTimeline.size() - 1) / galleryPageSize;
-        galleryPage = Math.max(0, Math.min(galleryPage, galleryLastPage));
+            hasPhotoFilters ? Collections.emptyList() : liveVideos,
+            CaptureSessionManager.sessions(gridView.getContext()));
+        if (activeGallery != null && activeGallery.activeCaptureSessionLabel != null) {
+            activeGallery.updateCaptureSessionLabel(activeGallery.activeCaptureSessionLabel);
+        }
 
         if (galleryTimeline.isEmpty()) {
             if (Utils.gbcImagesList.isEmpty() && liveVideos.isEmpty()) {
@@ -1714,30 +1812,22 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             } else {
                 tv.setText(tv.getContext().getString(R.string.no_filtered_images));
             }
-            tv_page.setText("");
+            galleryLoadGeneration++;
             gridView.setAdapter(null);
             updateTitleText();
             return;
         }
 
-        boolean doAsync = false;
-        for (GbcImage gbcImage : filteredGbcImages.subList(startIndex, endIndex)) {
-            if (!imageBitmapCache.containsKey(gbcImage.getHashCode())) {
-                doAsync = true;
-                break;
-            }
-        }
-        if (doAsync) {
-            new UpdateGridViewAsyncTask().execute();
-        } else {
-            renderGalleryPage();
-        }
+        renderGalleryPage();
         updateTitleText();
     }
 
     @Override
     public void onDestroyView() {
-        if (activeGallery == this) activeGallery = null;
+        if (activeGallery == this) {
+            activeGallery = null;
+            galleryLoadGeneration++;
+        }
         super.onDestroyView();
     }
 
@@ -1769,10 +1859,40 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         showEditMenuButton = false;
         selectedImages.clear();
         selectionMode[0] = false;
-        gridView.setAdapter(customGridViewAdapterImage);
-        StaticValues.fab.hide();
+        alreadyMultiSelect = false;
+        notifyGalleryTimelineAdapter();
+        if (StaticValues.fab != null) StaticValues.fab.hide();
         updateTitleText();
-        activity.invalidateOptionsMenu();
+        if (activity != null) activity.invalidateOptionsMenu();
+    }
+
+    private static void notifyGalleryTimelineAdapter() {
+        if (gridView != null && gridView.getAdapter() instanceof UnifiedGalleryAdapter) {
+            ((UnifiedGalleryAdapter) gridView.getAdapter()).notifyDataSetChanged();
+        }
+    }
+
+    private void toggleGallerySelection(int globalImageIndex) {
+        if (!selectionMode[0]) {
+            selectedImages.clear();
+            selectionMode[0] = true;
+            alreadyMultiSelect = false;
+        }
+        if (selectedImages.contains(globalImageIndex)) {
+            selectedImages.remove(Integer.valueOf(globalImageIndex));
+        } else {
+            selectedImages.add(globalImageIndex);
+        }
+        if (selectedImages.isEmpty()) {
+            hideSelectionOptions(getActivity());
+            return;
+        }
+        alreadyMultiSelect = selectedImages.size() > 1;
+        showEditMenuButton = selectedImages.size() > 1;
+        if (StaticValues.fab != null) StaticValues.fab.show();
+        updateTitleText();
+        if (getActivity() != null) getActivity().invalidateOptionsMenu();
+        notifyGalleryTimelineAdapter();
     }
 
     @Override

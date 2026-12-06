@@ -292,6 +292,7 @@ public class PalettesFragment extends Fragment {
 
         EditText etPaletteId = dialog.findViewById(R.id.etPaletteId);
         EditText etPaletteName = dialog.findViewById(R.id.etPaletteName);
+        PaletteColorWheelView paletteColorWheel = dialog.findViewById(R.id.paletteColorWheel);
         et1 = dialog.findViewById(R.id.et1);
         et2 = dialog.findViewById(R.id.et2);
         et3 = dialog.findViewById(R.id.et3);
@@ -461,8 +462,8 @@ public class PalettesFragment extends Fragment {
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 try {
-                    iv1.setBackgroundColor(parseColor(et1.getText().toString()));
                     palette[0] = parseColor(et1.getText().toString());
+                    paletteColorWheel.setPaletteColors(palette);
                     ivPalette.setImageBitmap(paletteMaker(palette));
 
                 } catch (NumberFormatException e) {
@@ -485,8 +486,8 @@ public class PalettesFragment extends Fragment {
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 try {
-                    iv2.setBackgroundColor(parseColor(et2.getText().toString()));
                     palette[1] = parseColor(et2.getText().toString());
+                    paletteColorWheel.setPaletteColors(palette);
                     ivPalette.setImageBitmap(paletteMaker(palette));
 
                 } catch (NumberFormatException e) {
@@ -509,8 +510,8 @@ public class PalettesFragment extends Fragment {
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 try {
-                    iv3.setBackgroundColor(parseColor(et3.getText().toString()));
                     palette[2] = parseColor(et3.getText().toString());
+                    paletteColorWheel.setPaletteColors(palette);
                     ivPalette.setImageBitmap(paletteMaker(palette));
 
                 } catch (NumberFormatException e) {
@@ -533,8 +534,8 @@ public class PalettesFragment extends Fragment {
             @Override
             public void onTextChanged(CharSequence s, int start, int before, int count) {
                 try {
-                    iv4.setBackgroundColor(parseColor(et4.getText().toString()));
                     palette[3] = parseColor(et4.getText().toString());
+                    paletteColorWheel.setPaletteColors(palette);
                     ivPalette.setImageBitmap(paletteMaker(palette));
 
                 } catch (NumberFormatException e) {
@@ -580,6 +581,7 @@ public class PalettesFragment extends Fragment {
                             public void onClick(DialogInterface dialog, int selectedColor, Integer[] allColors) {
                                 iv1.setBackgroundColor(selectedColor);
                                 palette[0] = selectedColor;
+                                paletteColorWheel.setPaletteColors(palette);
                                 try {
                                     ivPalette.setImageBitmap(paletteMaker(palette));
                                 } catch (IOException e) {
@@ -620,6 +622,7 @@ public class PalettesFragment extends Fragment {
                             public void onClick(DialogInterface dialog, int selectedColor, Integer[] allColors) {
                                 iv2.setBackgroundColor(selectedColor);
                                 palette[1] = selectedColor;
+                                paletteColorWheel.setPaletteColors(palette);
                                 try {
                                     ivPalette.setImageBitmap(paletteMaker(palette));
                                 } catch (IOException e) {
@@ -662,6 +665,7 @@ public class PalettesFragment extends Fragment {
                             public void onClick(DialogInterface dialog, int selectedColor, Integer[] allColors) {
                                 iv3.setBackgroundColor(selectedColor);
                                 palette[2] = selectedColor;
+                                paletteColorWheel.setPaletteColors(palette);
                                 try {
                                     ivPalette.setImageBitmap(paletteMaker(palette));
                                 } catch (IOException e) {
@@ -704,6 +708,7 @@ public class PalettesFragment extends Fragment {
                             public void onClick(DialogInterface dialog, int selectedColor, Integer[] allColors) {
                                 iv4.setBackgroundColor(selectedColor);
                                 palette[3] = selectedColor;
+                                paletteColorWheel.setPaletteColors(palette);
                                 try {
                                     ivPalette.setImageBitmap(paletteMaker(palette));
                                 } catch (IOException e) {
@@ -723,6 +728,10 @@ public class PalettesFragment extends Fragment {
                         .show();
             }
         });
+                paletteColorWheel.setPaletteColors(palette);
+                paletteColorWheel.setOnSectorClickListener(index -> {
+                    new ImageView[]{iv1, iv2, iv3, iv4}[index].performClick();
+                });
         btnCancelPalette.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {

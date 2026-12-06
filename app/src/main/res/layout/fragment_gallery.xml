@@ -4,98 +4,42 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:paddingTop="5dp"
-    android:paddingBottom="10dp"
-    android:paddingHorizontal="10dp"
+    android:background="@color/primary_color"
     tools:context=".ui.gallery.GalleryFragment">
 
-    <LinearLayout
+    <TextView
+        android:id="@+id/text_gallery"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        android:textColor="@android:color/white"
+        android:textSize="12sp"
+        android:visibility="gone" />
+
+    <TextView
+        android:id="@+id/tvActiveCaptureSession"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="5dp"
+        android:textColor="#F8B5CA"
+        android:textSize="11sp"
+        android:visibility="gone" />
+
+    <GridView
+        android:id="@+id/gridView"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/text_gallery"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_marginBottom="4dp"
-            android:layout_marginEnd="8dp"
-            android:autoSizeMaxTextSize="40sp"
-            android:autoSizeMinTextSize="10sp"
-            android:autoSizeTextType="uniform"
-            android:maxLines="1"
-            android:textAlignment="center"
-            android:textSize="20sp" />
-
-        <GridView
-            android:id="@+id/gridView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:horizontalSpacing="10dp"
-            android:numColumns="3"
-            android:stretchMode="columnWidth"
-            android:verticalSpacing="10dp" />
-    </LinearLayout>
-
-
-    <LinearLayout
-        android:id="@+id/ly_nav_buttons"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_alignParentBottom="true"
-        android:layout_gravity="bottom"
-        android:gravity="center"
-        android:orientation="horizontal"
-        android:weightSum="5">
-
-        <Button
-            android:id="@+id/btnFirstPage"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="2dp"
-            android:layout_weight="1"
-            android:drawableRight="@drawable/ic_double_arrow"
-            android:drawableTint="@color/white"
-            android:rotation="180" />
-
-        <Button
-            android:id="@+id/btnPrevPage"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="2dp"
-            android:layout_weight="1"
-            android:drawableRight="@drawable/ic_arrow"
-            android:drawableTint="@color/white"
-            android:rotation="180" />
-
-        <TextView
-            android:id="@+id/tv_page"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="20dp"
-            android:layout_weight="1"
-            android:gravity="center"
-            android:text="X / X"></TextView>
-
-        <Button
-            android:id="@+id/btnNextPage"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="2dp"
-            android:layout_weight="1"
-            android:drawableRight="@drawable/ic_arrow"
-            android:drawableTint="@color/white" />
-
-        <Button
-            android:id="@+id/btnLastPage"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginHorizontal="2dp"
-            android:layout_weight="1"
-            android:drawableRight="@drawable/ic_double_arrow"
-            android:drawableTint="@color/white" />
-    </LinearLayout>
+        android:background="@color/primary_color"
+        android:horizontalSpacing="2dp"
+        android:numColumns="3"
+        android:stretchMode="columnWidth"
+        android:verticalSpacing="2dp" />
 
 </LinearLayout>

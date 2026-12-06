@@ -22,6 +22,8 @@ import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.Paint;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
@@ -40,8 +42,10 @@ import androidx.navigation.fragment.NavHostFragment;
 
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
+import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 
 import android.os.Handler;
+import android.os.Looper;
 import android.text.method.ScrollingMovementMethod;
 import android.util.Log;
 import android.view.LayoutInflater;
@@ -92,6 +96,7 @@ import com.mraulio.gbcameramanager.gbxcart.LiveExposureFormat;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.ui.palettes.CustomGridViewAdapterPalette;
+import com.mraulio.gbcameramanager.ui.palettes.PaletteCarouselView;
 import com.mraulio.gbcameramanager.model.ImageData;
 import com.mraulio.gbcameramanager.ui.importFile.ImportFragment;
 
@@ -137,8 +142,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public static List<File> fullRomFileList = new ArrayList<>();
     public static List<byte[]> fullRomFileBytes = new ArrayList<>();
     static TextView tv;
-    private Button btnCopyDiagnostics;
     private Button btnLiveCameraCopyDiagnostics;
+    private TextView tvUsbConnectionStatus;
+    private View usbConnectionDot;
+    private boolean hasSavedNavigationBarAppearance;
+    private int originalNavigationBarColor;
+    private boolean originalLightNavigationBar;
+    private boolean originalNavigationBarContrastEnforced;
+    private Drawable originalCameraRootBackground;
+    private boolean hasSavedCameraRootBackground;
 
     TextView tvMode;
     public static Button btnSave, btnReadRomName, btnReadRam, btnFullRom, btnPrintBanner, btnAddImages, btnDelSav, btnDecode, btnDelete, btnReadPicNRec;
@@ -261,10 +273,22 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         PICO_GB_SERIAL_MODE
     }
 
+    private enum UsbConnectionState {
+        CONNECTED,
+        WAITING,
+        DISCONNECTED
+    }
+
     private final BroadcastReceiver usbPermissionReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (!ACTION_USB_PERMISSION.equals(intent.getAction())) {
+            String action = intent.getAction();
+            if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)
+                    || UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
+                updateUsbConnectionStatus(detectUsbConnectionState());
+                return;
+            }
+            if (!ACTION_USB_PERMISSION.equals(action)) {
                 return;
             }
 
@@ -273,6 +297,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 pendingUsbAction = PendingUsbAction.NONE;
                 DiagnosticSession.setUsbStatus("permission denied");
                 DiagnosticSession.setSerialStatus("not connected");
+                updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
                 if (cameraWanted) DiagnosticSession.setCameraStatus("waiting for USB permission");
                 tv.setText("USB permission denied");
                 toast(requireContext(), "USB permission denied");
@@ -314,11 +339,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         gridView = view.findViewById(R.id.gridView);
         gridView.setNumColumns(2);//To see the images bigger in case there is corruption extracting with gbxcart
         tv = view.findViewById(R.id.textV);
-        btnCopyDiagnostics = view.findViewById(R.id.btnCopyDiagnostics);
+        tvUsbConnectionStatus = view.findViewById(R.id.tvUsbConnectionStatus);
+        usbConnectionDot = view.findViewById(R.id.usbConnectionDot);
+        updateUsbConnectionStatus(detectUsbConnectionState());
         btnLiveCameraCopyDiagnostics = view.findViewById(R.id.btnLiveCameraCopyDiagnostics);
         view.findViewById(R.id.btnLiveCameraDiagnosticReport)
             .setOnClickListener(v -> DiagnosticReportReview.show(requireContext()));
-        btnCopyDiagnostics.setOnClickListener(v -> copyGbxDiagnostics());
+        view.findViewById(R.id.btnLiveCameraCopyJournal).setOnClickListener(v -> copyGbxDiagnostics());
         btnLiveCameraCopyDiagnostics.setOnClickListener(v -> copyGbxDiagnostics());
         GBxCartCommands.setDiagnosticListener(message -> tv.post(() -> {
             tv.append("\n" + message);
@@ -808,6 +835,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         super.onStart();
         if (!usbReceiverRegistered) {
             IntentFilter filter = new IntentFilter(ACTION_USB_PERMISSION);
+            filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+            filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
             ContextCompat.registerReceiver(requireContext(), usbPermissionReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
             usbReceiverRegistered = true;
         }
@@ -816,6 +845,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     @Override
     public void onResume() {
         super.onResume();
+        updateUsbConnectionStatus(usbPermissionRequestInFlight
+            ? UsbConnectionState.WAITING : detectUsbConnectionState());
         if (openCameraOnStart) {
             requireView().post(() -> {
                 if (!isAdded() || getView() == null || !isResumed() || !openCameraOnStart) return;
@@ -832,6 +863,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 && pendingUsbAction == PendingUsbAction.GBX_LIVE_CAMERA) {
             usbPermissionRequestInFlight = false;
             pendingUsbAction = PendingUsbAction.NONE;
+            updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
             tvGbxCartLiveCameraStatus.setText(R.string.live_camera_permission_denied);
             requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.VISIBLE);
         }
@@ -909,7 +941,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private boolean ensureGbxConnection(PendingUsbAction actionOnPermission) {
         pendingUsbAction = actionOnPermission;
         tv.setText("");
-        btnCopyDiagnostics.setVisibility(View.GONE);
         btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
         try {
             connect();
@@ -925,7 +956,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             DiagnosticSession.setSerialStatus("connected; firmware identified");
             DiagnosticSession.recordLog("USB", "GBxCart firmware identified: " + GBxCartCommands.deviceName);
             pendingUsbAction = PendingUsbAction.NONE;
-            btnCopyDiagnostics.setVisibility(View.VISIBLE);
             return true;
         } catch (SecurityException e) {
             handleUsbSecurityException(e);
@@ -938,7 +968,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 return false;
             }
             tv.append("\n" + e.getMessage());
-            btnCopyDiagnostics.setVisibility(View.VISIBLE);
             if (actionOnPermission == PendingUsbAction.GBX_LIVE_CAMERA && !usbPermissionRequestInFlight) {
                 pendingUsbAction = PendingUsbAction.NONE;
                 toast(requireContext(), getString(R.string.live_camera_connection_error, e.getMessage()));
@@ -949,7 +978,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             DiagnosticSession.setSerialStatus("connection failed");
             pendingUsbAction = PendingUsbAction.NONE;
             tv.append("\nError in CONNECT\n" + e);
-            btnCopyDiagnostics.setVisibility(View.VISIBLE);
             Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
             return false;
         }
@@ -1194,9 +1222,58 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
+    private void setNavigationBarForLiveCamera(boolean active) {
+        if (!(getActivity() instanceof androidx.appcompat.app.AppCompatActivity)) return;
+        android.view.Window window = requireActivity().getWindow();
+        View decorView = window.getDecorView();
+        int lightNavigationFlag = View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+
+        if (active) {
+            if (!hasSavedNavigationBarAppearance) {
+                originalNavigationBarColor = window.getNavigationBarColor();
+                originalLightNavigationBar = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        && (decorView.getSystemUiVisibility() & lightNavigationFlag) != 0;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    originalNavigationBarContrastEnforced = window.isNavigationBarContrastEnforced();
+                }
+                hasSavedNavigationBarAppearance = true;
+            }
+            window.setNavigationBarColor(Color.BLACK);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.setNavigationBarContrastEnforced(false);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                decorView.setSystemUiVisibility(decorView.getSystemUiVisibility() & ~lightNavigationFlag);
+            }
+        } else if (hasSavedNavigationBarAppearance) {
+            window.setNavigationBarColor(originalNavigationBarColor);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                window.setNavigationBarContrastEnforced(originalNavigationBarContrastEnforced);
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                int flags = decorView.getSystemUiVisibility();
+                decorView.setSystemUiVisibility(originalLightNavigationBar
+                        ? flags | lightNavigationFlag : flags & ~lightNavigationFlag);
+            }
+            hasSavedNavigationBarAppearance = false;
+        }
+    }
+
     private void setGbxCartLiveCameraLayout(boolean active) {
         View view = getView();
         if (view == null) return;
+        setNavigationBarForLiveCamera(active);
+        if (active) {
+            if (!hasSavedCameraRootBackground) {
+                originalCameraRootBackground = view.getBackground();
+                hasSavedCameraRootBackground = true;
+            }
+            view.setBackgroundColor(Color.BLACK);
+        } else if (hasSavedCameraRootBackground) {
+            view.setBackground(originalCameraRootBackground);
+            originalCameraRootBackground = null;
+            hasSavedCameraRootBackground = false;
+        }
         if (getActivity() instanceof androidx.appcompat.app.AppCompatActivity) {
             androidx.appcompat.app.ActionBar bar = ((androidx.appcompat.app.AppCompatActivity) getActivity()).getSupportActionBar();
             if (bar != null) {
@@ -1216,33 +1293,37 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void showLivePalettePicker() {
+        PaletteCarouselView carousel = requireView().findViewById(R.id.liveCameraPaletteCarousel);
+        if (carousel.getVisibility() == View.VISIBLE) {
+            carousel.setVisibility(View.GONE);
+            return;
+        }
         Utils.sortPalettes();
         ArrayList<GbcPalette> palettes = new ArrayList<>(Utils.sortedPalettes);
         if (palettes.isEmpty()) {
             toast(requireContext(), getString(R.string.live_camera_no_palettes));
             return;
         }
-        GridView choices = new GridView(requireContext());
-        choices.setNumColumns(3);
-        choices.setAdapter(new CustomGridViewAdapterPalette(requireActivity(), R.layout.palette_grid_item,
-                palettes, false, false, false));
-        AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.live_camera_palette)
-                .setView(choices)
-                .setNegativeButton(R.string.dialog_close_button, null)
-                .create();
-        choices.setOnItemClickListener((parent, selected, position, id) -> {
+        String currentPaletteId = livePreferences.values().getString("palette", "bw");
+        int selectedIndex = 0;
+        for (int index = 0; index < palettes.size(); index++) {
+            if (palettes.get(index).getPaletteId().equals(currentPaletteId)) {
+                selectedIndex = index;
+                break;
+            }
+        }
+        carousel.setPalettes(palettes, selectedIndex, -1, position -> {
             GbcPalette palette = palettes.get(position);
             try {
                 livePalette = new GBxCartCommands.LivePalette(palette.getPaletteId(), palette.getPaletteColorsInt());
                 livePreferences.values().edit().putString("palette", palette.getPaletteId()).apply();
-                dialog.dismiss();
+                carousel.setVisibility(View.GONE);
             } catch (IllegalArgumentException e) {
                 Log.e("UsbSerial", "Invalid live palette " + palette.getPaletteId(), e);
                 toast(requireContext(), getString(R.string.live_camera_palette_error));
             }
         });
-        dialog.show();
+        carousel.setVisibility(View.VISIBLE);
     }
 
     private void startPhoneTorch() {
@@ -1729,7 +1810,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 gbcImage.addTag(FILTER_DUPLICATED);
             }
             gbcImage.setHashCode(hashHex);
-            gbcImage.setName("GBxCart Live Camera");
+            CaptureSessionManager.CaptureSession activeSession = CaptureSessionManager.active(requireContext());
+            String basePhotoName = "GBxCart Live Camera " + System.currentTimeMillis();
+            gbcImage.setName(activeSession == null ? basePhotoName : activeSession.prefixFileName(basePhotoName));
+            if (activeSession != null) {
+                for (String tag : activeSession.getTags()) gbcImage.addTag(tag);
+            }
             List<GbcImage> images = new ArrayList<>();
             images.add(gbcImage);
             List<Bitmap> bitmaps = new ArrayList<>();
@@ -2504,6 +2590,46 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
+    private UsbConnectionState detectUsbConnectionState() {
+        UsbManager usbManager = (UsbManager) requireContext().getSystemService(Context.USB_SERVICE);
+        if (!CameraUsbDevices.hasCandidate(usbManager)) return UsbConnectionState.DISCONNECTED;
+        return port != null && port.isOpen()
+            ? UsbConnectionState.CONNECTED : UsbConnectionState.WAITING;
+    }
+
+    private void updateUsbConnectionStatus(UsbConnectionState state) {
+        TextView statusLabel = tvUsbConnectionStatus;
+        View statusDot = usbConnectionDot;
+        if (statusLabel == null || statusDot == null || !isAdded()) return;
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            statusLabel.post(() -> updateUsbConnectionStatus(state));
+            return;
+        }
+
+        int label;
+        int color;
+        switch (state) {
+            case CONNECTED:
+                label = R.string.usb_connection_connected;
+                color = R.color.usb_status_connected;
+                break;
+            case WAITING:
+                label = R.string.usb_connection_waiting;
+                color = R.color.usb_status_waiting;
+                break;
+            case DISCONNECTED:
+            default:
+                label = R.string.usb_connection_disconnected;
+                color = R.color.usb_status_disconnected;
+                break;
+        }
+        statusLabel.setText(label);
+        statusLabel.setContentDescription(getString(label));
+        GradientDrawable dot = (GradientDrawable) statusDot.getBackground().mutate();
+        dot.setColor(ContextCompat.getColor(requireContext(), color));
+        statusDot.setBackground(dot);
+    }
+
     private void connect() {
         manager = (UsbManager) getActivity().getSystemService(Context.USB_SERVICE);
         ProbeTable customTable = UsbSerialProber.getDefaultProbeTable();
@@ -2512,6 +2638,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (availableDrivers.isEmpty()) {
             DiagnosticSession.setUsbStatus("no compatible reader detected");
             DiagnosticSession.setSerialStatus("not connected");
+            updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
             throw new IllegalStateException("No compatible GBFlash/GBxCart USB serial device found");
         }
         // Open a connection to the first available driver.
@@ -2524,6 +2651,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         String chipset = driver.getClass().getSimpleName();
         DiagnosticSession.updateUsb(hasPermission ? "reader detected" : "permission required",
             manufacturer, product, device.getVendorId(), device.getProductId(), chipset, false);
+        updateUsbConnectionStatus(UsbConnectionState.WAITING);
         String usbIdentity = String.format(Locale.US, "driver=%s VID=%04X PID=%04X ports=%d",
             chipset, device.getVendorId(), device.getProductId(),
                 driver.getPorts().size());
@@ -2557,12 +2685,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             port.open(connection);
                 DiagnosticSession.updateUsb("connected", manufacturer, product, device.getVendorId(),
                     device.getProductId(), chipset, true);
+            updateUsbConnectionStatus(UsbConnectionState.CONNECTED);
 //            port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
 
         } catch (Exception e) {
             DiagnosticSession.recordException("USB serial initialization", e);
             DiagnosticSession.updateUsb("initialization failed", manufacturer, product,
                     device.getVendorId(), device.getProductId(), chipset, false);
+                updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
             Log.e("UsbSerial", "Failed to open " + usbIdentity, e);
             tv.append("\nUSB init failed for " + usbIdentity + ": " + e);
             Toast.makeText(getContext(), "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
@@ -2581,6 +2711,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         usbPermissionRequestInFlight = true;
         DiagnosticSession.setUsbStatus("permission requested");
         DiagnosticSession.setSerialStatus("not connected");
+        updateUsbConnectionStatus(UsbConnectionState.WAITING);
         if (cameraWanted) DiagnosticSession.setCameraStatus("waiting for USB permission");
         int flags = PendingIntent.FLAG_UPDATE_CURRENT;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -2744,6 +2875,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         DiagnosticSession.setUsbStatus("connection lost");
         DiagnosticSession.setSerialStatus("connection lost");
         DiagnosticSession.recordException("USB serial connection", e);
+        updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
     }
 
     public void extractHexImages(String fileContent) throws NoSuchAlgorithmException {

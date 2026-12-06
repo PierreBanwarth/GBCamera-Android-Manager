@@ -87,7 +87,6 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
             GalleryFragment.editor.apply();
             GalleryFragment.lastPage = GalleryFragment.currentPage;
         }
-        GalleryFragment.tv_page.setText((GalleryFragment.currentPage + 1) + " / " + (GalleryFragment.lastPage + 1));
         StaticValues.fab.hide();
 
         retrieveTags(gbcImagesList);

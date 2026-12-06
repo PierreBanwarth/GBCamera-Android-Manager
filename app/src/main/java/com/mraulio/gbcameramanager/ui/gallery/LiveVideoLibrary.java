@@ -25,23 +25,23 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 
-final class LiveVideoLibrary {
+public final class LiveVideoLibrary {
     private static final String PREFIX = "GBCamera_Live_";
     private static final String MOVIES_PATH = Environment.DIRECTORY_MOVIES + "/GBCamera Manager/";
     private static final String LEGACY_PATH = Environment.DIRECTORY_DOWNLOADS + "/GBCamera Manager/Images/";
     private static final String MIGRATED = "migrated";
 
-    static final class Video {
-        final String name;
-        final Uri uri;
+    public static final class Video {
+        public final String name;
+        public final Uri uri;
 
-        Video(String name, Uri uri) {
+        public Video(String name, Uri uri) {
             this.name = name;
             this.uri = uri;
         }
     }
 
-    static synchronized List<Video> load(Context context) throws IOException {
+    public static synchronized List<Video> load(Context context) throws IOException {
         Map<String, Video> videos = new TreeMap<>(Collections.reverseOrder());
         List<Video> oldVideos = new ArrayList<>();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -53,7 +53,7 @@ final class LiveVideoLibrary {
                     + MediaStore.Files.FileColumns.RELATIVE_PATH + "=?) AND "
                     + MediaStore.Files.FileColumns.IS_PENDING + "=0";
             try (Cursor cursor = context.getContentResolver().query(collection, columns, selection,
-                    new String[]{PREFIX + "%.mp4", MOVIES_PATH, LEGACY_PATH}, null)) {
+                    new String[]{"%" + PREFIX + "%.mp4", MOVIES_PATH, LEGACY_PATH}, null)) {
                 if (cursor == null) throw new IOException("Unable to query videos");
                 while (cursor.moveToNext()) {
                     String name = cursor.getString(1);
@@ -110,6 +110,6 @@ final class LiveVideoLibrary {
     }
 
     private static boolean isLiveVideo(String name) {
-        return name != null && name.startsWith(PREFIX) && name.endsWith(".mp4");
+        return name != null && name.contains(PREFIX) && name.endsWith(".mp4");
     }
 }

@@ -9,6 +9,7 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
+import com.mraulio.gbcameramanager.sessions.CaptureSessionManager.CaptureSession;
 import java.util.Date;
 import java.util.List;
 
@@ -36,6 +37,61 @@ public class GalleryTimelineTest {
 
         assertEquals("third", GalleryTimeline.atPagePosition(items, 1, 2, 0).video.name);
         assertEquals(null, GalleryTimeline.atPagePosition(items, 1, 2, 1));
+    }
+
+    @Test
+    public void insertsOneTitleSeparatorBeforeMediaFromEachSession() {
+        GbcImage sessionPhoto = photo("Concert_01", "2026-12-04T08:00:00Z");
+        GbcImage olderPhoto = photo("Imported photo", "2026-12-04T07:00:00Z");
+        LiveVideoLibrary.Video sessionVideo = video("Concert_GBCamera_Live_20261204_110000_ab12cd34.mp4");
+        CaptureSession session = new CaptureSession("session-1", "Concert du samedi", "Concert", 0);
+
+        List<GalleryTimeline.Item> items = GalleryTimeline.merge(Arrays.asList(sessionPhoto, olderPhoto),
+                Collections.singletonList(sessionVideo), Collections.singletonList(session));
+
+        assertTrue(items.get(0).isSessionHeaderFiller());
+        assertTrue(!items.get(0).isSpacer());
+        assertTrue(items.get(1).isSessionHeader());
+        assertEquals("Concert du samedi", items.get(1).headerTitle);
+        assertTrue(items.get(2).isSessionHeaderFiller());
+        assertTrue(!items.get(2).isSpacer());
+        assertTrue(items.get(3).isVideo());
+        assertEquals("Concert_01", items.get(4).image.getName());
+        assertEquals("Imported photo", items.get(5).image.getName());
+        assertTrue(!items.get(5).isSessionHeader());
+        }
+
+        @Test
+        public void putsUntaggedPhotosAfterPhotosWithTags() {
+        GbcImage untaggedPhoto = photo("untagged", "2026-12-04T12:00:00Z");
+        GbcImage taggedPhoto = photo("tagged", "2026-12-04T08:00:00Z");
+        taggedPhoto.addTag("Favorite");
+
+        List<GalleryTimeline.Item> items = GalleryTimeline.merge(
+            Arrays.asList(untaggedPhoto, taggedPhoto), Collections.emptyList());
+
+        assertEquals("tagged", items.get(0).image.getName());
+        assertEquals(1, items.get(0).photoIndex);
+        assertEquals("untagged", items.get(1).image.getName());
+        assertEquals(0, items.get(1).photoIndex);
+    }
+
+    @Test
+    public void addsAFullBlankRowBeforeTheNextSessionHeader() {
+        CaptureSession first = new CaptureSession("first", "Session One", "one", 0);
+        CaptureSession second = new CaptureSession("second", "Session Two", "two", 0);
+        List<GalleryTimeline.Item> items = GalleryTimeline.merge(Arrays.asList(
+                photo("one_1", "2026-12-04T12:00:00Z"),
+                photo("one_2", "2026-12-04T11:00:00Z"),
+                photo("one_3", "2026-12-04T10:00:00Z"),
+                photo("two_1", "2026-12-04T09:00:00Z")), Collections.emptyList(),
+                Arrays.asList(first, second));
+
+        assertTrue(items.get(6).isSessionGap());
+        assertTrue(items.get(7).isSessionGap());
+        assertTrue(items.get(8).isSessionGap());
+        assertTrue(items.get(10).isSessionHeader());
+        assertEquals("Session Two", items.get(10).headerTitle);
     }
 
     private static LiveVideoLibrary.Video video(String name) {

@@ -23,10 +23,9 @@ public class CameraUsbDevicesTest {
     }
 
     @Test
-    public void autoStartRequiresFreshLaunchGalleryAndReader() {
-        assertTrue(CameraUsbDevices.shouldAutoOpen(true, true, true));
-        assertFalse(CameraUsbDevices.shouldAutoOpen(false, true, true));
-        assertFalse(CameraUsbDevices.shouldAutoOpen(true, false, true));
-        assertFalse(CameraUsbDevices.shouldAutoOpen(true, true, false));
+    public void autoStartRequiresFreshLaunchAndGalleryButNotReader() {
+        assertTrue(CameraUsbDevices.shouldAutoOpen(true, true));
+        assertFalse(CameraUsbDevices.shouldAutoOpen(false, true));
+        assertFalse(CameraUsbDevices.shouldAutoOpen(true, false));
     }
 }

@@ -1,55 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    app:cardCornerRadius="4dp"
-    app:cardElevation="4dp">
+    android:background="@color/imageview_bg">
 
-    <LinearLayout
+    <ImageView
+        android:id="@+id/galleryVideoThumbnail"
         android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:layout_margin="3dp"
-        android:orientation="vertical">
+        android:layout_height="wrap_content"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
 
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content">
-
-            <ImageView
-                android:id="@+id/galleryVideoThumbnail"
-                android:layout_width="match_parent"
-                android:layout_height="96dp"
-                android:background="@color/imageview_bg"
-                android:contentDescription="@null"
-                android:scaleType="centerCrop" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:background="#66000000"
-                android:gravity="center"
-                android:text="▶"
-                android:textColor="@android:color/white"
-                android:textSize="28sp" />
-        </FrameLayout>
-
-        <TextView
-            android:id="@+id/galleryVideoName"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="1"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/galleryVideoDate"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="1"
-            android:textSize="10sp" />
-    </LinearLayout>
-</androidx.cardview.widget.CardView>
+    <TextView
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_video_play"
+        android:gravity="center"
+        android:text="▶"
+        android:textColor="@android:color/white"
+        android:textSize="20sp" />
+</FrameLayout>

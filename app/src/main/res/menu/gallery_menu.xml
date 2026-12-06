@@ -3,6 +3,11 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     >
     <item
+        android:id="@+id/action_new_capture_session"
+        android:orderInCategory="90"
+        android:title="@string/capture_session_new"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_multi_edit"
         android:orderInCategory="100"
         android:icon="@drawable/ic_edit"

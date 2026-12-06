@@ -3,14 +3,12 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:padding="3dp"
-    app:cardCornerRadius="4dp"
-    app:cardElevation="4dp">
+    app:cardCornerRadius="0dp"
+    app:cardElevation="0dp">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_margin="3dp"
         android:orientation="vertical">
 
         <FrameLayout
@@ -22,9 +20,26 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:adjustViewBounds="true"
-                android:padding="2dp"
+                android:padding="0dp"
                 android:scaleType="fitCenter"
                 android:src="@mipmap/ic_launcher" />
+
+            <View
+                android:id="@+id/selectionOverlay"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_gallery_selection_overlay"
+                android:visibility="gone" />
+
+            <ImageView
+                android:id="@+id/ivSelectionCheck"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_gravity="top|start"
+                android:layout_margin="6dp"
+                android:contentDescription="@string/photo_selected"
+                android:src="@drawable/ic_gallery_selected"
+                android:visibility="gone" />
 
             <ImageView
                 android:id="@+id/ivGbStorageSyncStatus"

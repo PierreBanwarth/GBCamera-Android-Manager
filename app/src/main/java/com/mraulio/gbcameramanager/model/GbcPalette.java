@@ -88,19 +88,17 @@ public class GbcPalette {
 
     public Bitmap paletteViewer() {
         int[] colors = this.getPaletteColorsInt();
-        int widthHeigh = 100;
-        int sectionWidth = widthHeigh / 4;
-
-        Bitmap bitmap = Bitmap.createBitmap(widthHeigh, widthHeigh/2, Bitmap.Config.ARGB_8888);
-
+        int size = 160;
+        int half = size / 2;
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-
-        for (int i = 0; i < colors.length; i++) {
-            Rect rect = new Rect(i * sectionWidth, 0, (i + 1) * sectionWidth, widthHeigh);
-            Paint paint = new Paint();
-            paint.setColor(colors[i]);
-            canvas.drawRect(rect, paint);
+        for (int index = 0; index < Math.min(colors.length, 4); index++) {
+            int left = index % 2 * half;
+            int top = index / 2 * half;
+            paint.setColor(colors[index]);
+            canvas.drawRect(new Rect(left, top, left + half, top + half), paint);
         }
         return bitmap;
     }

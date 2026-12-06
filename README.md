@@ -63,6 +63,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\update-phone.ps1
 
 An in-place update normally preserves app data, but it is not a backup: keep independent backups, particularly before database migrations, and avoid updating while a recording is in progress. This command is manual and does not watch files or automatically retry a failed update.
 
+### Automatic backups
+
+On Android 10 and newer, automatic backups are enabled by default. In Settings, allow full photo and video access and select `Download/GBCamera Manager` as the backup source; without these grants the backup reports an error. WorkManager schedules backups approximately hourly; Android may delay background work. Seven backups are stored in shared `Download/GBCamera Manager/DB Backup` alongside manual backups. They include the database, sessions, ordinary settings, accessible media in the app's standard shared folders, the configured export folder and app-private files. Directories named `DB Backup` in the configured export folder are excluded to avoid recursively copying backups. Existing files are not overwritten on restoration; files from the custom export folder are restored to `Download/GBCamera Manager/Recovered exports`. After reinstall, use **Choose a backup folder to restore** and select `Download/GBCamera Manager/DB Backup`; Android may require renewed folder access. The settings screen shows the last successful time and any error.
+
+Android permissions and the encrypted Samba password cannot be restored after uninstall and must be configured again. Existing files that Android does not permit the app to read are not included. On older Android versions shared automatic backup is unavailable. Backups contain personal media and settings and are not encrypted; protect access to shared storage. A backup on the same phone cannot protect against loss or failure of the phone.
+
 ## Importing PHOTO! rolls
 
 - **Current roll:** PHOTO! stores it in camera RAM. Use **Read RAM** and import those images separately.
@@ -72,6 +78,12 @@ An in-place update normally preserves app data, but it is not a backup: keep ind
 Save decoding and Drive uploads run in the background.
 
 ## Live camera and video
+
+### Capture sessions and Freebox Samba sync
+
+Create a session in the gallery with a title and filename prefix. New live photos and videos use that prefix; the gallery inserts a titled separator for each session. Existing media remains in the gallery without being reassigned.
+
+In **Settings → Configure Freebox Samba sync**, enter the server name or IP, share, optional directory, and Samba account. The password is encrypted with Android Keystore. When enabled, WorkManager checks hourly on an unmetered network (normally Wi-Fi) and uploads only filenames not already present in the share. Photos are sent as PNG and live recordings as MP4. **Sync now** queues the same check immediately; it still waits for unmetered connectivity. Existing remote files are not overwritten.
 
 ### Recording modes
 

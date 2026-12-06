@@ -281,6 +281,41 @@
 
             </LinearLayout>
 
+            <CheckBox
+                android:id="@+id/cbAutomaticBackup"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:text="@string/automatic_backup_enabled" />
+
+            <Button
+                android:id="@+id/btnChooseBackupFolder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:text="@string/automatic_backup_choose_folder" />
+
+            <TextView
+                android:id="@+id/tvAutomaticBackupStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:text="@string/automatic_backup_waiting" />
+
+            <Button
+                android:id="@+id/btnAutomaticBackupPermissions"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:text="@string/automatic_backup_permissions" />
+
+            <Button
+                android:id="@+id/btnAutomaticBackupFolder"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:text="@string/automatic_backup_folder" />
+
             <Button
                 android:id="@+id/btnSendDiagnosticReport"
                 android:layout_width="match_parent"
@@ -288,6 +323,14 @@
                 android:layout_marginHorizontal="20dp"
                 android:layout_marginTop="12dp"
                 android:text="@string/diagnostic_report_send" />
+
+            <Button
+                android:id="@+id/btnConfigureSambaSync"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="20dp"
+                android:layout_marginTop="8dp"
+                android:text="@string/samba_sync_configure" />
 
             <TextView
                 android:layout_width="match_parent"

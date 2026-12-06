@@ -24,7 +24,7 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
     static Bitmap loadBitmap(GbcImage gbcImage) {
         String imageHash = gbcImage.getHashCode();
         Bitmap image = GalleryFragment.diskCache.get(imageHash);
-        Utils.imageBitmapCache.put(imageHash, image);
+        if (image != null) Utils.imageBitmapCache.put(imageHash, image);
         if (image != null) return image;
 
         byte[] imageBytes = StaticValues.db.imageDataDao().getDataByImageId(imageHash);
@@ -65,7 +65,7 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
             currentPageHashes.add(imageHash);
             byte[] imageBytes;
             Bitmap image = GalleryFragment.diskCache.get(imageHash);
-            Utils.imageBitmapCache.put(imageHash, image);
+            if (image != null) Utils.imageBitmapCache.put(imageHash, image);
 
 //                Get the image bytes from the database for the current gbcImage
             if (image == null) {

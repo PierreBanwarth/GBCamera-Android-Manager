@@ -13,12 +13,12 @@ import static com.mraulio.gbcameramanager.utils.StaticValues.TAG_TRANSFORMED;
 import static com.mraulio.gbcameramanager.utils.StaticValues.dateLocale;
 import static com.mraulio.gbcameramanager.utils.Utils.rotateBitmap;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.util.DisplayMetrics;
+import android.util.LruCache;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -36,6 +36,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
+    private static final LruCache<String, Bitmap> rotatedImageCache = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
+        @Override
+        protected int sizeOf(String key, Bitmap value) {
+            return value.getByteCount();
+        }
+    };
     Context context;
     int layoutResourceId;
     List<GbcImage> data;
@@ -72,7 +78,7 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
         View row = convertView;
         RecordHolder holder;
         if (row == null) {
-            LayoutInflater inflater = ((Activity) context).getLayoutInflater();
+            LayoutInflater inflater = LayoutInflater.from(context);
             row = inflater.inflate(layoutResourceId, parent, false);
             holder = new RecordHolder();
             holder.txtTitle = (TextView) row.findViewById(R.id.tvName);
@@ -82,17 +88,19 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
             holder.txtDate = (TextView) row.findViewById(R.id.tv_date);
             holder.txtDate.setSelected(true);
             holder.imageItem = (ImageView) row.findViewById(R.id.imageView);
+            holder.selectionOverlay = row.findViewById(R.id.selectionOverlay);
+            holder.selectionCheck = (ImageView) row.findViewById(R.id.ivSelectionCheck);
             holder.syncStatusIcon = (ImageView) row.findViewById(R.id.ivGbStorageSyncStatus);
 
             row.setTag(holder);
         } else {
             holder = (RecordHolder) row.getTag();
         }
-        Bitmap image = images.get(position);
-        image = rotateBitmap(image, data.get(position));
+        Bitmap image = getDisplayBitmap(position);
         String name = data.get(position).getName();
         String hash = data.get(position).getHashCode();
         List<String> hashToCheck = new ArrayList<>();
+        boolean selected = false;
         if (multiSelect && selectedImages != null) {
             if (!selectedImages.isEmpty()) {
                 for (int i : selectedImages) {
@@ -100,10 +108,13 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
                     hashToCheck.add(positionSelection ? data.get(i).getHashCode() : GalleryFragment.filteredGbcImages.get(i).getHashCode());
                 }
             }
+            selected = hashToCheck.contains(hash);
             int nightModeFlags = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
-            boolean att = nightModeFlags == Configuration.UI_MODE_NIGHT_YES;
-            row.setBackgroundColor(hashToCheck.contains(hash) ? context.getColor(R.color.teal_700) : att ? context.getColor(R.color.background_dark) : Color.WHITE);
+            boolean nightMode = nightModeFlags == Configuration.UI_MODE_NIGHT_YES;
+            row.setBackgroundColor(nightMode ? context.getColor(R.color.background_dark) : Color.WHITE);
         }
+        holder.selectionOverlay.setVisibility(selected ? View.VISIBLE : GONE);
+        holder.selectionCheck.setVisibility(selected ? View.VISIBLE : GONE);
 
         Boolean fav = data.get(position).getTags().contains(FILTER_FAVOURITE);
         Boolean superFav = data.get(position).getTags().contains(FILTER_SUPER_FAVOURITE);
@@ -183,19 +194,45 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
             holder.syncStatusIcon.setVisibility(GONE);
         }
 
-        holder.imageItem.setImageBitmap(image);
+        if (image == null) {
+            holder.imageItem.setImageResource(R.mipmap.ic_launcher);
+        } else {
+            holder.imageItem.setImageBitmap(image);
+        }
         DisplayMetrics displayMetrics = context.getResources().getDisplayMetrics();
         int screenWidth = displayMetrics.widthPixels;
 
-        int desiredHeight = (int) (screenWidth * 0.255);//Factor to work on every screen aprox
-        holder.imageItem.getLayoutParams().height = desiredHeight;
-        holder.imageItem.requestLayout();
+        int desiredHeight = (int) (screenWidth * 0.29);
+        ViewGroup.LayoutParams imageLayoutParams = holder.imageItem.getLayoutParams();
+        if (imageLayoutParams.height != desiredHeight) {
+            imageLayoutParams.height = desiredHeight;
+            holder.imageItem.setLayoutParams(imageLayoutParams);
+        }
 
         return row;
     }
 
+    void setImageBitmap(int position, Bitmap image) {
+        images.set(position, image);
+    }
+
+    Bitmap getDisplayBitmap(int position) {
+        Bitmap image = images.get(position);
+        if (image == null) return null;
+
+        GbcImage gbcImage = data.get(position);
+        String key = gbcImage.getHashCode() + ":" + gbcImage.getRotation();
+        Bitmap rotated = rotatedImageCache.get(key);
+        if (rotated == null || rotated.isRecycled()) {
+            rotated = rotateBitmap(image, gbcImage);
+            if (rotated != null && !rotated.isRecycled()) rotatedImageCache.put(key, rotated);
+        }
+        return rotated;
+    }
+
     private class RecordHolder {
         TextView txtTitle, txtTags, txtDate;
-        ImageView imageItem, syncStatusIcon;
+        ImageView imageItem, selectionCheck, syncStatusIcon;
+        View selectionOverlay;
     }
 }

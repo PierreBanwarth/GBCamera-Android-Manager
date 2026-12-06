@@ -11,6 +11,7 @@ import android.os.SystemClock;
 import android.util.Log;
 
 import com.mraulio.gbcameramanager.utils.Utils;
+import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -357,8 +358,9 @@ public final class LiveCameraRecording {
                 current.temporaryFile = combined;
             }
             encoded = true;
-            String name = "GBCamera_Live_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(new Date())
+                String name = "GBCamera_Live_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT).format(new Date())
                     + "_" + UUID.randomUUID().toString().substring(0, 8) + ".mp4";
+                name = CaptureSessionManager.prefixActiveFileName(context, name);
             location = saveVideo(current.temporaryFile, name);
         } catch (Exception e) {
             failure = encoded ? new IOException("Could not export video; temporary copy: "

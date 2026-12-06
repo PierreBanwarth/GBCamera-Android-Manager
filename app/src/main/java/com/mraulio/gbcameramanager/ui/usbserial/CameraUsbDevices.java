@@ -35,8 +35,8 @@ public final class CameraUsbDevices {
         return null;
     }
 
-    public static boolean shouldAutoOpen(boolean freshLauncher, boolean showingGallery, boolean hasCandidate) {
-        return freshLauncher && showingGallery && hasCandidate;
+    public static boolean shouldAutoOpen(boolean freshLauncher, boolean showingGallery) {
+        return freshLauncher && showingGallery;
     }
 
     public static boolean hasCandidate(UsbManager manager) {

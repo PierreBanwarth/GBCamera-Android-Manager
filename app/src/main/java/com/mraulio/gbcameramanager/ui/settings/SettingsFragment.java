@@ -12,9 +12,12 @@ import static com.mraulio.gbcameramanager.utils.Utils.restartApplication;
 import static com.mraulio.gbcameramanager.utils.Utils.showDbBackups;
 import static com.mraulio.gbcameramanager.utils.Utils.sortPalettes;
 
+import android.app.AlertDialog;
 import android.net.Uri;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import android.os.Build;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -23,6 +26,7 @@ import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
+import android.widget.EditText;
 import android.widget.RadioButton;
 import android.widget.Spinner;
 import android.widget.Switch;
@@ -34,7 +38,11 @@ import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 
 import com.mraulio.gbcameramanager.R;
+import com.mraulio.gbcameramanager.backup.AutomaticBackupScheduler;
+import com.mraulio.gbcameramanager.backup.MediaBackup;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
+import com.mraulio.gbcameramanager.samba.SambaConfigStore;
+import com.mraulio.gbcameramanager.samba.SambaSyncScheduler;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 
@@ -46,6 +54,41 @@ public class SettingsFragment extends Fragment {
     private boolean userSelect = false;
     private boolean userSelectPage = false;
     private boolean userSelectLocale = false;
+    private final ActivityResultLauncher<Uri> backupDownloadsLauncher = registerForActivityResult(
+            new ActivityResultContracts.OpenDocumentTree(), uri -> {
+                if (uri == null || !isAdded()) return;
+                androidx.documentfile.provider.DocumentFile folder =
+                        androidx.documentfile.provider.DocumentFile.fromTreeUri(requireContext(), uri);
+                if (folder == null || !"GBCamera Manager".equals(folder.getName())
+                        || !"com.android.externalstorage.documents".equals(uri.getAuthority())
+                        || !"primary:Download/GBCamera Manager".equals(
+                                android.provider.DocumentsContract.getTreeDocumentId(uri))) {
+                    com.mraulio.gbcameramanager.utils.Utils.toast(requireContext(),
+                            getString(R.string.automatic_backup_folder_invalid));
+                    return;
+                }
+                try {
+                    requireContext().getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                    AutomaticBackupScheduler.preferences(requireContext()).edit()
+                            .putString(MediaBackup.DOWNLOAD_TREE, uri.toString()).apply();
+                    if (AutomaticBackupScheduler.preferences(requireContext())
+                            .getBoolean(AutomaticBackupScheduler.ENABLED, true))
+                        AutomaticBackupScheduler.backupNow(requireContext());
+                } catch (SecurityException error) {
+                    android.util.Log.e("SettingsFragment", "Cannot access backup source folder", error);
+                    com.mraulio.gbcameramanager.utils.Utils.toast(requireContext(),
+                            getString(R.string.automatic_backup_error, getString(R.string.automatic_backup_never), error.getMessage()));
+                }
+            });
+    private final ActivityResultLauncher<String[]> backupMediaPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestMultiplePermissions(), result -> {
+                if (isAdded()) {
+                    boolean enabled = AutomaticBackupScheduler.preferences(requireContext())
+                            .getBoolean(AutomaticBackupScheduler.ENABLED, true);
+                    AutomaticBackupScheduler.configure(requireContext(), enabled);
+                    if (enabled) AutomaticBackupScheduler.backupNow(requireContext());
+                }
+            });
     private final ActivityResultLauncher<Uri> backupTreePickerLauncher = registerForActivityResult(
             new ActivityResultContracts.OpenDocumentTree(),
             this::handleBackupTreeSelected
@@ -75,7 +118,48 @@ public class SettingsFragment extends Fragment {
         CheckBox cbShowGbStorage = view.findViewById(R.id.cb_gbstorage);
         Button btnExportDB = view.findViewById(R.id.btnExportDB);
         Button btnRestoreDB = view.findViewById(R.id.btnRestoreDB);
+        view.findViewById(R.id.btnChooseBackupFolder).setOnClickListener(v -> backupTreePickerLauncher.launch(null));
+        CheckBox automaticBackup = view.findViewById(R.id.cbAutomaticBackup);
+        TextView automaticBackupStatus = view.findViewById(R.id.tvAutomaticBackupStatus);
+        SharedPreferences backupPreferences = AutomaticBackupScheduler.preferences(requireContext());
+        Runnable updateBackupStatus = () -> {
+            String status = backupPreferences.getString(AutomaticBackupScheduler.STATUS, "");
+            long lastSuccess = backupPreferences.getInt(AutomaticBackupScheduler.FULL_BACKUP_VERSION, 0) == 1
+                    ? backupPreferences.getLong(AutomaticBackupScheduler.LAST_SUCCESS, 0) : 0;
+            String date = lastSuccess == 0 ? getString(R.string.automatic_backup_never)
+                    : android.text.format.DateFormat.getDateFormat(requireContext()).format(new java.util.Date(lastSuccess))
+                    + " " + android.text.format.DateFormat.getTimeFormat(requireContext()).format(new java.util.Date(lastSuccess));
+            if (status.isEmpty() || status.equals("success")) {
+                automaticBackupStatus.setText(getString(R.string.automatic_backup_status, date));
+            } else {
+                automaticBackupStatus.setText(getString(R.string.automatic_backup_error, date, status));
+            }
+        };
+        automaticBackup.setChecked(backupPreferences.getBoolean(AutomaticBackupScheduler.ENABLED, true));
+        automaticBackup.setOnCheckedChangeListener((button, checked) ->
+                AutomaticBackupScheduler.configure(requireContext(), checked));
+        view.findViewById(R.id.btnAutomaticBackupPermissions).setOnClickListener(v -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                backupMediaPermissionLauncher.launch(new String[]{android.Manifest.permission.READ_MEDIA_IMAGES,
+                        android.Manifest.permission.READ_MEDIA_VIDEO});
+            } else {
+                backupMediaPermissionLauncher.launch(new String[]{android.Manifest.permission.READ_EXTERNAL_STORAGE});
+            }
+        });
+        view.findViewById(R.id.btnAutomaticBackupFolder).setOnClickListener(v -> backupDownloadsLauncher.launch(null));
+        SharedPreferences.OnSharedPreferenceChangeListener backupListener = (preferences, key) -> updateBackupStatus.run();
+        backupPreferences.registerOnSharedPreferenceChangeListener(backupListener);
+        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) { }
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                backupPreferences.unregisterOnSharedPreferenceChangeListener(backupListener);
+            }
+        });
+        updateBackupStatus.run();
         Button btnSendDiagnosticReport = view.findViewById(R.id.btnSendDiagnosticReport);
+        Button btnConfigureSambaSync = view.findViewById(R.id.btnConfigureSambaSync);
         Button btnChooseExportFolder = view.findViewById(R.id.btnChooseExportFolder);
         Button btnResetExportFolder = view.findViewById(R.id.btnResetExportFolder);
         TextView tvExportLocationValue = view.findViewById(R.id.tvExportLocationValue);
@@ -438,8 +522,70 @@ public class SettingsFragment extends Fragment {
             }
         });
         btnSendDiagnosticReport.setOnClickListener(v -> DiagnosticReportReview.show(requireContext()));
+        btnConfigureSambaSync.setOnClickListener(v -> showSambaSyncDialog());
 
         return view;
+    }
+
+    private void showSambaSyncDialog() {
+        SambaConfigStore.Config config = SambaConfigStore.load(requireContext());
+        View settings = getLayoutInflater().inflate(R.layout.dialog_samba_sync, null, false);
+        EditText server = settings.findViewById(R.id.etSambaServer);
+        EditText share = settings.findViewById(R.id.etSambaShare);
+        EditText directory = settings.findViewById(R.id.etSambaDirectory);
+        EditText domain = settings.findViewById(R.id.etSambaDomain);
+        EditText username = settings.findViewById(R.id.etSambaUsername);
+        EditText password = settings.findViewById(R.id.etSambaPassword);
+        CheckBox enabled = settings.findViewById(R.id.cbSambaSyncEnabled);
+        TextView status = settings.findViewById(R.id.tvSambaSyncStatus);
+        server.setText(config.server);
+        share.setText(config.share);
+        directory.setText(config.remoteDirectory);
+        domain.setText(config.domain);
+        username.setText(config.username);
+        password.setText(config.password);
+        enabled.setChecked(config.enabled);
+        status.setText(SambaConfigStore.syncStatus(requireContext()));
+
+        AlertDialog dialog = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.samba_sync_title)
+                .setView(settings)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.samba_sync_save, null)
+                .setNeutralButton(R.string.samba_sync_now, null)
+                .create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(button -> {
+                try {
+                    saveSambaConfiguration(server, share, directory, domain, username, password, enabled.isChecked());
+                    SambaSyncScheduler.configure(requireContext(), enabled.isChecked());
+                    status.setText(enabled.isChecked() ? getString(R.string.samba_sync_scheduled)
+                            : getString(R.string.samba_sync_disabled));
+                } catch (Exception e) {
+                    status.setText(getString(R.string.samba_sync_config_error, e.getMessage()));
+                }
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(button -> {
+                try {
+                    enabled.setChecked(true);
+                    saveSambaConfiguration(server, share, directory, domain, username, password, true);
+                    SambaSyncScheduler.configure(requireContext(), true);
+                    SambaSyncScheduler.syncNow(requireContext());
+                    status.setText(R.string.samba_sync_queued);
+                } catch (Exception e) {
+                    status.setText(getString(R.string.samba_sync_config_error, e.getMessage()));
+                }
+            });
+        });
+        dialog.show();
+    }
+
+    private void saveSambaConfiguration(EditText server, EditText share, EditText directory,
+                                        EditText domain, EditText username, EditText password,
+                                        boolean enabled) throws Exception {
+        SambaConfigStore.save(requireContext(), server.getText().toString(), share.getText().toString(),
+                directory.getText().toString(), domain.getText().toString(), username.getText().toString(),
+                password.getText().toString(), enabled);
     }
 
     private void changeLanguage(String languageCode) {

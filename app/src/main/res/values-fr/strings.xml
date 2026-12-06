@@ -1,5 +1,17 @@
 <!-- Translation/traduction: Raphaël BOICHOT -->
 <resources>
+    <string name="automatic_backup_enabled">Sauvegarde automatique de la base, des médias et des réglages (chaque heure, 7 copies)</string>
+    <string name="automatic_backup_waiting">Sauvegarde automatique en attente.</string>
+    <string name="automatic_backup_never">jamais</string>
+    <string name="automatic_backup_status">Dernière sauvegarde automatique : %1$s. Enregistrée dans Download / GBCamera Manager / DB Backup. Après réinstallation, les mots de passe et autorisations de dossiers sont à reconfigurer.</string>
+    <string name="automatic_backup_error">Dernière sauvegarde automatique réussie : %1$s. Échec de sauvegarde : %2$s</string>
+    <string name="automatic_backup_permissions">Autoriser l’accès aux photos et vidéos pour la sauvegarde</string>
+    <string name="automatic_backup_folder">Sélectionner Download / GBCamera Manager pour la sauvegarde</string>
+    <string name="automatic_backup_folder_invalid">Sélectionnez le dossier GBCamera Manager dans Download.</string>
+    <string name="automatic_backup_permission_needed">Autorisez l’accès à toutes les photos et vidéos dans les paramètres pour les sauvegarder.</string>
+    <string name="automatic_backup_choose_folder">Choisir un dossier de sauvegardes à restaurer</string>
+    <string name="automatic_backup_restoring">Restauration de la sauvegarde…</string>
+    <string name="automatic_backup_restore_failed">Échec de la restauration : %1$s</string>
     <string name="app_name">GBCamera Manager</string>
     <string name="menu_camera">Appareil photo</string>
     <string name="live_camera_connection_error">Connexion au GBxCart impossible : %1$s</string>
@@ -21,6 +33,9 @@
     <string name="live_camera_retry">Réessayer maintenant</string>
     <string name="live_camera_connecting">Connexion au lecteur…</string>
     <string name="live_camera_waiting_usb">En attente de l’autorisation USB Android…</string>
+    <string name="usb_connection_connected">USB connecté</string>
+    <string name="usb_connection_waiting">USB détecté</string>
+    <string name="usb_connection_disconnected">USB déconnecté</string>
     <string name="live_camera_permission_denied">Autorisation USB refusée. Appuyez sur Réessayer pour recommencer.</string>
     <string name="live_camera_retrying">Connexion perdue : %1$s\nNouvelle tentative dans 5 secondes.</string>
     <string name="live_camera_waiting_reader">Lecteur non détecté. Rebranchez-le ; nouvelle tentative dans 5 secondes.</string>
@@ -34,6 +49,34 @@
     <string name="live_video_frame_save">Enregistrer l’image</string>
     <string name="live_video_frame_saved">Image enregistrée : %1$s</string>
     <string name="live_video_frame_error">Impossible d’extraire l’image : %1$s</string>
+    <string name="capture_session_none">Aucune session de capture active</string>
+    <string name="capture_session_active">Session active : %1$s · %2$s</string>
+    <string name="capture_session_new">Nouvelle session</string>
+    <string name="capture_session_create">Démarrer la session</string>
+    <string name="capture_session_edit">Modifier la session</string>
+    <string name="capture_session_update">Enregistrer</string>
+    <string name="capture_session_title">Titre de la session</string>
+    <string name="capture_session_tags">Tags supplémentaires, séparés par des virgules</string>
+    <string name="capture_session_prefix">Préfixe de fichier</string>
+    <string name="gallery_session_separator">Session de capture : %1$s</string>
+    <string name="samba_sync_never">La synchronisation Samba n’a pas encore été exécutée.</string>
+    <string name="samba_sync_failed">Échec de la dernière synchronisation Samba : %1$s</string>
+    <string name="samba_sync_last_result">Dernière synchronisation Samba : %1$s ; %2$d envoyés, %3$d déjà présents.</string>
+    <string name="samba_sync_configure">Configurer la synchro Samba Freebox</string>
+    <string name="samba_sync_title">Synchronisation Samba Freebox</string>
+    <string name="samba_server">Nom du serveur ou adresse IP</string>
+    <string name="samba_share">Nom du partage</string>
+    <string name="samba_remote_directory">Dossier dans le partage</string>
+    <string name="samba_domain_optional">Domaine (facultatif)</string>
+    <string name="samba_username">Nom d’utilisateur</string>
+    <string name="samba_password">Mot de passe</string>
+    <string name="samba_sync_enable">Synchroniser chaque heure en Wi-Fi non mesuré</string>
+    <string name="samba_sync_save">Enregistrer</string>
+    <string name="samba_sync_now">Synchroniser maintenant</string>
+    <string name="samba_sync_scheduled">Paramètres enregistrés ; synchronisation horaire activée.</string>
+    <string name="samba_sync_disabled">Paramètres enregistrés ; synchronisation automatique désactivée.</string>
+    <string name="samba_sync_queued">Synchronisation en attente du Wi-Fi non mesuré.</string>
+    <string name="samba_sync_config_error">Impossible d’enregistrer la configuration Samba : %1$s</string>
     <string name="live_grid_show">Afficher la grille de cadrage</string>
     <string name="live_grid_hide">Masquer la grille de cadrage</string>
     <string name="live_camera_dither">Trame</string>
@@ -221,6 +264,8 @@
     <string name="done_dumping_photo">Copie de la ROM PHOTO! terminée ! La copie se trouve dans le répertoire Download/GBCamera Manager/PHOTO Rom Dumps</string>
     <string name="filtered_images">Images filtrées:\u0020</string>
     <string name="selected_images">Choisies:\u0020</string>
+    <string name="photo_selected">Photo sélectionnée</string>
+    <string name="cancel_selection">Annuler la sélection</string>
 
     <string name="analyzing">Analyse en cours, veuillez patienter...</string>
     <string name="done_analyzing">Analyse terminée!</string>

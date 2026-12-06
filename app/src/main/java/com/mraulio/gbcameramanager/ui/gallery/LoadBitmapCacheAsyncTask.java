@@ -38,7 +38,7 @@ public class LoadBitmapCacheAsyncTask extends AppTask<Void, Void, Result> {
             String imageHash = gbcImage.getHashCode();
             byte[] imageBytes;
             Bitmap image = GalleryFragment.diskCache.get(imageHash);
-            Utils.imageBitmapCache.put(imageHash, image);
+            if (image != null) Utils.imageBitmapCache.put(imageHash, image);
 
 //                Get the image bytes from the database for the current gbcImage
             if (image == null) {

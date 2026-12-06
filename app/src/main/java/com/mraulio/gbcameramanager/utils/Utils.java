@@ -25,11 +25,13 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.net.Uri;
 import android.util.Log;
+import android.util.LruCache;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
@@ -56,12 +58,18 @@ import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
+import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
+import com.mraulio.gbcameramanager.backup.SettingsBackup;
+import com.mraulio.gbcameramanager.backup.MediaBackup;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.ByteArrayInputStream;
+import java.io.StringWriter;
 import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -76,6 +84,8 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
+import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -120,6 +130,8 @@ public class Utils {
     private static final String DB_NAME = "Database";
     private static final String DB_NAME_SHM = "Database-shm";
     private static final String DB_NAME_WAL = "Database-wal";
+    private static final String SESSIONS_BACKUP = "capture_sessions.json";
+    private static final String SETTINGS_BACKUP = "settings.json";
     private static final String DB_BACKUP_TREE_URI_PREF = "db_backup_tree_uri";
     private static final String EXPORT_TREE_URI_PREF = "export_tree_uri";
     private static final int MIN_RESTORABLE_DB_VERSION = 5;
@@ -131,11 +143,26 @@ public class Utils {
     public static ArrayList<GbcPalette> gbcPalettesList = new ArrayList<>();
     public static ArrayList<GbcPalette> sortedPalettes = new ArrayList<>();
     public static List<GbcFrame> framesList = new ArrayList<>();
-    public static HashMap<String, Bitmap> imageBitmapCache = new HashMap<>();
+    public static final BitmapMemoryCache imageBitmapCache = new BitmapMemoryCache();
     public static LinkedHashMap<String, GbcFrame> hashFrames = new LinkedHashMap<>();
     public static HashMap<String, GbcPalette> hashPalettes = new HashMap<>();
 
     public static LinkedHashSet<String> tagsHash = new LinkedHashSet<>();
+
+    public static final class BitmapMemoryCache extends LruCache<String, Bitmap> {
+        private static final int MAX_SIZE_KB = Math.max(8 * 1024,
+                Math.min(32 * 1024, (int) (Runtime.getRuntime().maxMemory() / 1024 / 8)));
+
+        BitmapMemoryCache() {
+            super(MAX_SIZE_KB);
+        }
+
+        @Override
+        protected int sizeOf(String key, Bitmap bitmap) {
+            return Math.max(1, bitmap.getByteCount() / 1024);
+        }
+
+    }
 
     public static enum SAVE_TYPE_INT_JP_HK {
         INT,
@@ -480,6 +507,120 @@ public class Utils {
         return new DatabaseBackupEntry(backupName, databaseVersion, backupDir, null, null);
     }
 
+    public static synchronized void createAutomaticDatabaseBackup(Context context) throws IOException {
+        createAutomaticDatabaseBackup(context, getSharedBackupRelativeRoot(), true);
+    }
+
+    @androidx.annotation.VisibleForTesting
+    public static synchronized void createAutomaticDatabaseBackup(Context context, String root) throws IOException {
+        createAutomaticDatabaseBackup(context, root, false);
+    }
+
+    @androidx.annotation.VisibleForTesting
+    public static synchronized void createAutomaticDatabaseBackup(Context context, String root, boolean includeMedia) throws IOException {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            throw new IOException("Automatic shared backups require Android 10 or later");
+        }
+        File source = context.getDatabasePath(DB_NAME);
+        if (!source.isFile()) throw new IOException("Database is not yet available");
+        File snapshot = new File(context.getCacheDir(), "auto-backup-" + UUID.randomUUID());
+        if (!snapshot.mkdir()) throw new IOException("Unable to create backup staging directory");
+        File[] staged = getBackupFiles(snapshot);
+        File media = new File(snapshot, MediaBackup.FILE_NAME);
+        try {
+            int version;
+            try (SQLiteDatabase database = SQLiteDatabase.openDatabase(source.getPath(), null,
+                    SQLiteDatabase.OPEN_READWRITE)) {
+                version = database.getVersion();
+                // Hold SQLite's writer lock while copying both the database and its WAL.
+                database.beginTransactionNonExclusive();
+                try {
+                    copyFile(source, staged[0]);
+                    File wal = getDatabaseFiles(context)[2];
+                    if (wal.isFile()) copyFile(wal, staged[2]);
+                } finally {
+                    database.endTransaction();
+                }
+            }
+            try (SQLiteDatabase check = SQLiteDatabase.openDatabase(staged[0].getPath(), null,
+                    SQLiteDatabase.OPEN_READWRITE);
+                 Cursor result = check.rawQuery("PRAGMA quick_check", null)) {
+                if (!result.moveToFirst() || !"ok".equals(result.getString(0))) {
+                    throw new IOException("Database snapshot failed integrity check");
+                }
+            }
+            String name = "auto_" + new SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.ROOT)
+                    .format(new Date()) + "_" + UUID.randomUUID().toString().substring(0, 8)
+                    + "_v" + version;
+            String path = root + name + "/";
+            // Publish the main database last: only complete backups appear in the restore list.
+            if (includeMedia) {
+                MediaBackup.create(context, media, root.equals(getSharedBackupRelativeRoot()));
+                writeFileToSharedDownloads(context, media, path, MediaBackup.FILE_NAME, "application/zip");
+            }
+            if (staged[2].isFile()) writeFileToSharedDownloads(context, staged[2], path, DB_NAME_WAL, "application/octet-stream");
+            try (InputStream sessions = new ByteArrayInputStream(
+                    CaptureSessionManager.exportBackup(context).getBytes(StandardCharsets.UTF_8))) {
+                writeFileToSharedMedia(context, sessions, MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                        path, SESSIONS_BACKUP, "application/json");
+            }
+            try (InputStream settings = new ByteArrayInputStream(
+                    SettingsBackup.export(context).getBytes(StandardCharsets.UTF_8))) {
+                writeFileToSharedMedia(context, settings, MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                        path, SETTINGS_BACKUP, "application/json");
+            }
+            writeFileToSharedDownloads(context, staged[0], path, DB_NAME, "application/octet-stream");
+            rotateAutomaticBackups(context, root, 7);
+        } finally {
+            for (File file : staged) {
+                if (file.exists() && !file.delete()) Log.w("Utils", "Unable to delete backup staging file: " + file);
+            }
+            if (media.exists() && !media.delete()) Log.w("Utils", "Unable to delete backup staging file: " + media);
+            File journal = new File(snapshot, DB_NAME + "-journal");
+            if (journal.exists() && !journal.delete()) Log.w("Utils", "Unable to delete backup journal: " + journal);
+            if (!snapshot.delete()) Log.w("Utils", "Unable to delete backup staging directory: " + snapshot);
+        }
+    }
+
+    private static void rotateAutomaticBackups(Context context, String root, int keep) throws IOException {
+        ContentResolver resolver = context.getContentResolver();
+        Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String selection = MediaStore.Files.FileColumns.RELATIVE_PATH + " LIKE ? AND "
+                + MediaStore.Files.FileColumns.DISPLAY_NAME + " IN (?, ?, ?, ?, ?)";
+        String[] args = {root + "auto_%", DB_NAME, DB_NAME_WAL, SESSIONS_BACKUP, SETTINGS_BACKUP, MediaBackup.FILE_NAME};
+        LinkedHashMap<String, List<Uri>> files = new LinkedHashMap<>();
+        HashSet<String> complete = new HashSet<>();
+        try (Cursor cursor = resolver.query(collection, new String[]{MediaStore.Files.FileColumns._ID,
+                MediaStore.Files.FileColumns.RELATIVE_PATH, MediaStore.Files.FileColumns.DISPLAY_NAME},
+                selection, args, null)) {
+            if (cursor == null) throw new IOException("Unable to list automatic backups");
+            while (cursor.moveToNext()) {
+                String path = cursor.getString(1);
+                if (path == null || !path.startsWith(root) || !path.endsWith("/")) continue;
+                String name = path.substring(root.length(), path.length() - 1);
+                if (name == null || !name.matches("auto_\\d{8}_\\d{6}_\\d{3}_[0-9a-f]{8}_v\\d+")
+                        || !path.equals(root + name + "/")) continue;
+                if (!files.containsKey(name)) files.put(name, new ArrayList<>());
+                Uri uri = ContentUris.withAppendedId(collection, cursor.getLong(0));
+                if (DB_NAME.equals(cursor.getString(2))) {
+                    files.get(name).add(0, uri);
+                    complete.add(name);
+                } else {
+                    files.get(name).add(uri);
+                }
+            }
+        }
+        List<String> names = new ArrayList<>(complete);
+        Collections.sort(names, Collections.reverseOrder());
+        for (int i = keep; i < names.size(); i++) {
+            for (Uri uri : files.get(names.get(i))) {
+                if (resolver.delete(uri, null, null) != 1) {
+                    throw new IOException("Unable to remove old automatic backup: " + uri);
+                }
+            }
+        }
+    }
+
     private static String getBackupDatePattern() {
         return dateLocale == null || dateLocale.isEmpty() ? "yyyy-MM-dd" : dateLocale;
     }
@@ -499,10 +640,17 @@ public class Utils {
         int databaseVersion = StaticValues.db.getOpenHelper().getReadableDatabase().getVersion();
 
         List<DatabaseBackupEntry> availableDirectories = listDatabaseBackups(context, databaseVersion);
-        if (availableDirectories.isEmpty()) {
-            Uri persistedTreeUri = getStoredBackupTreeUri();
-            if (persistedTreeUri != null) {
-                availableDirectories = listDocumentTreeBackups(context, persistedTreeUri, databaseVersion);
+        Uri persistedTreeUri = getStoredBackupTreeUri();
+        if (persistedTreeUri != null) {
+            for (DatabaseBackupEntry document : listDocumentTreeBackups(context, persistedTreeUri, databaseVersion)) {
+                boolean exists = false;
+                for (DatabaseBackupEntry entry : availableDirectories) {
+                    if (entry.getName().equals(document.getName())) {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists) availableDirectories.add(document);
             }
         }
 
@@ -699,7 +847,7 @@ public class Utils {
             int displayNameIndex = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME);
             int relativePathIndex = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.RELATIVE_PATH);
             while (cursor.moveToNext()) {
-                cursor.getString(displayNameIndex);
+                if (!DB_NAME.equals(cursor.getString(displayNameIndex))) continue;
                 String relativePath = cursor.getString(relativePathIndex);
                 if (relativePath == null || !relativePath.startsWith(getSharedBackupRelativeRoot())) {
                     continue;
@@ -738,7 +886,9 @@ public class Utils {
             }
 
             int backupVersion = getBackupDatabaseVersion(documentFile.getName());
-            if (isBackupVersionRestorable(backupVersion, currentDatabaseVersion)) {
+            DocumentFile database = documentFile.findFile(DB_NAME);
+            if (isBackupVersionRestorable(backupVersion, currentDatabaseVersion)
+                    && database != null && database.isFile()) {
                 entries.add(new DatabaseBackupEntry(documentFile.getName(), backupVersion, null, null, documentFile));
             }
         }
@@ -789,43 +939,155 @@ public class Utils {
     }
 
     public static void restoreDatabase(Context context, DatabaseBackupEntry backupEntry, Activity activity) {
-        try {
-            restoreDatabaseFiles(context, backupEntry);
+        LoadingDialog loading = new LoadingDialog(context, context.getString(R.string.automatic_backup_restoring));
+        new AppTask<Void, Void, Boolean>() {
+            @Override
+            protected void onPreExecute() {
+                loading.showDialog();
+            }
 
-            //Clear shared preferences and cache
-            SharedPreferences.Editor editor = sharedPreferences.edit();
-            editor.clear();
-            editor.apply();
-            deleteImageCache(context);
-            toast(context, context.getString(R.string.toast_restore_db));
-            restartApplication(context);
-        } catch (IOException e) {
-            e.printStackTrace();
-            toast(context, "Error restoring DB backup");
+            @Override
+            protected Boolean doInBackground(Void... params) {
+                try {
+                    restoreDatabaseFiles(context, backupEntry);
+                    return true;
+                } catch (IOException | RuntimeException error) {
+                    Log.e("Utils", "Backup restore failed", error);
+                    throw new IllegalStateException(context.getString(R.string.automatic_backup_restore_failed,
+                            error.getMessage()), error);
+                }
+            }
+
+            @Override
+            protected void onPostExecute(Boolean result) {
+                loading.dismissDialog();
+                deleteImageCache(context);
+                toast(context, context.getString(R.string.toast_restore_db));
+                restartApplication(context);
+            }
+
+            @Override
+            protected void onError(Throwable error) {
+                loading.dismissDialog();
+                new AlertDialog.Builder(context)
+                        .setMessage(error.getMessage())
+                        .setCancelable(false)
+                        .setPositiveButton(android.R.string.ok, (dialog, which) -> restartApplication(context))
+                        .show();
+            }
+        }.execute();
+    }
+
+    public static synchronized void restoreDatabaseFiles(Context context, DatabaseBackupEntry backupEntry) throws IOException {
+        File staging = new File(context.getCacheDir(), "restore-staging-" + UUID.randomUUID());
+        File rollback = new File(context.getFilesDir(), "restore-safety-" + UUID.randomUUID());
+        if (!staging.mkdir()) throw new IOException("Unable to create restore staging directory");
+        boolean keepRollback = false;
+        try {
+            File[] staged = getBackupFiles(staging);
+            if (backupEntry.getDirectory() != null) {
+                if (!new File(backupEntry.getDirectory(), DB_NAME).isFile())
+                    throw new IOException("Backup is missing database file");
+                copyDatabaseFamily(getBackupFiles(backupEntry.getDirectory()), staged, true);
+            } else if (backupEntry.getDocumentDirectory() != null) {
+                copyDatabaseFamilyFromDocumentTree(context, backupEntry, staged, true);
+            } else {
+                copyDatabaseFamilyFromSharedDownloads(context, backupEntry, staged, true);
+            }
+            try (SQLiteDatabase check = SQLiteDatabase.openDatabase(staged[0].getPath(), null,
+                    SQLiteDatabase.OPEN_READWRITE);
+                 Cursor result = check.rawQuery("PRAGMA quick_check", null)) {
+                if (!result.moveToFirst() || !"ok".equals(result.getString(0)))
+                    throw new IOException("Backup database failed integrity check");
+            }
+            File stagedMedia = new File(staging, MediaBackup.FILE_NAME);
+            if (backupEntry.getDirectory() == null) {
+                Uri media = backupExtraUri(context, backupEntry, MediaBackup.FILE_NAME);
+                if (media != null) {
+                    copyUriToFile(context, media, stagedMedia);
+                    MediaBackup.verify(stagedMedia);
+                }
+            }
+            String originalSettings = SettingsBackup.export(context);
+            if (StaticValues.db != null && StaticValues.db.isOpen()) {
+                checkpointDatabase();
+                StaticValues.db.close();
+            }
+            if (!rollback.mkdir()) throw new IOException("Unable to create restore safety copy");
+            copyDatabaseFamily(getDatabaseFiles(context), getBackupFiles(rollback), false);
+            try (OutputStream output = new FileOutputStream(new File(rollback, SETTINGS_BACKUP))) {
+                output.write(originalSettings.getBytes(StandardCharsets.UTF_8));
+            }
+            try {
+                copyDatabaseFamily(staged, getDatabaseFiles(context), true);
+                if (backupEntry.getDirectory() == null) restoreBackupExtras(context, backupEntry, stagedMedia);
+            } catch (IOException | RuntimeException error) {
+                try {
+                    copyDatabaseFamily(getBackupFiles(rollback), getDatabaseFiles(context), true);
+                    SettingsBackup.restore(context, originalSettings);
+                } catch (IOException | RuntimeException rollbackError) {
+                    keepRollback = true;
+                    error.addSuppressed(rollbackError);
+                    throw new IOException("Restore failed; safety copy retained at " + rollback, error);
+                }
+                throw error;
+            }
+        } finally {
+            for (File file : getBackupFiles(staging)) {
+                if (file.exists() && !file.delete()) Log.w("Utils", "Unable to delete restore staging file: " + file);
+            }
+            File stagedMedia = new File(staging, MediaBackup.FILE_NAME);
+            if (stagedMedia.exists() && !stagedMedia.delete()) Log.w("Utils", "Unable to delete staged media: " + stagedMedia);
+            if (!staging.delete()) Log.w("Utils", "Unable to delete restore staging directory: " + staging);
+            if (!keepRollback && rollback.exists()) {
+                for (File file : getBackupFiles(rollback)) {
+                    if (file.exists() && !file.delete()) Log.w("Utils", "Unable to delete restore safety file: " + file);
+                }
+                File settings = new File(rollback, SETTINGS_BACKUP);
+                if (settings.exists() && !settings.delete()) Log.w("Utils", "Unable to delete restore safety settings: " + settings);
+                if (!rollback.delete()) Log.w("Utils", "Unable to delete restore safety directory: " + rollback);
+            }
         }
     }
 
-    public static void restoreDatabaseFiles(Context context, DatabaseBackupEntry backupEntry) throws IOException {
-        if (StaticValues.db != null && StaticValues.db.isOpen()) {
-            checkpointDatabase();
-            StaticValues.db.close();
+    private static Uri backupExtraUri(Context context, DatabaseBackupEntry entry, String name) {
+        if (entry.getDocumentDirectory() != null) {
+            DocumentFile file = entry.getDocumentDirectory().findFile(name);
+            return file != null && file.isFile() ? file.getUri() : null;
         }
+        return findSharedBackupFileUri(context, entry.getRelativePath(), name);
+    }
 
-        if (backupEntry.getDirectory() != null) {
-            File backupDB = new File(backupEntry.getDirectory(), DB_NAME);
-            if (!backupDB.isFile()) {
-                throw new IOException("Backup is missing database file: " + backupDB);
+    private static void restoreBackupExtras(Context context, DatabaseBackupEntry entry, File stagedMedia) throws IOException {
+        Uri sessionsUri = backupExtraUri(context, entry, SESSIONS_BACKUP);
+        if (sessionsUri != null) {
+            try (InputStream input = context.getContentResolver().openInputStream(sessionsUri)) {
+                if (input == null) throw new IOException("Unable to open capture session backup");
+                InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+                StringWriter contents = new StringWriter();
+                char[] buffer = new char[4096];
+                int count;
+                while ((count = reader.read(buffer)) != -1) contents.write(buffer, 0, count);
+                CaptureSessionManager.restoreBackup(context, contents.toString());
             }
-            copyDatabaseFamily(getBackupFiles(backupEntry.getDirectory()), getDatabaseFiles(context), true);
-            return;
+            Uri settingsUri = backupExtraUri(context, entry, SETTINGS_BACKUP);
+            if (settingsUri != null) {
+                try (InputStream input = context.getContentResolver().openInputStream(settingsUri)) {
+                    if (input == null) throw new IOException("Unable to open settings backup");
+                    InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+                    StringWriter contents = new StringWriter();
+                    char[] buffer = new char[4096];
+                    int count;
+                    while ((count = reader.read(buffer)) != -1) contents.write(buffer, 0, count);
+                    SettingsBackup.restore(context, contents.toString());
+                }
+                if (stagedMedia.isFile()) {
+                    try (InputStream input = new FileInputStream(stagedMedia)) {
+                        MediaBackup.restore(context, input);
+                    }
+                }
+            }
         }
-
-        if (backupEntry.getDocumentDirectory() != null) {
-            copyDatabaseFamilyFromDocumentTree(context, backupEntry, getDatabaseFiles(context), true);
-            return;
-        }
-
-        copyDatabaseFamilyFromSharedDownloads(context, backupEntry, getDatabaseFiles(context), true);
     }
 
     private static File[] getDatabaseFiles(Context context) {

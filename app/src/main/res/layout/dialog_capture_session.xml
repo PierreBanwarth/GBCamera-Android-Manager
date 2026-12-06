@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:paddingHorizontal="20dp"
+    android:paddingTop="8dp">
+
+    <EditText
+        android:id="@+id/etCaptureSessionTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/capture_session_title"
+        android:inputType="textCapSentences"
+        android:maxLength="80"
+        android:singleLine="true" />
+
+    <EditText
+        android:id="@+id/etCaptureSessionTags"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/capture_session_tags"
+        android:inputType="textCapSentences"
+        android:singleLine="true" />
+
+    <EditText
+        android:id="@+id/etCaptureSessionPrefix"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:hint="@string/capture_session_prefix"
+        android:inputType="text"
+        android:maxLength="32"
+        android:singleLine="true" />
+
+    <TextView
+        android:id="@+id/tvCaptureSessionError"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:textColor="@color/duplicated"
+        android:visibility="gone" />
+</LinearLayout>

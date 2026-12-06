@@ -68,6 +68,7 @@ import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.ui.frames.FramesFragment;
 import com.mraulio.gbcameramanager.ui.palettes.CustomGridViewAdapterPalette;
+import com.mraulio.gbcameramanager.ui.palettes.PaletteCarouselView;
 import com.mraulio.gbcameramanager.ui.usbserial.PrintOverArduino;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
@@ -117,7 +118,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     static Button paletteFrameSelButton;
     Button rotateButton;
     static ImageView imageView;
-    static GridView gridViewPalette;
+    static PaletteCarouselView gridViewPalette;
     static GridView gridViewFrames;
     static CheckBox cbFrameKeep;
     CheckBox cbCrop;
@@ -691,9 +692,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 }
             });
 
-            //Configure the dialog to occupy 80% of screen
+            //Give the image editor most of the available screen width.
             int screenWidth = displayMetrics.widthPixels;
-            int desiredWidth = (int) (screenWidth * 0.8);
+            int desiredWidth = (int) (screenWidth * 0.94);
             Window window = dialog.getWindow();
             window.setLayout(desiredWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
 
@@ -819,7 +820,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         rotateButton.setVisibility(VISIBLE);
                     }
                     Button paletteFrameSelButton = dialog.findViewById(R.id.btnPaletteFrame);
-                    GridView gridViewPalette = dialog.findViewById(R.id.gridViewPal);
+                    PaletteCarouselView gridViewPalette = dialog.findViewById(R.id.gridViewPal);
                     GridView gridViewFrames = dialog.findViewById(R.id.gridViewFra);
                     CheckBox cbFrameKeep = dialog.findViewById(R.id.cbFrameKeep);
                     CheckBox cbCrop = dialog.findViewById(R.id.cbCrop);

@@ -20,6 +20,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/live_camera_default_preset" />
+        <Button
+            android:id="@+id/btnLiveCameraCopyJournal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/gbx_diagnostic_copy" />
         <CheckBox
             android:id="@+id/cbGbxCartLiveCameraAuto"
             android:layout_width="match_parent"

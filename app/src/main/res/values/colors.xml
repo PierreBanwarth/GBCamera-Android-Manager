@@ -25,5 +25,8 @@
     <color name="paper_color_purple">#F2E6FF</color>
     <color name="save_color">#599E5B</color>
     <color name="update_image_color">#CCEDE8</color>
+    <color name="usb_status_connected">#35C759</color>
+    <color name="usb_status_waiting">#FF9F0A</color>
+    <color name="usb_status_disconnected">#FF453A</color>
 
 </resources>
