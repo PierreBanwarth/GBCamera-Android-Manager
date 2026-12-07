@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.14 - 2026-12-07
+
+### Fixed
+- Preserve the final firmware capability byte when CH34x delivers it as a separate serial read chunk.
+
 ## 1.4.13 - 2026-12-07
 
 ### Added

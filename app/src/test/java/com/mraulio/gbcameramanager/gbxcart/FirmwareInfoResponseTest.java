@@ -43,6 +43,24 @@ public class FirmwareInfoResponseTest {
         assertTrue(info.bootloaderResetSupport);
     }
 
+    @Test
+    public void preservesFinalCapabilityByteWhenItArrivesAsItsOwnChunk() throws Exception {
+        byte[] fullResponse = response(23);
+        fullResponse[22] = 0x03;
+        byte[] finalChunk = {fullResponse[22]};
+
+        assertEquals(0x03, finalChunk[0] & 0xFF);
+        assertFalse(FirmwareInfoResponse.isStandaloneCommandAck(22, false, finalChunk, 1));
+        assertTrue(FirmwareInfoResponse.isStandaloneCommandAck(0, false, finalChunk, 1));
+
+        byte[] assembled = new byte[23];
+        System.arraycopy(fullResponse, 0, assembled, 0, 22);
+        assembled[22] = finalChunk[0];
+        FirmwareInfoResponse info = FirmwareInfoResponse.parse(assembled);
+        assertTrue(info.bootloaderResetFlagPresent);
+        assertTrue(info.bootloaderResetSupport);
+    }
+
     @Test(expected = IOException.class)
     public void rejectsResponseMissingPowerControlFlag() throws Exception {
         FirmwareInfoResponse.parse(response(21));

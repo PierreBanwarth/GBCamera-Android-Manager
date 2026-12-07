@@ -19,6 +19,15 @@ final class FirmwareInfoResponse {
         this.bootloaderResetFlagPresent = bootloaderResetFlagPresent;
     }
 
+    static boolean isStandaloneCommandAck(int payloadLength, boolean ackSeen,
+                                          byte[] chunk, int chunkLength) {
+        if (ackSeen || payloadLength != 0 || chunkLength != 1 || chunk == null || chunk.length == 0) {
+            return false;
+        }
+        int value = chunk[0] & 0xFF;
+        return value == 0x01 || value == 0x03;
+    }
+
     static FirmwareInfoResponse parse(byte[] data) throws IOException {
         if (data.length < 10) {
             throw new IOException("Modern firmware response is incomplete: received " + data.length

@@ -355,7 +355,8 @@ public class GBxCartCommands {
                 }
                 diagnostic(Log.DEBUG, "Firmware", "RX chunk " + chunkLength + " byte(s): "
                         + bytesToHex(chunk, chunkLength), null);
-                if (!ackSeen && chunkLength == 1 && ((chunk[0] & 0xFF) == 0x01 || (chunk[0] & 0xFF) == 0x03)) {
+                if (FirmwareInfoResponse.isStandaloneCommandAck(
+                    response.size(), ackSeen, chunk, chunkLength)) {
                     ackSeen = true;
                     diagnostic(Log.DEBUG, "Firmware", "Consumed command ACK 0x"
                             + String.format(Locale.ROOT, "%02X", chunk[0] & 0xFF), null);
