@@ -2,6 +2,7 @@ package com.mraulio.gbcameramanager.gbxcart;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -25,6 +26,17 @@ public class ClockToggleCommandTest {
     }
 
     @Test
+    public void firmware16SupportsFlashGbxDefaultOneMhzClock() {
+        assertArrayEquals(new byte[] {(byte) 0xa9, 0, 0, 0, 50, 1},
+                GBxCartCommands.createClockToggleCommand(16, 50, 1));
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void olderFirmwareCannotSelectClockFrequency() {
+        GBxCartCommands.createClockToggleCommand(15, 50, 1);
+    }
+
+    @Test
     public void liveCameraClockCountUsesExposureRegisterAndVerticalSharpening() {
         assertEquals(33726, GBxCartCommands.cameraCaptureClockCount(
                 GBxCartCommands.LiveCameraSettings.defaultSettings()));
@@ -32,5 +44,55 @@ public class ClockToggleCommandTest {
         GBxCartCommands.LiveCameraSettings horizontal = new GBxCartCommands.LiveCameraSettings(
                 256, 0, 192, 1, true, 0, 3, 1, false, 8, 1, true);
         assertEquals(34238, GBxCartCommands.cameraCaptureClockCount(horizontal));
+    }
+
+    @Test
+    public void liveCameraRequiresL16AndAClkCapableGbxCartRevision() {
+        assertTrue(GBxCartCommands.liveCameraCompatibilityIssue(15, 'L', "Game Bub",
+        0, 0x1209, 0xb010) != null);
+        assertTrue(GBxCartCommands.liveCameraCompatibilityIssue(16, 'L', "GBxCart RW",
+        4, 0x1a86, 0x7523) != null);
+        assertEquals(null, GBxCartCommands.liveCameraCompatibilityIssue(16, 'L', "GBxCart RW",
+        5, 0x1a86, 0x7523));
+        assertEquals(null, GBxCartCommands.liveCameraCompatibilityIssue(16, 'L', "Game Bub",
+        0, 0x1209, 0xb010));
+    }
+
+    @Test
+    public void preservesTheKnownGbFlashV13aCaptureProfile() {
+        assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY,
+                GBxCartCommands.resolveCameraClockProfile("GBFlash", 13, 0x1a86, 0x7523, null));
+        assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY,
+                GBxCartCommands.resolveCameraClockProfile("", -1, 0x16c0, 0x27dd, "GBFlash v1.3a"));
+        assertEquals(null, GBxCartCommands.liveCameraCompatibilityIssue(12, 'L', "GBFlash",
+        13, 0x1a86, 0x7523));
+        assertEquals(GBxCartCommands.CameraClockProfile.UNSUPPORTED,
+                GBxCartCommands.resolveCameraClockProfile("GBxCart RW", 4, 0x1a86, 0x7523, null));
+    }
+
+    @Test
+    public void selectsKnownClockProfilesByUsbIdentityAndBoardRevision() {
+        GBxCartCommands.CameraClockProfile gameBub = GBxCartCommands.resolveCameraClockProfile(
+                "Game Bub", 0, 0x1209, 0xb010, null);
+        GBxCartCommands.CameraClockProfile joeyJr = GBxCartCommands.resolveCameraClockProfile(
+                "Joey Jr", 0, 0x0483, 0x5740, null);
+        GBxCartCommands.CameraClockProfile gbFlash = GBxCartCommands.resolveCameraClockProfile(
+                "GBFlash", 12, 0x16c0, 0x27dd, null);
+        GBxCartCommands.CameraClockProfile gbxCart = GBxCartCommands.resolveCameraClockProfile(
+                "GBxCart RW", 5, 0x1a86, 0x7523, null);
+        GBxCartCommands.CameraClockProfile generic = GBxCartCommands.resolveCameraClockProfile(
+                "LK reader", 0, 0x0403, 0x6001, null);
+
+        assertEquals(GBxCartCommands.CameraClockProfile.GAME_BUB_L16, gameBub);
+        assertEquals(GBxCartCommands.CameraClockProfile.JOEY_JR_L16, joeyJr);
+        assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_L16, gbFlash);
+        assertEquals(GBxCartCommands.CameraClockProfile.GBXCART_RW_L16, gbxCart);
+        assertEquals(GBxCartCommands.CameraClockProfile.GENERIC_LK_L16, generic);
+        for (GBxCartCommands.CameraClockProfile profile :
+                new GBxCartCommands.CameraClockProfile[] {gameBub, joeyJr, gbFlash, gbxCart, generic}) {
+            assertEquals(0x03, profile.triggerValue);
+            assertEquals(1, profile.clockFrequencyMhz);
+            assertEquals(0, profile.clockTogglesPerPoll);
+        }
     }
 }

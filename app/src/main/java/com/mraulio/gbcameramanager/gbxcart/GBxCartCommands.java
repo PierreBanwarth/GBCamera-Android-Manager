@@ -46,6 +46,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.zip.CRC32;
 
 public class GBxCartCommands {
     //Class that contains the methods to communicate with the GBxCart
@@ -56,6 +57,7 @@ public class GBxCartCommands {
         private static final int CAMERA_TIMEOUT = 10000;
         private static final int CAMERA_READ_CHUNK_SIZE = 64;
         private static final int CAMERA_CLOCK_TOGGLES_PER_POLL = 35000;
+        private static final int CAMERA_CLOCK_FREQUENCY_MHZ = 1;
             private static final int CAMERA_LIVE_FRAME_ADDRESS = 0xA100;
             public static final int CAMERA_LIVE_FRAME_SIZE = 16 * 14 * 16;
         public static final int CAMERA_LIVE_FRAME_WIDTH = 128;
@@ -112,9 +114,31 @@ public class GBxCartCommands {
             private static final int[] DITHER_PATTERN_MIX_MIDDLE = new int[] {0x00, 0x08, 0x04, 0x0C, 0x0D, 0x01, 0x09, 0x05, 0x06, 0x0E, 0x02, 0x0A, 0x0B, 0x07, 0x0F, 0x03};
             private static final int[] DITHER_PATTERN_MIX_HIGH = new int[] {0x00, 0x0A, 0x07, 0x0D, 0x01, 0x0B, 0x04, 0x0E, 0x02, 0x08, 0x05, 0x0F, 0x03, 0x09, 0x06, 0x0C};
     private static int firmwareVersion = -1;
+    private static char firmwareSignature;
+    private static int firmwarePcbVersion = -1;
     public static boolean powerControlSupport = false;
     public static boolean bootloaderResetSupport = false;
     public static String deviceName = "";
+
+    enum CameraClockProfile {
+        GBFLASH_V13A_LEGACY(0x01, 0, CAMERA_CLOCK_TOGGLES_PER_POLL),
+        GAME_BUB_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0),
+        JOEY_JR_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0),
+        GBFLASH_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0),
+        GBXCART_RW_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0),
+        GENERIC_LK_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0),
+        UNSUPPORTED(0, 0, 0);
+
+        final int triggerValue;
+        final int clockFrequencyMhz;
+        final int clockTogglesPerPoll;
+
+        CameraClockProfile(int triggerValue, int clockFrequencyMhz, int clockTogglesPerPoll) {
+            this.triggerValue = triggerValue;
+            this.clockFrequencyMhz = clockFrequencyMhz;
+            this.clockTogglesPerPoll = clockTogglesPerPoll;
+        }
+    }
 
     public interface DiagnosticListener {
         void onDiagnostic(String message);
@@ -332,6 +356,8 @@ public class GBxCartCommands {
 
     public static boolean readFirmwareInfo(UsbSerialPort port) {
         firmwareVersion = -1;
+        firmwareSignature = 0;
+        firmwarePcbVersion = -1;
         powerControlSupport = false;
         bootloaderResetSupport = false;
         deviceName = "";
@@ -383,6 +409,8 @@ public class GBxCartCommands {
             if (firmware > 999) {
                 throw new IOException("Invalid firmware value " + firmware + " from bytes 2-3");
             }
+            firmwareSignature = data.length > 1 ? (char) (data[1] & 0xFF) : 0;
+            firmwarePcbVersion = data.length > 4 ? data[4] & 0xFF : -1;
 
             String bootloaderResetStatus = "false";
             if (firmware < 2) {
@@ -421,7 +449,8 @@ public class GBxCartCommands {
                 GBxCartCommands.deviceName = info.deviceName;
             }
             diagnostic(Log.INFO, "Firmware", "version=" + firmwareVersion + ", device=\"" + deviceName
-                    + "\", powerControl=" + powerControlSupport + ", bootloaderReset=" + bootloaderResetStatus, null);
+                    + "\", signature=" + firmwareSignature + ", pcbVersion=" + firmwarePcbVersion
+                    + ", powerControl=" + powerControlSupport + ", bootloaderReset=" + bootloaderResetStatus, null);
             return true;
         } catch (Exception e) {
             diagnostic(Log.ERROR, "Firmware", "Firmware query failed; no GBxCart operation will continue", e);
@@ -880,12 +909,12 @@ public class GBxCartCommands {
         return readSramWindow(address, 1, port, context)[0];
     }
 
-    private static void toggleClock(int count, UsbSerialPort port) throws Exception {
+    private static void toggleClock(int count, int frequencyMhz, UsbSerialPort port) throws Exception {
         if (firmwareVersion < 12) {
             writeToDevice(port, createLegacyClockToggleCommand(count), CAMERA_TIMEOUT);
             return;
         }
-        byte[] command = createClockToggleCommand(firmwareVersion, count);
+        byte[] command = createClockToggleCommand(firmwareVersion, count, frequencyMhz);
         writeToDevice(port, command, CAMERA_TIMEOUT);
         if (!waitForAck(port)) {
             throw new IOException("GBxCart did not acknowledge clock toggle");
@@ -907,17 +936,101 @@ public class GBxCartCommands {
     }
 
     static byte[] createClockToggleCommand(int firmware, int count) {
+        return createClockToggleCommand(firmware, count, 0);
+    }
+
+    static byte[] createClockToggleCommand(int firmware, int count, int frequencyMhz) {
+        if (count < 0 || frequencyMhz < 0 || frequencyMhz > 255) {
+            throw new IllegalArgumentException("Invalid clock toggle parameters");
+        }
+        if (firmware < 16 && frequencyMhz != 0) {
+            throw new IllegalArgumentException("Clock frequency selection requires firmware L16 or newer");
+        }
         ByteBuffer bb = ByteBuffer.allocate(firmware >= 16 ? 6 : 5);
         bb.order(ByteOrder.BIG_ENDIAN);
         bb.put((byte) (GBxCartConstants.DEVICE_CMD.get("CLK_TOGGLE") & 0xFF));
         bb.putInt(count);
-        if (firmware >= 16) bb.put((byte) 0);
+        if (firmware >= 16) bb.put((byte) frequencyMhz);
         return bb.array();
+    }
+
+    static String liveCameraCompatibilityIssue(int firmware, char signature, String name,
+                                               int pcbVersion, int vendorId, int productId) {
+        return liveCameraCompatibilityIssue(firmware, signature, name, pcbVersion,
+                vendorId, productId, null);
+    }
+
+    static String liveCameraCompatibilityIssue(int firmware, char signature, String name,
+                                               int pcbVersion, int vendorId, int productId,
+                                               String usbProduct) {
+        CameraClockProfile profile = resolveCameraClockProfile(name, pcbVersion, vendorId,
+                productId, usbProduct);
+        if (profile == CameraClockProfile.GBFLASH_V13A_LEGACY) {
+            return null;
+        }
+        if (profile == CameraClockProfile.UNSUPPORTED) {
+            return "This GBxCart RW board revision does not expose a connected CLK pin (PCB version "
+                    + pcbVersion + ")";
+        }
+        if (firmware < 16 || signature != 'L') {
+            return "Live camera requires LK firmware L16 or newer; detected "
+                    + (signature == 0 ? "unknown" : signature) + firmware;
+        }
+        return null;
+    }
+
+    static CameraClockProfile resolveCameraClockProfile(String name, int pcbVersion,
+                                                        int vendorId, int productId,
+                                                        String usbProduct) {
+        String identity = ((name == null ? "" : name) + " "
+                + (usbProduct == null ? "" : usbProduct)).toLowerCase(Locale.ROOT);
+        boolean identifiesGbFlash = identity.contains("gbflash");
+        boolean gbFlashUsbId = vendorId == CameraUsbDevices.GBFLASH_CDC_VENDOR_ID
+                && productId == CameraUsbDevices.GBFLASH_CDC_PRODUCT_ID;
+        boolean ch340UsbId = vendorId == 0x1A86 && productId == 0x7523;
+        if (identifiesGbFlash && (gbFlashUsbId || ch340UsbId)
+                && (pcbVersion == 13 || identity.contains("v1.3a") || identity.contains("v1.3 a"))) {
+            return CameraClockProfile.GBFLASH_V13A_LEGACY;
+        }
+        if (gbFlashUsbId || identifiesGbFlash && ch340UsbId) {
+            return CameraClockProfile.GBFLASH_L16;
+        }
+        if (CameraUsbDevices.isGameBub(vendorId, productId)) {
+            return CameraClockProfile.GAME_BUB_L16;
+        }
+        if (CameraUsbDevices.isJoeyJr(vendorId, productId)) {
+            return CameraClockProfile.JOEY_JR_L16;
+        }
+        if (ch340UsbId) {
+            return pcbVersion == 5 || pcbVersion == 6 || pcbVersion == 101
+                    ? CameraClockProfile.GBXCART_RW_L16 : CameraClockProfile.UNSUPPORTED;
+        }
+        return CameraClockProfile.GENERIC_LK_L16;
+    }
+
+    public static String liveCameraCompatibilityIssue(UsbSerialPort port) {
+        android.hardware.usb.UsbDevice device = port == null || port.getDriver() == null
+                ? null : port.getDriver().getDevice();
+        int vendorId = device == null ? -1 : device.getVendorId();
+        int productId = device == null ? -1 : device.getProductId();
+        String usbProduct = device == null ? null : device.getProductName();
+        return liveCameraCompatibilityIssue(firmwareVersion, firmwareSignature, deviceName,
+                firmwarePcbVersion, vendorId, productId, usbProduct);
     }
 
     private static void prepareCameraRegisterBank(UsbSerialPort port, Context context) throws Exception {
         writeRomRegister(0x0000, 0x0A, port, context);
         writeRomRegister(0x4000, 0x10, port, context);
+    }
+
+    static CameraClockProfile cameraClockProfile(UsbSerialPort port) {
+        android.hardware.usb.UsbDevice device = port == null || port.getDriver() == null
+                ? null : port.getDriver().getDevice();
+        int vendorId = device == null ? -1 : device.getVendorId();
+        int productId = device == null ? -1 : device.getProductId();
+        String usbProduct = device == null ? null : device.getProductName();
+        return resolveCameraClockProfile(deviceName, firmwarePcbVersion,
+                vendorId, productId, usbProduct);
     }
 
     static int cameraCaptureClockCount(LiveCameraSettings settings) {
@@ -940,6 +1053,8 @@ public class GBxCartCommands {
     private static byte[] captureLiveCameraFrame(UsbSerialPort port, Context context, LiveCameraSettings settings,
                                                   byte[] previousParameters, byte[] previousDither,
                                                   int captureNumber) throws Exception {
+        CameraClockProfile clockProfile = cameraClockProfile(port);
+        boolean usesClockPolling = clockProfile.clockTogglesPerPoll > 0;
         LiveCameraSettings constrained = settings.constrain();
         DiagnosticSession.setCameraStage("capture_setup");
         prepareCameraRegisterBank(port, context);
@@ -953,12 +1068,23 @@ public class GBxCartCommands {
         }
         int exposureRegister = constrained.exposureMicroseconds >> 4;
         if (captureNumber <= 3) {
-            diagnostic(Log.INFO, "Camera", "Capture " + captureNumber + " trigger=0x01, exposureRegister="
-                + exposureRegister + ", clockTogglesPerPoll="
-                + CAMERA_CLOCK_TOGGLES_PER_POLL, null);
+            diagnostic(Log.INFO, "Camera", "Capture " + captureNumber
+                    + " profile=" + clockProfile.name()
+                    + ", trigger=0x" + String.format(Locale.ROOT, "%02X", clockProfile.triggerValue)
+                    + ", exposureRegister=" + exposureRegister
+                    + ", clockToggles=" + (usesClockPolling
+                    ? clockProfile.clockTogglesPerPoll + " per poll"
+                    : cameraCaptureClockCount(constrained))
+                    + ", clockFrequencyMHz=" + (clockProfile.clockFrequencyMhz == 0
+                    ? "max" : clockProfile.clockFrequencyMhz), null);
         }
         DiagnosticSession.setCameraStage("capture_trigger");
-        writeSramWindow(0xA000, new byte[] {0x01}, port, context);
+        writeSramWindow(0xA000, new byte[] {(byte) clockProfile.triggerValue},
+                port, context);
+        if (!usesClockPolling) {
+            DiagnosticSession.setCameraStage("camera_clock_generation");
+            toggleClock(cameraCaptureClockCount(constrained), clockProfile.clockFrequencyMhz, port);
+        }
 
         long captureStartedAt = android.os.SystemClock.elapsedRealtime();
         long deadline = captureStartedAt + CAMERA_TIMEOUT;
@@ -993,8 +1119,12 @@ public class GBxCartCommands {
                         + getGainLabel(constrained.gainIndex) + ", voltageMv="
                         + constrained.voltageOutMillivolts + ")");
             }
-            DiagnosticSession.setCameraStage("camera_clock_generation");
-            toggleClock(CAMERA_CLOCK_TOGGLES_PER_POLL, port);
+            if (usesClockPolling) {
+                DiagnosticSession.setCameraStage("camera_clock_generation");
+                toggleClock(clockProfile.clockTogglesPerPoll, clockProfile.clockFrequencyMhz, port);
+            } else {
+                Thread.sleep(100L);
+            }
         }
         if (captureNumber <= 3) {
             diagnostic(Log.INFO, "Camera", "Capture " + captureNumber + " completed with status=0x"
@@ -1073,6 +1203,40 @@ public class GBxCartCommands {
                 }
             }
         }
+    }
+
+    static String cameraFrameDiagnostics(byte[] frame) {
+        if (frame.length != CAMERA_LIVE_FRAME_SIZE) {
+            throw new IllegalArgumentException("Invalid live camera frame size");
+        }
+        boolean[] seenValues = new boolean[256];
+        int uniqueValues = 0;
+        int zeroBytes = 0;
+        CRC32 frameCrc = new CRC32();
+        frameCrc.update(frame);
+
+        StringBuilder bands = new StringBuilder();
+        int bandSize = CAMERA_LIVE_FRAME_SIZE / 8;
+        for (int band = 0; band < 8; band++) {
+            int offset = band * bandSize;
+            CRC32 bandCrc = new CRC32();
+            bandCrc.update(frame, offset, bandSize);
+            if (band > 0) bands.append(',');
+            bands.append(String.format(Locale.ROOT, "%08X", bandCrc.getValue()));
+        }
+        for (byte value : frame) {
+            int unsignedValue = value & 0xFF;
+            if (!seenValues[unsignedValue]) {
+                seenValues[unsignedValue] = true;
+                uniqueValues++;
+            }
+            if (unsignedValue == 0) zeroBytes++;
+        }
+        return "bytes=" + frame.length
+                + ", crc32=" + String.format(Locale.ROOT, "%08X", frameCrc.getValue())
+                + ", uniqueByteValues=" + uniqueValues
+                + ", zeroBytes=" + zeroBytes
+                + ", bandCrc32=" + bands;
     }
 
     private static String frameStats(byte[] frame, int frameCount) {
@@ -1342,11 +1506,15 @@ public class GBxCartCommands {
                             }
                             throw error;
                         }
-                        if (captureNumber <= 3) {
+                        if (captureNumber <= 10) {
                         String frameComparison = previousFrame == null ? "not_available"
                             : Boolean.toString(Arrays.equals(previousFrame, frame));
-                        DiagnosticSession.recordLog("Camera", "Frame " + captureNumber + " read " + frame.length
-                            + " byte(s); identicalToPrevious=" + frameComparison);
+                        DiagnosticSession.recordLog("Camera", "Frame " + captureNumber
+                                + "; identicalToPrevious=" + frameComparison + "; "
+                                + cameraFrameDiagnostics(frame)
+                                + "; exposureUs=" + settings.exposureMicroseconds
+                                + ", gain=" + getGainLabel(settings.gainIndex)
+                                + ", voltageMv=" + settings.voltageOutMillivolts);
                         }
                         previousFrame = frame;
                     long captureTimestampNanos = android.os.SystemClock.elapsedRealtimeNanos();

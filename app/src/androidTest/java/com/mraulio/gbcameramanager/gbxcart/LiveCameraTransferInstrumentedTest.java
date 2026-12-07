@@ -62,25 +62,27 @@ public class LiveCameraTransferInstrumentedTest {
     }
 
     @Test
-    public void pollsWithShortClockStepsUntilTheCameraIsReady() throws Exception {
+    public void generatesExposureDerivedClockSequenceBeforePollingUntilReady() throws Exception {
         FakePort fake = new FakePort();
         fake.busyPolls = 2;
         Field firmware = GBxCartCommands.class.getDeclaredField("firmwareVersion");
         firmware.setAccessible(true);
         int previous = firmware.getInt(null);
-        firmware.setInt(null, 15);
+        firmware.setInt(null, 16);
         try {
             GBxCartCommands.LiveCameraSettings settings = GBxCartCommands.LiveCameraSettings.defaultSettings();
             Method capture = GBxCartCommands.class.getDeclaredMethod("captureLiveCameraFrame",
                     UsbSerialPort.class, Context.class, GBxCartCommands.LiveCameraSettings.class,
-                    byte[].class, byte[].class);
+                    byte[].class, byte[].class, int.class);
             capture.setAccessible(true);
             byte[] frame = (byte[]) capture.invoke(null, fake.port(), null, settings,
-                    settings.toParameterRegisters(), settings.createDitherPatternRegisters());
+                    settings.toParameterRegisters(), settings.createDitherPatternRegisters(), 1);
             assertEquals(GBxCartCommands.CAMERA_LIVE_FRAME_SIZE, frame.length);
             assertEquals(3, fake.statusReads);
-            assertEquals(2, fake.clockSteps.size());
-            for (int step : fake.clockSteps) assertTrue(step > 0 && step <= 35000);
+            assertEquals(1, fake.clockSteps.size());
+            assertEquals(GBxCartCommands.cameraCaptureClockCount(settings), (int) fake.clockSteps.get(0));
+            assertEquals(1, (int) fake.clockFrequencies.get(0));
+            assertEquals(0x03, fake.cameraTriggerValue);
         } finally {
             firmware.setInt(null, previous);
         }
@@ -110,9 +112,12 @@ public class LiveCameraTransferInstrumentedTest {
         boolean ack;
         boolean failAck;
         boolean waitingForSramData;
+        int sramWriteAddress;
+        int cameraTriggerValue = -1;
         int busyPolls;
         int statusReads;
         final List<Integer> clockSteps = new ArrayList<>();
+        final List<Integer> clockFrequencies = new ArrayList<>();
 
         UsbSerialPort port() {
             return (UsbSerialPort) Proxy.newProxyInstance(UsbSerialPort.class.getClassLoader(),
@@ -122,6 +127,9 @@ public class LiveCameraTransferInstrumentedTest {
                             int command = data[0] & 0xff;
                             if (waitingForSramData) {
                                 waitingForSramData = false;
+                                if (sramWriteAddress == 0xA000) {
+                                    cameraTriggerValue = data[0] & 0xff;
+                                }
                                 ack = true;
                             } else if (command == GBxCartConstants.DEVICE_CMD.get("SET_VARIABLE")) {
                                 ByteBuffer buffer = ByteBuffer.wrap(data);
@@ -130,6 +138,7 @@ public class LiveCameraTransferInstrumentedTest {
                                 int value = buffer.getInt(6);
                                 if (width == 4 && variable == 0) {
                                     address = value;
+                                    sramWriteAddress = value;
                                     addressWrites++;
                                 } else if (width == 2 && variable == 0) {
                                     transferSize = value;
@@ -144,6 +153,7 @@ public class LiveCameraTransferInstrumentedTest {
                                 waitingForSramData = true;
                             } else if (command == GBxCartConstants.DEVICE_CMD.get("CLK_TOGGLE")) {
                                 clockSteps.add(ByteBuffer.wrap(data, 1, 4).getInt());
+                                if (data.length > 5) clockFrequencies.add(data[5] & 0xff);
                                 ack = true;
                             }
                             return null;
@@ -166,6 +176,7 @@ public class LiveCameraTransferInstrumentedTest {
                             return count;
                         }
                         if (method.getName().equals("purgeHwBuffers")) return null;
+                        if (method.getName().equals("getDriver")) return null;
                         throw new UnsupportedOperationException(method.getName());
                     });
         }

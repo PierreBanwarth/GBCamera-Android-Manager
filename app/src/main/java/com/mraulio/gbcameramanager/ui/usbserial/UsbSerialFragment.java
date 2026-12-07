@@ -25,8 +25,11 @@ import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Paint;
+import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
+import android.hardware.usb.UsbEndpoint;
+import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
 import android.hardware.camera2.CameraAccessException;
 import android.net.Uri;
@@ -1128,16 +1131,24 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
         try {
             connect();
+            UsbDevice device = pendingPermissionDevice;
+            if (device == null) {
+                throw new IllegalStateException("USB device disappeared before serial-port probing");
+            }
             if (usbIoManager != null) {
                 usbIoManager.stop();
                 usbIoManager = null;
             }
             List<UsbSerialPort> portsToProbe = gbxCandidatePorts.isEmpty()
                     ? Collections.singletonList(port) : gbxCandidatePorts;
+            recordUsbSerialPortMappings(device, portsToProbe);
             boolean firmwareIdentified = false;
             for (int index = 0; index < portsToProbe.size(); index++) {
                 UsbSerialPort candidate = portsToProbe.get(index);
                 try {
+                    if (index > 0) {
+                        reopenUsbConnectionForProbe(device, index);
+                    }
                     if (port != candidate) {
                         if (port != null && port.isOpen()) port.close();
                         candidate.open(connection);
@@ -1169,7 +1180,21 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 }
             }
             if (!firmwareIdentified) {
+                DiagnosticSession.recordLog("USB", "Firmware probe exhausted "
+                        + portsToProbe.size() + " CDC serial port(s)");
+                if (connection != null) {
+                    connection.close();
+                    connection = null;
+                }
                 throw new IOException(getString(R.string.gbx_firmware_identification_failed));
+            }
+            if (actionOnPermission == PendingUsbAction.GBX_LIVE_CAMERA) {
+                String compatibilityIssue = GBxCartCommands.liveCameraCompatibilityIssue(port);
+                if (compatibilityIssue != null) {
+                    DiagnosticSession.setCameraStage("live_camera_compatibility_check");
+                    DiagnosticSession.recordLog("Camera", "Live camera blocked: " + compatibilityIssue);
+                    throw new IOException(compatibilityIssue);
+                }
             }
             DiagnosticSession.setSerialStatus("connected; firmware identified");
             DiagnosticSession.recordLog("USB", "GBxCart firmware identified: " + GBxCartCommands.deviceName);
@@ -1198,6 +1223,59 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             tv.append("\nError in CONNECT\n" + e);
             Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
             return false;
+        }
+    }
+
+    private void reopenUsbConnectionForProbe(UsbDevice device, int portIndex) throws IOException {
+        if (port != null && port.isOpen()) {
+            port.close();
+        }
+        if (connection != null) {
+            connection.close();
+            connection = null;
+        }
+        connection = manager.openDevice(device);
+        if (connection == null) {
+            throw new IOException("Could not reopen USB device before probing CDC port " + (portIndex + 1));
+        }
+        DiagnosticSession.recordLog("USB", "Opened a fresh USB device connection for CDC port "
+                + (portIndex + 1));
+    }
+
+    private void recordUsbSerialPortMappings(UsbDevice device, List<UsbSerialPort> ports) {
+        List<Integer> controlInterfaces = new ArrayList<>();
+        List<Integer> dataInterfaces = new ArrayList<>();
+        for (int index = 0; index < device.getInterfaceCount(); index++) {
+            UsbInterface usbInterface = device.getInterface(index);
+            int interfaceClass = usbInterface.getInterfaceClass();
+            int subclass = usbInterface.getInterfaceSubclass();
+            if (interfaceClass == UsbConstants.USB_CLASS_COMM && subclass == 2) {
+                controlInterfaces.add(usbInterface.getId());
+            } else if (interfaceClass == UsbConstants.USB_CLASS_CDC_DATA) {
+                dataInterfaces.add(usbInterface.getId());
+            }
+
+            StringBuilder details = new StringBuilder("Interface ").append(usbInterface.getId())
+                    .append(": class=").append(interfaceClass)
+                    .append(", subclass=").append(subclass)
+                    .append(", endpoints=");
+            for (int endpointIndex = 0; endpointIndex < usbInterface.getEndpointCount(); endpointIndex++) {
+                UsbEndpoint endpoint = usbInterface.getEndpoint(endpointIndex);
+                if (endpointIndex > 0) details.append('|');
+                details.append("0x").append(Integer.toHexString(endpoint.getAddress()))
+                        .append("/type=").append(endpoint.getType())
+                        .append("/maxPacket=").append(endpoint.getMaxPacketSize());
+            }
+            DiagnosticSession.recordLog("USB", details.toString());
+        }
+
+        for (int index = 0; index < ports.size(); index++) {
+            String controlId = index < controlInterfaces.size()
+                    ? Integer.toString(controlInterfaces.get(index)) : "unknown";
+            String dataId = index < dataInterfaces.size()
+                    ? Integer.toString(dataInterfaces.get(index)) : "unknown";
+            DiagnosticSession.recordLog("USB", "CDC port " + (index + 1)
+                    + " ordinal interface candidate: control=" + controlId + ", data=" + dataId);
         }
     }
 

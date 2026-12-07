@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.18 - 2026-12-07
+
+### Improved
+- Reopen the USB device connection between serial-port probes so composite CDC interfaces are tested independently.
+- Record CDC port-to-interface mappings and endpoint details in diagnostics.
+- Compare the first ten live-camera frames and log checksums for the full frame and eight frame bands without storing image data.
+- Match FlashGBX's live-camera trigger, exposure-derived clock count and default 1 MHz clock rate.
+- Require LK firmware L16 or newer and reject GBxCart RW board revisions without a connected CLK pin for live camera.
+- Preserve the 1.4.16 trigger and clock-polling sequence for the identified GBFlash v1.3a configuration.
+- Select and log explicit camera clock profiles for Game Bub, Joey Jr, GBFlash, GBxCart RW board revisions, and generic LK readers.
+
 ## 1.4.16 - 2026-12-07
 
 ### Added
