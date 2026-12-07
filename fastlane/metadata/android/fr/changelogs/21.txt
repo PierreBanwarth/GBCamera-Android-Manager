@@ -1,0 +1,3 @@
+Capturez et exportez des panoramas multi-images avec suivi de l’orientation.
+Ajout d’un diagnostic d’orientation et intégration des panoramas dans la galerie.
+Amélioration des diagnostics de la caméra en direct et des commandes USB.

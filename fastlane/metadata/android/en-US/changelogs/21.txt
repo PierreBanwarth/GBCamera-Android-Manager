@@ -1,0 +1,3 @@
+Capture and export multi-frame panorama sessions with device-orientation tracking.
+Add an orientation diagnostic view and integrate panoramas into the gallery.
+Expand live-camera diagnostics and refine USB camera controls.

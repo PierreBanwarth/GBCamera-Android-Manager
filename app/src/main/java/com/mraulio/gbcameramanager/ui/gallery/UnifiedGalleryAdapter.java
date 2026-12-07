@@ -56,26 +56,27 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
     public long getItemId(int position) {
         GalleryTimeline.Item item = getItem(position);
         if (item.isSessionHeader()) return item.sessionId.hashCode();
+        if (item.isPanoramaImage()) return item.panoramaUri.hashCode();
         return item.isVideo() ? item.video.name.hashCode() : item.photoIndex;
     }
 
     @Override
     public int getViewTypeCount() {
-        return 6;
+        return 7;
     }
 
     @Override
     public int getItemViewType(int position) {
         GalleryTimeline.Item item = getItem(position);
-        return item.isSessionGap() ? 5 : item.isSessionHeaderFiller() ? 4
+        return item.isPanoramaImage() ? 6 : item.isSessionGap() ? 5 : item.isSessionHeaderFiller() ? 4
             : item.isSpacer() ? 3 : item.isSessionHeader() ? 2 : item.isVideo() ? 1 : 0;
     }
 
     @Override
     public boolean isEnabled(int position) {
         GalleryTimeline.Item item = getItem(position);
-        return item.isSessionHeader()
-            || !item.isSpacer() && !item.isSessionHeaderFiller() && !item.isSessionGap();
+        if (item.isSessionHeader()) return !item.isPanoramaSession();
+        return !item.isSpacer() && !item.isSessionHeaderFiller() && !item.isSessionGap();
     }
 
     @Override
@@ -111,6 +112,25 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
             int height = Math.round(SESSION_HEADER_ROW_HEIGHT_DP * context.getResources().getDisplayMetrics().density);
             row.setLayoutParams(new AbsListView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, height));
             row.setContentDescription(context.getString(R.string.gallery_session_separator, item.headerTitle));
+            return row;
+        }
+        if (item.isPanoramaImage()) {
+            View row = convertView == null
+                    ? LayoutInflater.from(context).inflate(R.layout.gallery_panorama_tile, parent, false)
+                    : convertView;
+            ImageView thumbnail = row.findViewById(R.id.galleryPanoramaThumbnail);
+            TextView label = row.findViewById(R.id.galleryPanoramaLabel);
+            label.setText(R.string.panorama_gallery_badge);
+            thumbnail.setImageBitmap(item.thumbnail);
+            int tileHeight = mediaThumbnailHeight();
+            ViewGroup.LayoutParams thumbnailLayout = thumbnail.getLayoutParams();
+            if (thumbnailLayout.height != tileHeight) {
+                thumbnailLayout.height = tileHeight;
+                thumbnail.setLayoutParams(thumbnailLayout);
+            }
+            setMediaRowHeight(row, position, parent);
+            row.setContentDescription(context.getString(R.string.panorama_gallery_preview,
+                    item.headerTitle == null ? context.getString(R.string.menu_camera) : item.headerTitle));
             return row;
         }
         if (!item.isVideo()) {

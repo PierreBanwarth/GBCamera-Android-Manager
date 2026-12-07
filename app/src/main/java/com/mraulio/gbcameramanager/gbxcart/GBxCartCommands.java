@@ -54,6 +54,7 @@ public class GBxCartCommands {
     private static final int TIMEOUT = 2000;
         private static final int CAMERA_TIMEOUT = 10000;
         private static final int CAMERA_READ_CHUNK_SIZE = 64;
+        private static final int CAMERA_CLOCK_TOGGLES_PER_POLL = 35000;
             private static final int CAMERA_LIVE_FRAME_ADDRESS = 0xA100;
             public static final int CAMERA_LIVE_FRAME_SIZE = 16 * 14 * 16;
         public static final int CAMERA_LIVE_FRAME_WIDTH = 128;
@@ -906,17 +907,17 @@ public class GBxCartCommands {
             writeSramWindow(0xA006, dither, port, context);
         }
         int exposureRegister = constrained.exposureMicroseconds >> 4;
-        int clockCount = cameraCaptureClockCount(constrained);
         if (captureNumber <= 3) {
-            DiagnosticSession.recordLog("Camera", "Capture " + captureNumber + " trigger=0x03, exposureRegister="
-                    + exposureRegister + ", clockPulses=" + clockCount);
+            diagnostic(Log.INFO, "Camera", "Capture " + captureNumber + " trigger=0x01, exposureRegister="
+                + exposureRegister + ", clockTogglesPerPoll="
+                + CAMERA_CLOCK_TOGGLES_PER_POLL, null);
         }
         DiagnosticSession.setCameraStage("capture_trigger");
-        writeSramWindow(0xA000, new byte[] {0x03}, port, context);
-        DiagnosticSession.setCameraStage("camera_clock_generation");
-        toggleClock(clockCount, port);
+        writeSramWindow(0xA000, new byte[] {0x01}, port, context);
 
-        long deadline = System.currentTimeMillis() + CAMERA_TIMEOUT;
+        long captureStartedAt = android.os.SystemClock.elapsedRealtime();
+        long deadline = captureStartedAt + CAMERA_TIMEOUT;
+        long nextBusyLogAt = captureStartedAt + 1000L;
         int statusReadCount = 0;
         byte status;
         while (true) {
@@ -929,15 +930,31 @@ public class GBxCartCommands {
             if ((status & 0x01) == 0) {
                 break;
             }
-            if (System.currentTimeMillis() >= deadline) {
-                throw new IOException("Timed out waiting for Game Boy Camera capture, status 0x" + Integer.toHexString(status & 0xFF));
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now >= nextBusyLogAt) {
+                diagnostic(Log.WARN, "Camera", "Capture " + captureNumber + " still busy after "
+                        + (now - captureStartedAt) + " ms: status=0x"
+                        + String.format(Locale.ROOT, "%02X", status & 0xFF)
+                        + ", statusReads=" + statusReadCount + ", exposureUs="
+                        + constrained.exposureMicroseconds + ", gain=" + getGainLabel(constrained.gainIndex)
+                        + ", voltageMv=" + constrained.voltageOutMillivolts, null);
+                nextBusyLogAt = now + 1000L;
             }
-            Thread.sleep(10);
+            if (now >= deadline) {
+                throw new IOException("Camera capture " + captureNumber + " timed out after "
+                        + (now - captureStartedAt) + " ms; camera remained busy with status 0x"
+                        + String.format(Locale.ROOT, "%02X", status & 0xFF) + " after " + statusReadCount
+                        + " reads (exposureUs=" + constrained.exposureMicroseconds + ", gain="
+                        + getGainLabel(constrained.gainIndex) + ", voltageMv="
+                        + constrained.voltageOutMillivolts + ")");
+            }
+            DiagnosticSession.setCameraStage("camera_clock_generation");
+            toggleClock(CAMERA_CLOCK_TOGGLES_PER_POLL, port);
         }
         if (captureNumber <= 3) {
-            DiagnosticSession.recordLog("Camera", "Capture " + captureNumber + " completed with status=0x"
+            diagnostic(Log.INFO, "Camera", "Capture " + captureNumber + " completed with status=0x"
                     + String.format(Locale.ROOT, "%02X", status & 0xFF) + " after " + statusReadCount
-                    + " status read(s)");
+                + " status read(s)", null);
         }
 
         DiagnosticSession.setCameraStage("frame_bank_select");
@@ -1098,6 +1115,9 @@ public class GBxCartCommands {
         public final LiveCameraSettings settings;
         public final LivePalette palette;
         public final LiveEffect effect;
+        public final String captureRequestId;
+        public final long captureTimestampNanos;
+        public final String captureError;
 
         public LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount, LiveCameraSettings settings) {
             this(bitmap, frame, status, frameCount, settings, null);
@@ -1108,6 +1128,12 @@ public class GBxCartCommands {
         }
 
         public LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount, LiveCameraSettings settings, LivePalette palette, LiveEffect effect) {
+            this(bitmap, frame, status, frameCount, settings, palette, effect, null, 0L, null);
+        }
+
+        private LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount,
+                                   LiveCameraSettings settings, LivePalette palette, LiveEffect effect,
+                                   String captureRequestId, long captureTimestampNanos, String captureError) {
             this.bitmap = bitmap;
             this.frame = frame;
             this.status = status;
@@ -1115,6 +1141,22 @@ public class GBxCartCommands {
             this.settings = settings;
             this.palette = palette;
             this.effect = effect;
+            this.captureRequestId = captureRequestId;
+            this.captureTimestampNanos = captureTimestampNanos;
+            this.captureError = captureError;
+        }
+
+        private static LiveCameraProgress captureResult(String requestId, byte[] frame,
+                                                        LiveCameraSettings settings, LivePalette palette,
+                                                        int frameCount, long captureTimestampNanos) {
+            return new LiveCameraProgress(null, frame, "Panorama frame captured", frameCount,
+                    settings, palette, null, requestId, captureTimestampNanos, null);
+        }
+
+        private static LiveCameraProgress captureFailure(String requestId, String error,
+                                                        LiveCameraSettings settings, int frameCount) {
+            return new LiveCameraProgress(null, null, "Panorama frame capture failed", frameCount,
+                    settings, null, null, requestId, 0L, error);
         }
     }
 
@@ -1129,6 +1171,9 @@ public class GBxCartCommands {
         private final AtomicBoolean previewScheduled = new AtomicBoolean();
         private volatile boolean previewClosed;
         private volatile RuntimeException previewFailure;
+        private String pendingCaptureRequestId;
+        private String activeCaptureRequestId;
+        private String outstandingCaptureRequestId;
         private TemporalTrail previewTrail;
         private LiveEffect previewEffect;
         private final int[] previewPixels = new int[CAMERA_LIVE_FRAME_WIDTH * CAMERA_LIVE_FRAME_HEIGHT];
@@ -1160,6 +1205,42 @@ public class GBxCartCommands {
             this.settingsController = settingsController;
             this.progressListener = progressListener;
             this.recording = recording;
+        }
+
+        public synchronized boolean requestNextCapture(String requestId) {
+            if (requestId == null || requestId.isEmpty() || previewClosed
+                    || outstandingCaptureRequestId != null) return false;
+            pendingCaptureRequestId = requestId;
+            outstandingCaptureRequestId = requestId;
+            return true;
+        }
+
+        public synchronized void acknowledgeCaptureRequest(String requestId) {
+            if (requestId == null || !requestId.equals(outstandingCaptureRequestId)) return;
+            pendingCaptureRequestId = null;
+            activeCaptureRequestId = null;
+            outstandingCaptureRequestId = null;
+        }
+
+        private synchronized String takePendingCaptureRequest() {
+            String requestId = pendingCaptureRequestId;
+            pendingCaptureRequestId = null;
+            activeCaptureRequestId = requestId;
+            return requestId;
+        }
+
+        private synchronized String takeUnfinishedCaptureRequest() {
+            String requestId = activeCaptureRequestId != null
+                    ? activeCaptureRequestId : pendingCaptureRequestId;
+            activeCaptureRequestId = null;
+            pendingCaptureRequestId = null;
+            return requestId;
+        }
+
+        private synchronized void finishCaptureDelivery(String requestId) {
+            if (requestId != null && requestId.equals(activeCaptureRequestId)) {
+                activeCaptureRequestId = null;
+            }
         }
 
         @Override
@@ -1196,8 +1277,26 @@ public class GBxCartCommands {
                         settings = renderSettingsFromExposure(settings.withExposure(MIN_EXPOSURE_MICROSECONDS), autoSession);
                     }
                         int captureNumber = frameCount + 1;
-                        byte[] frame = captureLiveCameraFrame(port, context, settings, previousParameters,
-                            previousDither, captureNumber);
+                        String captureRequestId = takePendingCaptureRequest();
+                        if (captureNumber <= 3) {
+                            diagnostic(Log.INFO, "Camera", "Starting capture " + captureNumber
+                                    + ": exposureUs=" + settings.exposureMicroseconds
+                                    + ", gain=" + getGainLabel(settings.gainIndex)
+                                    + ", voltageMv=" + settings.voltageOutMillivolts
+                                    + ", auto=" + automatic, null);
+                        }
+                        byte[] frame;
+                        try {
+                            frame = captureLiveCameraFrame(port, context, settings, previousParameters,
+                                    previousDither, captureNumber);
+                        } catch (Exception error) {
+                            if (captureRequestId != null) {
+                                publishProgress(LiveCameraProgress.captureFailure(captureRequestId,
+                                        error.toString(), settings, frameCount));
+                                finishCaptureDelivery(captureRequestId);
+                            }
+                            throw error;
+                        }
                         if (captureNumber <= 3) {
                         String frameComparison = previousFrame == null ? "not_available"
                             : Boolean.toString(Arrays.equals(previousFrame, frame));
@@ -1205,7 +1304,8 @@ public class GBxCartCommands {
                             + " byte(s); identicalToPrevious=" + frameComparison);
                         }
                         previousFrame = frame;
-                    long captureTimeUs = android.os.SystemClock.elapsedRealtimeNanos() / 1000;
+                    long captureTimestampNanos = android.os.SystemClock.elapsedRealtimeNanos();
+                    long captureTimeUs = captureTimestampNanos / 1000;
                     long captureIntervalUs = previousCaptureTimeUs < 0 ? 0 : captureTimeUs - previousCaptureTimeUs;
                     previousCaptureTimeUs = captureTimeUs;
                     previousParameters = settings.toParameterRegisters();
@@ -1220,6 +1320,12 @@ public class GBxCartCommands {
                     }
                     LivePalette palette = settingsController.getPalette();
                     recording.onFrame(frame, palette, captureTimeUs);
+                    if (captureRequestId != null) {
+                        publishProgress(LiveCameraProgress.captureResult(captureRequestId,
+                                Arrays.copyOf(frame, frame.length), settings, palette, frameCount,
+                                captureTimestampNanos));
+                        finishCaptureDelivery(captureRequestId);
+                    }
                     String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f capture FPS", fps);
                     if (automatic) {
                         settings = adjustLiveCameraSettings(frame, settings, autoSession, captureIntervalUs).constrain();
@@ -1237,6 +1343,11 @@ public class GBxCartCommands {
                 Log.e(TAG, "Live camera failed", e);
                 publishProgress(new LiveCameraProgress(null, null, "GBxCart live camera error: " + e, frameCount, settings));
             } finally {
+                String unfinishedCaptureRequest = takeUnfinishedCaptureRequest();
+                if (unfinishedCaptureRequest != null) {
+                    publishProgress(LiveCameraProgress.captureFailure(unfinishedCaptureRequest,
+                            "Live camera stopped before the requested frame completed", settings, frameCount));
+                }
                 synchronized (this) {
                     previewClosed = true;
                     pendingPreview.set(null);

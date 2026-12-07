@@ -218,6 +218,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
         StaticValues.db = Room.databaseBuilder(getApplicationContext(),
                         AppDatabase.class, "Database")
+            .addMigrations(AppDatabase.MIGRATION_9_10)
                 .build();
         AutomaticBackupScheduler.configure(this, AutomaticBackupScheduler.preferences(this)
                 .getBoolean(AutomaticBackupScheduler.ENABLED, true));

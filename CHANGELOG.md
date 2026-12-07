@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.4.13 - 2026-12-07
+
+### Added
+- Capture and export multi-frame panorama sessions with device-orientation tracking.
+- Add an orientation diagnostic view for panorama setup.
+
+### Improved
+- Integrate panorama sessions into the gallery timeline and panorama export flow.
+- Expand live-camera diagnostics and refine USB camera controls.
+
 ## 1.4.12 - 2026-12-07
 
 ### Improved

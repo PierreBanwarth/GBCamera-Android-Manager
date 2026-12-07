@@ -11,7 +11,7 @@ final class LiveAutoExposure {
     static final int MAX_EXPOSURE_MICROSECONDS = 200_000;
     private static final int[] EXPOSURE_BAND_LIMITS = {768, 32_000, 282_000, 573_000};
     private static final double ACQUIRE_DAMPING = 1.0;
-    private static final double ACQUIRE_MAX_STEP = 6.0;
+    private static final double ACQUIRE_MAX_STEP = 2.0;
     private static final double TRACK_DAMPING = 0.75;
     private static final double TRACK_MAX_STEP = 3.0;
 

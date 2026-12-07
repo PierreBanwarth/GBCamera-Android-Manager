@@ -660,6 +660,100 @@
                 android:textColor="#FFBDBDBD"
                 android:textSize="12sp" />
 
+            <LinearLayout
+                android:id="@+id/layoutPanoramaSession"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="4dp">
+
+                <TextView
+                    android:id="@+id/tvPanoramaStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/panorama_no_session"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/tvPanoramaSource"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/panorama_orientation_waiting"
+                    android:textColor="#FFBDBDBD"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tvPanoramaOrientation"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/panorama_orientation_waiting"
+                    android:textColor="#FFBDBDBD"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/tvPanoramaFrameCount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/panorama_frame_count"
+                    android:textColor="#FFBDBDBD"
+                    android:textSize="12sp" />
+
+                <HorizontalScrollView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="horizontal">
+
+                        <Button
+                            android:id="@+id/btnPanoramaStart"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="@string/panorama_start" />
+
+                        <Button
+                            android:id="@+id/btnPanoramaCalibrate"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="@string/panorama_calibrate"
+                            android:visibility="gone" />
+
+                        <Button
+                            android:id="@+id/btnPanoramaCapture"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="@string/panorama_capture"
+                            android:visibility="gone" />
+
+                        <Button
+                            android:id="@+id/btnPanoramaPause"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="@string/panorama_pause"
+                            android:visibility="gone" />
+
+                        <Button
+                            android:id="@+id/btnPanoramaFinish"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="@string/panorama_finish"
+                            android:visibility="gone" />
+
+                        <Button
+                            android:id="@+id/btnPanoramaCancel"
+                            android:layout_width="wrap_content"
+                            android:layout_height="40dp"
+                            android:text="@string/panorama_cancel"
+                            android:visibility="gone" />
+                    </LinearLayout>
+                </HorizontalScrollView>
+            </LinearLayout>
+
             <Button
                 android:id="@+id/btnLiveCameraRetry"
                 android:layout_width="wrap_content"

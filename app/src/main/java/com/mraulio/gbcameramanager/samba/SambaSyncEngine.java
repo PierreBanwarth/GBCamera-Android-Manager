@@ -73,6 +73,7 @@ final class SambaSyncEngine {
         int uploaded = 0;
         int skipped = 0;
         AppDatabase database = Room.databaseBuilder(context.getApplicationContext(), AppDatabase.class, "Database")
+            .addMigrations(AppDatabase.MIGRATION_9_10)
                 .build();
         try {
             Map<String, GbcPalette> palettes = new HashMap<>();

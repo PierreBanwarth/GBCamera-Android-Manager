@@ -43,6 +43,7 @@ import androidx.navigation.fragment.NavHostFragment;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
+import com.mraulio.gbcameramanager.sessions.PanoramaController;
 
 import android.os.Handler;
 import android.os.Looper;
@@ -95,6 +96,9 @@ import com.mraulio.gbcameramanager.gbxcart.LiveEffect;
 import com.mraulio.gbcameramanager.gbxcart.LiveExposureFormat;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
+import com.mraulio.gbcameramanager.model.PanoramaFrame;
+import com.mraulio.gbcameramanager.model.PanoramaSession;
+import com.mraulio.gbcameramanager.sensor.OrientationTracker;
 import com.mraulio.gbcameramanager.ui.palettes.CustomGridViewAdapterPalette;
 import com.mraulio.gbcameramanager.ui.palettes.PaletteCarouselView;
 import com.mraulio.gbcameramanager.model.ImageData;
@@ -144,6 +148,24 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public static List<byte[]> fullRomFileBytes = new ArrayList<>();
     static TextView tv;
     private Button btnLiveCameraCopyDiagnostics;
+    private TextView tvPanoramaStatus;
+    private TextView tvPanoramaSource;
+    private TextView tvPanoramaOrientation;
+    private TextView tvPanoramaFrameCount;
+    private Button btnPanoramaStart;
+    private Button btnPanoramaCalibrate;
+    private Button btnPanoramaCapture;
+    private Button btnPanoramaPause;
+    private Button btnPanoramaFinish;
+    private Button btnPanoramaCancel;
+    private PanoramaController panoramaController;
+    private PanoramaSession panoramaSession;
+    private Context panoramaAppContext;
+    private int panoramaSavedFrameCount;
+    private String panoramaInitialCaptureSessionId;
+    private boolean panoramaPhotoSaving;
+    private OrientationTracker.Reading latestPanoramaReading;
+    private OrientationTracker.Source panoramaSource = OrientationTracker.Source.UNAVAILABLE;
     private View usbConnectionDot;
     private boolean hasSavedNavigationBarAppearance;
     private int originalNavigationBarColor;
@@ -433,6 +455,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnGbxCartLiveCamera = view.findViewById(R.id.btnGbxCartLiveCamera);
         btnSaveGbxCartLiveCameraFrame = view.findViewById(R.id.btnSaveGbxCartLiveCameraFrame);
         btnRecordGbxCartLiveCamera = view.findViewById(R.id.btnRecordGbxCartLiveCamera);
+        setupPanoramaSessionControls(view);
         btnReadRomName = view.findViewById(R.id.btnReadRom);
         btnReadRam = view.findViewById(R.id.btnReadRam);
         btnReadPicNRec = view.findViewById(R.id.btnReadPicNRec);
@@ -829,9 +852,171 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         return view;
     }
 
+    private void setupPanoramaSessionControls(View view) {
+        tvPanoramaStatus = view.findViewById(R.id.tvPanoramaStatus);
+        tvPanoramaSource = view.findViewById(R.id.tvPanoramaSource);
+        tvPanoramaOrientation = view.findViewById(R.id.tvPanoramaOrientation);
+        tvPanoramaFrameCount = view.findViewById(R.id.tvPanoramaFrameCount);
+        btnPanoramaStart = view.findViewById(R.id.btnPanoramaStart);
+        btnPanoramaCalibrate = view.findViewById(R.id.btnPanoramaCalibrate);
+        btnPanoramaCapture = view.findViewById(R.id.btnPanoramaCapture);
+        btnPanoramaPause = view.findViewById(R.id.btnPanoramaPause);
+        btnPanoramaFinish = view.findViewById(R.id.btnPanoramaFinish);
+        btnPanoramaCancel = view.findViewById(R.id.btnPanoramaCancel);
+        panoramaAppContext = requireContext().getApplicationContext();
+        if (panoramaController == null) {
+            panoramaController = new PanoramaController(panoramaAppContext, StaticValues.db,
+                    new PanoramaController.Listener() {
+                        @Override
+                        public void onSessionChanged(PanoramaSession session, int savedFrameCount) {
+                            panoramaSession = session;
+                            panoramaSavedFrameCount = savedFrameCount;
+                            updatePanoramaControls();
+                            if (session != null && PanoramaSession.STATE_READY.equals(session.getState())
+                                    && savedFrameCount == 0 && gbxCartLiveCameraTask != null
+                                    && !session.getSessionId().equals(panoramaInitialCaptureSessionId)) {
+                                panoramaInitialCaptureSessionId = session.getSessionId();
+                                panoramaController.requestCapture(gbxCartLiveCameraTask);
+                            }
+                        }
+
+                        @Override
+                        public void onOrientationChanged(OrientationTracker.Source source,
+                                                         OrientationTracker.Reading reading,
+                                                         double yawOffset, double pitchOffset,
+                                                         double rollOffset) {
+                            panoramaSource = source;
+                            latestPanoramaReading = reading;
+                            updatePanoramaOrientation(yawOffset, pitchOffset, rollOffset);
+                            updatePanoramaControls();
+                        }
+
+                        @Override
+                        public void onCaptureReady(PanoramaFrame frame, byte[] imageBytes,
+                                                   GBxCartCommands.LivePalette palette,
+                                                   long captureTimestampNanos) {
+                            panoramaPhotoSaving = true;
+                            updatePanoramaControls();
+                            saveLiveCameraPhoto(imageBytes, palette, frame, captureTimestampNanos);
+                        }
+
+                        @Override
+                        public void onPanoramaExported(String location, int frameCount) {
+                            toast(panoramaAppContext, getString(R.string.panorama_canvas_saved,
+                                    frameCount, location));
+                        }
+
+                        @Override
+                        public void onError(String message) {
+                            updatePanoramaControls();
+                            toast(panoramaAppContext, message);
+                        }
+                    });
+        }
+        btnPanoramaStart.setOnClickListener(ignored -> panoramaController.createSession());
+        btnPanoramaCalibrate.setOnClickListener(ignored -> {
+            if (!panoramaController.calibrate()) {
+                toast(panoramaAppContext, getString(R.string.orientation_status_waiting));
+            } else {
+                tvPanoramaStatus.setText(getString(R.string.panorama_session_state, "CALIBRATING"));
+            }
+        });
+        btnPanoramaCapture.setOnClickListener(ignored -> {
+            panoramaController.requestCapture(gbxCartLiveCameraTask);
+            updatePanoramaControls();
+        });
+        btnPanoramaPause.setOnClickListener(ignored -> {
+            if (panoramaSession != null && PanoramaSession.STATE_PAUSED.equals(panoramaSession.getState())) {
+                panoramaController.resumeSession();
+            } else {
+                panoramaController.pause();
+            }
+        });
+        btnPanoramaFinish.setOnClickListener(ignored -> panoramaController.finish());
+        btnPanoramaCancel.setOnClickListener(ignored -> new AlertDialog.Builder(requireContext())
+                .setMessage(R.string.panorama_cancel_confirmation)
+                .setNegativeButton(R.string.cancel, null)
+                .setPositiveButton(R.string.panorama_cancel,
+                        (dialog, which) -> panoramaController.cancel())
+                .show());
+        updatePanoramaControls();
+    }
+
+    private void updatePanoramaOrientation(double yawOffset, double pitchOffset, double rollOffset) {
+        if (tvPanoramaSource == null || tvPanoramaOrientation == null) return;
+        if (panoramaSource == OrientationTracker.Source.UNAVAILABLE) {
+            tvPanoramaSource.setText(R.string.orientation_source_unavailable);
+        } else {
+            String sourceName = panoramaSource.name().toLowerCase(Locale.ROOT).replace('_', ' ');
+            tvPanoramaSource.setText(getString(R.string.orientation_source, sourceName));
+        }
+        if (latestPanoramaReading != null && latestPanoramaReading.calibrating) {
+            tvPanoramaOrientation.setText(R.string.panorama_calibrating_average);
+            return;
+        }
+        if (latestPanoramaReading == null || !latestPanoramaReading.calibrated) {
+            tvPanoramaOrientation.setText(R.string.panorama_orientation_waiting);
+            return;
+        }
+        tvPanoramaOrientation.setText(getString(R.string.panorama_orientation,
+                latestPanoramaReading.yawDegrees + yawOffset,
+                latestPanoramaReading.pitchDegrees + pitchOffset,
+                latestPanoramaReading.rollDegrees + rollOffset)
+                + " · " + getString(latestPanoramaReading.stable
+                ? R.string.orientation_stable : R.string.orientation_moving));
+    }
+
+    private void updatePanoramaControls() {
+        if (tvPanoramaStatus == null) return;
+        boolean hasSession = panoramaSession != null;
+        String state = hasSession ? panoramaSession.getState() : null;
+        boolean terminal = PanoramaSession.STATE_COMPLETED.equals(state)
+                || PanoramaSession.STATE_FAILED.equals(state)
+                || PanoramaSession.STATE_CANCELLED.equals(state);
+        boolean active = hasSession && !terminal;
+        boolean paused = PanoramaSession.STATE_PAUSED.equals(state);
+        boolean calibrating = PanoramaSession.STATE_CALIBRATING.equals(state);
+        boolean ready = PanoramaSession.STATE_READY.equals(state);
+        boolean pendingCapture = panoramaController != null && panoramaController.hasPendingCapture();
+
+        tvPanoramaStatus.setText(hasSession
+                ? getString(R.string.panorama_session_state, state)
+                : getString(R.string.panorama_no_session));
+        if (tvPanoramaFrameCount != null) {
+            tvPanoramaFrameCount.setText(getString(R.string.panorama_frame_count, panoramaSavedFrameCount));
+        }
+        if (btnPanoramaStart != null) btnPanoramaStart.setVisibility(active ? View.GONE : View.VISIBLE);
+        if (btnPanoramaCalibrate != null) {
+            btnPanoramaCalibrate.setVisibility(calibrating ? View.VISIBLE : View.GONE);
+            btnPanoramaCalibrate.setEnabled(panoramaSource != OrientationTracker.Source.UNAVAILABLE
+                    && (latestPanoramaReading == null || !latestPanoramaReading.calibrating));
+        }
+        if (btnPanoramaCapture != null) {
+            btnPanoramaCapture.setVisibility(ready ? View.VISIBLE : View.GONE);
+            btnPanoramaCapture.setEnabled(ready && !pendingCapture && !panoramaPhotoSaving
+                    && latestPanoramaReading != null && latestPanoramaReading.calibrated
+                    && gbxCartLiveCameraTask != null);
+        }
+        if (btnPanoramaPause != null) {
+            btnPanoramaPause.setVisibility(active ? View.VISIBLE : View.GONE);
+            btnPanoramaPause.setText(paused ? R.string.panorama_resume : R.string.panorama_pause);
+            btnPanoramaPause.setEnabled(!panoramaPhotoSaving);
+        }
+        if (btnPanoramaFinish != null) {
+            boolean canFinish = PanoramaSession.STATE_READY.equals(state) || paused;
+            btnPanoramaFinish.setVisibility(canFinish ? View.VISIBLE : View.GONE);
+            btnPanoramaFinish.setEnabled(!pendingCapture && !panoramaPhotoSaving);
+        }
+        if (btnPanoramaCancel != null) {
+            btnPanoramaCancel.setVisibility(active ? View.VISIBLE : View.GONE);
+            btnPanoramaCancel.setEnabled(!pendingCapture && !panoramaPhotoSaving);
+        }
+    }
+
     @Override
     public void onStart() {
         super.onStart();
+        if (panoramaController != null) panoramaController.loadRecoverableSession();
         if (!usbReceiverRegistered) {
             IntentFilter filter = new IntentFilter(ACTION_USB_PERMISSION);
             filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
@@ -871,6 +1056,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     @Override
     public void onStop() {
         super.onStop();
+        if (panoramaController != null) panoramaController.pause();
         if (usbReceiverRegistered) {
             requireContext().unregisterReceiver(usbPermissionReceiver);
             usbReceiverRegistered = false;
@@ -886,7 +1072,23 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public void onDestroyView() {
         extractionGeneration++;
         GBxCartCommands.setDiagnosticListener(null);
+        tvPanoramaStatus = null;
+        tvPanoramaSource = null;
+        tvPanoramaOrientation = null;
+        tvPanoramaFrameCount = null;
+        btnPanoramaStart = null;
+        btnPanoramaCalibrate = null;
+        btnPanoramaCapture = null;
+        btnPanoramaPause = null;
+        btnPanoramaFinish = null;
+        btnPanoramaCancel = null;
         super.onDestroyView();
+    }
+
+    @Override
+    public void onDestroy() {
+        if (panoramaController != null) panoramaController.close();
+        super.onDestroy();
     }
 
     private void resumePendingUsbAction() {
@@ -1317,6 +1519,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         tv.setVisibility(active ? View.GONE : View.VISIBLE);
         gridView.setVisibility(active ? View.GONE : View.VISIBLE);
         layoutGbxCartLiveCameraControls.setVisibility(active ? View.VISIBLE : View.GONE);
+        updatePanoramaControls();
         if (!active) {
             btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
             view.findViewById(R.id.layoutGbxCartLiveSettings).setVisibility(View.GONE);
@@ -1509,6 +1712,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }, new GBxCartCommands.LiveCameraProgressListener() {
             @Override
             public void onProgress(GBxCartCommands.LiveCameraProgress progress) {
+                if (progress.captureRequestId != null) {
+                    if (panoramaController != null) panoramaController.onCameraProgress(progress);
+                    return;
+                }
                 if (recording != gbxCartLiveCameraRecording || gbxCartLiveCameraTask == null || getView() == null) return;
                 if (progress.bitmap != null && progress.effect != liveEffect) return;
                 if (progress.bitmap != null) {
@@ -1526,6 +1733,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     updateGbxCartLiveCameraControlsFromSettings(progress.settings);
                 }
                 tvGbxCartLiveCameraStatus.setText(progress.status);
+                updatePanoramaControls();
                 if (progress.status.startsWith("GBxCart live camera error:")) {
                     DiagnosticSession.setCameraStatus("failed");
                     DiagnosticSession.recordException("Live camera", new IOException(progress.status));
@@ -1544,7 +1752,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (cameraWanted && cameraFailure != null) {
                     DiagnosticSession.setCameraStatus("failed");
                     btnRecordGbxCartLiveCamera.setEnabled(false);
-                    scheduleCameraRetry(cameraFailure);
+                    showManualCameraRetry(cameraFailure);
                     return;
                 }
                 setGbxCartLiveCameraLayout(false);
@@ -1638,6 +1846,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.VISIBLE);
         cameraRetryHandler.removeCallbacks(cameraRetry);
         cameraRetryHandler.postDelayed(cameraRetry, 5000);
+    }
+
+    private void showManualCameraRetry(String reason) {
+        cameraRetryHandler.removeCallbacks(cameraRetry);
+        if (tvGbxCartLiveCameraStatus != null) {
+            tvGbxCartLiveCameraStatus.setText(getString(R.string.live_camera_capture_failed, reason));
+        }
+        View retryButton = getView() == null ? null : getView().findViewById(R.id.btnLiveCameraRetry);
+        if (retryButton != null) retryButton.setVisibility(View.VISIBLE);
     }
 
     private void setupGbxCartLiveCameraControls(View view) {
@@ -1836,10 +2053,22 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             toast(getContext(), "No GBxCart live frame to save yet");
             return;
         }
+        saveLiveCameraPhoto(lastGbxCartLiveCameraFrame, lastFramePalette, null, 0L);
+    }
+
+    private void saveLiveCameraPhoto(byte[] sourceFrame, GBxCartCommands.LivePalette palette,
+                                     PanoramaFrame panoramaFrame, long captureTimestampNanos) {
+        if (sourceFrame == null || palette == null) {
+            if (panoramaFrame != null && panoramaController != null) {
+                panoramaPhotoSaving = false;
+                panoramaController.onFrameSaveFailed(panoramaFrame.getFrameId(), "Captured frame data is unavailable");
+            }
+            return;
+        }
         try {
-            byte[] frame = Utils.ensureGbcImageHasBlackBorder(Arrays.copyOf(lastGbxCartLiveCameraFrame, lastGbxCartLiveCameraFrame.length));
+            byte[] frame = Utils.ensureGbcImageHasBlackBorder(Arrays.copyOf(sourceFrame, sourceFrame.length));
             GbcImage gbcImage = new GbcImage();
-            gbcImage.setPaletteId(lastFramePalette.id);
+            gbcImage.setPaletteId(palette.id);
             gbcImage.setImageBytes(frame);
             String hashHex = Utils.bytesToHex(MessageDigest.getInstance("SHA-256").digest(frame));
             if (gbxCartLiveCameraHashExists(hashHex, new ArrayList<>())) {
@@ -1847,7 +2076,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 gbcImage.addTag(FILTER_DUPLICATED);
             }
             gbcImage.setHashCode(hashHex);
-            CaptureSessionManager.CaptureSession activeSession = CaptureSessionManager.active(requireContext());
+            Context context = panoramaAppContext == null
+                    ? requireContext().getApplicationContext() : panoramaAppContext;
+            CaptureSessionManager.CaptureSession activeSession = CaptureSessionManager.active(context);
             String basePhotoName = "GBxCart Live Camera " + System.currentTimeMillis();
             gbcImage.setName(activeSession == null ? basePhotoName : activeSession.prefixFileName(basePhotoName));
             if (activeSession != null) {
@@ -1857,26 +2088,51 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             images.add(gbcImage);
             List<Bitmap> bitmaps = new ArrayList<>();
             ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, Utils.GB_CAMERA_IMAGE_HEIGHT);
-            bitmaps.add(imageCodec.decodeWithPalette(lastFramePalette.getColors(), frame, false));
-            Context context = requireContext().getApplicationContext();
-            btnSaveGbxCartLiveCameraFrame.setEnabled(false);
-            new SaveImageAsyncTask(images, bitmaps, context, null, 0, null, null, true) {
+            bitmaps.add(imageCodec.decodeWithPalette(palette.getColors(), frame, false));
+            if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(false);
+            SaveImageAsyncTask saveTask = new SaveImageAsyncTask(images, bitmaps, context,
+                    null, 0, null, null, true) {
                 @Override
                 protected void onPostExecute(Void result) {
                     super.onPostExecute(result);
-                    if (getView() != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
-                    toast(context, context.getString(R.string.live_camera_photo_saved));
+                    if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
+                    if (panoramaFrame != null) {
+                        panoramaPhotoSaving = false;
+                        if (panoramaController != null) panoramaController.onFrameSaved(panoramaFrame.getFrameId());
+                        toast(context, context.getString(R.string.panorama_frame_saved));
+                    } else {
+                        toast(context, context.getString(R.string.live_camera_photo_saved));
+                    }
+                    updatePanoramaControls();
                 }
 
                 @Override
                 protected void onError(Throwable error) {
                     Log.e("UsbSerial", "Could not save live frame", error);
-                    if (getView() != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
+                    if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
+                    if (panoramaFrame != null) {
+                        panoramaPhotoSaving = false;
+                        if (panoramaController != null) {
+                            panoramaController.onFrameSaveFailed(panoramaFrame.getFrameId(), error.getMessage());
+                        }
+                    }
                     toast(context, context.getString(R.string.live_camera_photo_error, error.getMessage()));
+                    updatePanoramaControls();
                 }
-            }.execute();
+            };
+            if (panoramaFrame != null) {
+                saveTask.linkToPanoramaFrame(panoramaFrame.getFrameId(), captureTimestampNanos);
+            }
+            saveTask.execute();
         } catch (Exception e) {
-            toast(getContext(), "Could not save GBxCart live frame: " + e);
+            if (panoramaFrame != null) {
+                panoramaPhotoSaving = false;
+                if (panoramaController != null) {
+                    panoramaController.onFrameSaveFailed(panoramaFrame.getFrameId(), e.getMessage());
+                }
+            }
+            toast(panoramaAppContext, "Could not save GBxCart live frame: " + e);
+            updatePanoramaControls();
         }
     }
 

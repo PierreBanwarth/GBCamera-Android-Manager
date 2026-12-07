@@ -11,8 +11,11 @@ import android.widget.TextView;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.db.ImageDao;
 import com.mraulio.gbcameramanager.db.ImageDataDao;
+import com.mraulio.gbcameramanager.db.PanoramaSessionDao;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.ImageData;
+import com.mraulio.gbcameramanager.model.PanoramaFrame;
+import com.mraulio.gbcameramanager.model.PanoramaSession;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
@@ -29,6 +32,8 @@ public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
     CustomGridViewAdapterImage customGridViewAdapterImage;
     LoadingDialog loadDialogSave;
     boolean quiet;
+    private String panoramaFrameId;
+    private long panoramaCaptureTimestampNanos;
 
     public SaveImageAsyncTask(List<GbcImage> gbcImagesList, List<Bitmap> bitmapList, Context context, TextView tvFileName,
                               int numImagesAdded, CustomGridViewAdapterImage customGridViewAdapterImage, LoadingDialog loadDialogSave) {
@@ -45,6 +50,13 @@ public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
                               int numImagesAdded, CustomGridViewAdapterImage customGridViewAdapterImage, LoadingDialog loadDialogSave, boolean quiet) {
         this(gbcImagesList, bitmapList, context, tvFileName, numImagesAdded, customGridViewAdapterImage, loadDialogSave);
         this.quiet = quiet;
+    }
+
+    public SaveImageAsyncTask linkToPanoramaFrame(String frameId, long captureTimestampNanos) {
+        if (frameId == null || frameId.isEmpty()) throw new IllegalArgumentException("Panorama frame ID is required");
+        this.panoramaFrameId = frameId;
+        this.panoramaCaptureTimestampNanos = captureTimestampNanos;
+        return this;
     }
 
     @Override
@@ -68,10 +80,38 @@ public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
         ImageDao imageDao = StaticValues.db.imageDao();
         ImageDataDao imageDataDao = StaticValues.db.imageDataDao();
 
-        //Need to insert first the gbcImage because of the Foreign Key
-        imageDao.insertManyImages(newGbcImages);
-
-        imageDataDao.insertManyDatas(newImageDatas);
+        if (panoramaFrameId == null) {
+            imageDao.insertManyImages(newGbcImages);
+            imageDataDao.insertManyDatas(newImageDatas);
+        } else {
+            if (newGbcImages.size() != 1 || newImageDatas.size() != 1) {
+                throw new IllegalStateException("A panorama frame must be saved with exactly one photo");
+            }
+            StaticValues.db.runInTransaction(() -> {
+                imageDao.insertManyImages(newGbcImages);
+                imageDataDao.insertManyDatas(newImageDatas);
+                PanoramaSessionDao panoramaDao = StaticValues.db.panoramaSessionDao();
+                PanoramaFrame frame = panoramaDao.getFrame(panoramaFrameId);
+                if (frame == null || (!PanoramaFrame.STATUS_REQUESTED.equals(frame.getCaptureStatus())
+                        && !PanoramaFrame.STATUS_CAPTURED.equals(frame.getCaptureStatus()))) {
+                    throw new IllegalStateException("Panorama frame is no longer awaiting a photo");
+                }
+                if (panoramaDao.markFrameSaved(panoramaFrameId, newGbcImages.get(0).getHashCode(),
+                        panoramaCaptureTimestampNanos) != 1) {
+                    throw new IllegalStateException("Panorama frame could not be linked to the saved photo");
+                }
+                PanoramaSession session = panoramaDao.getSession(frame.getSessionId());
+                if (session == null || (!PanoramaSession.STATE_CAPTURING.equals(session.getState())
+                        && !PanoramaSession.STATE_PAUSED.equals(session.getState()))) {
+                    throw new IllegalStateException("Panorama session can no longer accept this photo");
+                }
+                if (PanoramaSession.STATE_CAPTURING.equals(session.getState())) {
+                    session.setState(PanoramaSession.STATE_READY);
+                    session.setUpdatedAtMs(System.currentTimeMillis());
+                    panoramaDao.updateSession(session);
+                }
+            });
+        }
 
         return null;
     }

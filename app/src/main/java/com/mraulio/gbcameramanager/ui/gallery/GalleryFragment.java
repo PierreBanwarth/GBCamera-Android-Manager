@@ -48,7 +48,9 @@ import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 
 import android.graphics.Color;
@@ -63,9 +65,13 @@ import android.media.MediaMuxer;
 import android.media.MediaMetadataRetriever;
 
 import android.os.Bundle;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.util.DisplayMetrics;
 import android.util.LruCache;
 import android.util.Log;
+import android.util.Size;
 import android.view.LayoutInflater;
 import android.view.MenuItem;
 import android.view.View;
@@ -113,6 +119,8 @@ import com.mraulio.gbcameramanager.utils.TouchImageView;
 import com.mraulio.gbcameramanager.utils.Utils;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.model.PanoramaFrame;
+import com.mraulio.gbcameramanager.model.PanoramaSession;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -122,6 +130,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
@@ -137,6 +146,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -149,6 +159,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     private static GalleryFragment activeGallery;
     private static List<LiveVideoLibrary.Video> liveVideos = new ArrayList<>();
     private static List<GalleryTimeline.Item> galleryTimeline = new ArrayList<>();
+    private static List<PanoramaSession> panoramaSessions = new ArrayList<>();
+    private static List<PanoramaFrame> panoramaFrames = new ArrayList<>();
+    private static HashSet<String> panoramaSourceMediaIds = new HashSet<>();
     private static int galleryLoadGeneration;
     private static int galleryPreparationGeneration;
     private static final ExecutorService galleryThumbnailExecutor = Executors.newSingleThreadExecutor();
@@ -212,7 +225,10 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         super.onStart();
         ContextCompat.registerReceiver(requireContext(), liveVideoSavedReceiver,
                 new IntentFilter(LiveCameraRecording.ACTION_VIDEO_SAVED), ContextCompat.RECEIVER_NOT_EXPORTED);
-        if (getView() != null) loadLiveVideoLibrary();
+        if (getView() != null) {
+            if (!gbcImagesList.isEmpty()) updateFromMain(requireContext());
+            loadLiveVideoLibrary();
+        }
     }
 
     @Override
@@ -255,6 +271,10 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     return;
                 }
                 if (item.isSessionHeaderFiller() || item.isSessionGap() || item.isSpacer()) return;
+                if (item.isPanoramaImage()) {
+                    openPanoramaImage(item.panoramaUri);
+                    return;
+                }
                 if (item.isVideo()) {
                     if (!selectionMode[0]) showLiveVideoActions(requireContext(), item.video);
                     return;
@@ -273,7 +293,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             @Override
             public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
                 GalleryTimeline.Item item = galleryTimelineItem(position);
-                if (item == null || item.isVideo() || item.isSessionHeader()
+                if (item == null || item.isVideo() || item.isPanoramaImage() || item.isSessionHeader()
                     || item.isSessionHeaderFiller() || item.isSessionGap() || item.isSpacer()) return true;
                 toggleGallerySelection(item.photoIndex);
                 return true;
@@ -379,7 +399,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         int generation = ++galleryLoadGeneration;
         Context context = gridView.getContext();
         for (GalleryTimeline.Item item : items) {
-                if (!item.isVideo() && !item.isSessionHeader() && !item.isSessionHeaderFiller()
+                if (item.image != null && !item.isVideo() && !item.isSessionHeader() && !item.isSessionHeaderFiller()
                     && !item.isSessionGap() && !item.isSpacer()) {
                 item.thumbnail = imageBitmapCache.get(item.image.getHashCode());
             }
@@ -411,8 +431,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     }
 
     private static void loadGalleryThumbnail(GalleryTimeline.Item item, int position, int generation) {
-        String key = generation + ":" + (item.isVideo()
-            ? "video:" + item.video.uri : "photo:" + item.image.getHashCode());
+        String key = generation + ":" + (item.isVideo() ? "video:" + item.video.uri
+                : item.isPanoramaImage() ? "panorama:" + item.panoramaUri
+                : "photo:" + item.image.getHashCode());
         synchronized (loadingThumbnailKeys) {
             if (!loadingThumbnailKeys.add(key)) return;
         }
@@ -421,6 +442,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             try {
                 thumbnail = item.isVideo()
                         ? loadVideoThumbnail(gridView.getContext().getApplicationContext(), item.video.uri)
+                        : item.isPanoramaImage()
+                        ? loadPanoramaThumbnail(gridView.getContext().getApplicationContext(), Uri.parse(item.panoramaUri))
                         : UpdateGridViewAsyncTask.loadBitmap(item.image);
             } catch (RuntimeException error) {
                 Log.w("GalleryFragment", "Could not load gallery thumbnail " + key, error);
@@ -438,18 +461,41 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 if (!(gridView.getAdapter() instanceof UnifiedGalleryAdapter)) return;
                 UnifiedGalleryAdapter adapter = (UnifiedGalleryAdapter) gridView.getAdapter();
                 if (position >= adapter.getCount() || adapter.getItem(position) != item) return;
-                if (!item.isVideo()) adapter.setPhotoBitmap(item.photoIndex, loadedThumbnail);
+                if (item.image != null) adapter.setPhotoBitmap(item.photoIndex, loadedThumbnail);
                 int childPosition = position - gridView.getFirstVisiblePosition();
                 if (childPosition < 0 || childPosition >= gridView.getChildCount()) return;
                 View child = gridView.getChildAt(childPosition);
-                ImageView imageView = child.findViewById(item.isVideo()
+                ImageView imageView = child.findViewById(item.isPanoramaImage()
+                        ? R.id.galleryPanoramaThumbnail : item.isVideo()
                         ? R.id.galleryVideoThumbnail : R.id.imageView);
                 if (imageView != null) {
-                    imageView.setImageBitmap(item.isVideo()
-                            ? loadedThumbnail : adapter.getPhotoBitmap(item.photoIndex));
+                    imageView.setImageBitmap(item.image == null ? loadedThumbnail
+                            : adapter.getPhotoBitmap(item.photoIndex));
                 }
             });
         });
+    }
+
+    private static Bitmap loadPanoramaThumbnail(Context context, Uri uri) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                return context.getContentResolver().loadThumbnail(uri, new Size(480, 320), null);
+            }
+            try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+                if (input == null) return null;
+                Bitmap bitmap = BitmapFactory.decodeStream(input);
+                if (bitmap == null) return null;
+                float scale = Math.min(480f / bitmap.getWidth(), 320f / bitmap.getHeight());
+                int width = Math.max(1, Math.round(bitmap.getWidth() * scale));
+                int height = Math.max(1, Math.round(bitmap.getHeight() * scale));
+                Bitmap thumbnail = Bitmap.createScaledBitmap(bitmap, width, height, true);
+                if (thumbnail != bitmap) bitmap.recycle();
+                return thumbnail;
+            }
+        } catch (IOException | RuntimeException error) {
+            Log.w("GalleryFragment", "Could not load panorama thumbnail " + uri, error);
+            return null;
+        }
     }
 
     private static Bitmap loadVideoThumbnail(Context context, Uri uri) {
@@ -555,6 +601,17 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             startActivity(intent);
         } catch (ActivityNotFoundException | SecurityException e) {
             toast(context, getString(R.string.live_videos_open_error, e.getMessage()));
+        }
+    }
+
+    private void openPanoramaImage(String panoramaUri) {
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(Uri.parse(panoramaUri), "image/png");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            startActivity(intent);
+        } catch (ActivityNotFoundException | SecurityException error) {
+            toast(requireContext(), getString(R.string.panorama_gallery_open_error, error.getMessage()));
         }
     }
 
@@ -1722,7 +1779,10 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 for (GbcImage image : images) {
                     if (image.getTags() != null) tags.addAll(image.getTags());
                 }
-                return new GalleryData(images, tags);
+                List<PanoramaSession> savedPanoramaSessions = StaticValues.db.panoramaSessionDao().getAllSessions();
+                List<PanoramaFrame> savedPanoramaFrames = StaticValues.db.panoramaSessionDao().getSavedMediaFrames();
+                recoverLegacyPanoramaOutputUris(context, savedPanoramaSessions);
+                return new GalleryData(images, tags, savedPanoramaSessions, savedPanoramaFrames);
             }
 
             @Override
@@ -1732,6 +1792,19 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 Utils.gbcImagesList = data.images;
                 Utils.tagsHash.clear();
                 Utils.tagsHash.addAll(data.tags);
+                panoramaSessions = data.panoramaSessions;
+                panoramaFrames = data.panoramaFrames;
+                HashSet<String> sessionsWithOutput = new HashSet<>();
+                for (PanoramaSession session : panoramaSessions) {
+                    if (session.getOutputUri() != null) sessionsWithOutput.add(session.getSessionId());
+                }
+                panoramaSourceMediaIds = new HashSet<>();
+                for (PanoramaFrame frame : panoramaFrames) {
+                    if (PanoramaFrame.STATUS_SAVED.equals(frame.getCaptureStatus())
+                            && frame.getMediaId() != null && sessionsWithOutput.contains(frame.getSessionId())) {
+                        panoramaSourceMediaIds.add(frame.getMediaId());
+                    }
+                }
                 selectedFilterTags = getSelectedTags();
                 hiddenFilterTags = getHiddenTags();
                 updateGridView();
@@ -1759,23 +1832,90 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     private static final class GalleryData {
         final List<GbcImage> images;
         final LinkedHashSet<String> tags;
+        final List<PanoramaSession> panoramaSessions;
+        final List<PanoramaFrame> panoramaFrames;
 
-        GalleryData(List<GbcImage> images, LinkedHashSet<String> tags) {
+        GalleryData(List<GbcImage> images, LinkedHashSet<String> tags,
+                List<PanoramaSession> panoramaSessions, List<PanoramaFrame> panoramaFrames) {
             this.images = images;
             this.tags = tags;
+            this.panoramaSessions = panoramaSessions;
+            this.panoramaFrames = panoramaFrames;
         }
+    }
+
+    private static void recoverLegacyPanoramaOutputUris(Context context, List<PanoramaSession> sessions) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
+        boolean hasMissingOutputs = false;
+        for (PanoramaSession session : sessions) {
+            if (session.getOutputUri() == null) {
+                hasMissingOutputs = true;
+                break;
+            }
+        }
+        if (!hasMissingOutputs) return;
+
+        Uri collection = MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        String picturesPath = Environment.DIRECTORY_PICTURES + "/GBCamera Manager/";
+        LinkedHashMap<String, Uri> panoramaFiles = new LinkedHashMap<>();
+        try (Cursor cursor = context.getContentResolver().query(collection,
+                new String[]{MediaStore.Images.Media._ID, MediaStore.MediaColumns.DISPLAY_NAME,
+                        MediaStore.MediaColumns.RELATIVE_PATH},
+                MediaStore.MediaColumns.RELATIVE_PATH + "=?",
+                new String[]{picturesPath}, MediaStore.MediaColumns.DATE_ADDED + " DESC")) {
+            if (cursor == null) return;
+            int idColumn = cursor.getColumnIndexOrThrow(MediaStore.Images.Media._ID);
+            int nameColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME);
+            int pathColumn = cursor.getColumnIndexOrThrow(MediaStore.MediaColumns.RELATIVE_PATH);
+            while (cursor.moveToNext()) {
+                String name = cursor.getString(nameColumn);
+                if (name == null || !name.startsWith("Panorama_") || !name.endsWith(".png")
+                        || !picturesPath.equals(cursor.getString(pathColumn))) continue;
+                Uri uri = Uri.withAppendedPath(collection, Long.toString(cursor.getLong(idColumn)));
+                panoramaFiles.put(name, uri);
+            }
+        } catch (RuntimeException error) {
+            Log.w("GalleryFragment", "Could not locate earlier panorama PNG exports", error);
+            return;
+        }
+
+        HashSet<String> claimedUris = new HashSet<>();
+        for (PanoramaSession session : sessions) {
+            if (session.getOutputUri() != null) {
+                claimedUris.add(session.getOutputUri());
+                continue;
+            }
+            String prefix = "Panorama_" + safePanoramaTitle(session.getTitle()) + "_";
+            for (Map.Entry<String, Uri> export : panoramaFiles.entrySet()) {
+                String uri = export.getValue().toString();
+                if (claimedUris.contains(uri) || !export.getKey().startsWith(prefix)) continue;
+                session.setOutputUri(uri);
+                StaticValues.db.panoramaSessionDao().setOutputUri(session.getSessionId(), uri,
+                        System.currentTimeMillis());
+                claimedUris.add(uri);
+                break;
+            }
+        }
+    }
+
+    private static String safePanoramaTitle(String title) {
+        String safe = title == null ? "Session" : title.trim().replaceAll("[^A-Za-z0-9._-]+", "_");
+        safe = safe.replaceAll("^[._-]+|[._-]+$", "");
+        return safe.isEmpty() ? "Session" : safe;
     }
 
     //Method to update the gallery gridview
     public static void updateGridView() {
         filteredGbcImages = new ArrayList<>();
+        List<GbcImage> galleryPhotos = new ArrayList<>(Utils.gbcImagesList.size());
+        for (GbcImage image : Utils.gbcImagesList) {
+            if (!panoramaSourceMediaIds.contains(image.getHashCode())) galleryPhotos.add(image);
+        }
 
         if (selectedFilterTags.isEmpty() && hiddenFilterTags.isEmpty() && !filterByDate) {
-            filteredGbcImages = Utils.gbcImagesList;
+            filteredGbcImages = galleryPhotos;
         } else {
-            filteredGbcImages.clear();
-
-            for (GbcImage gbcImageToFilter : Utils.gbcImagesList) {
+            for (GbcImage gbcImageToFilter : galleryPhotos) {
                 if (checkFilterPass(gbcImageToFilter)) {
                     filteredGbcImages.add(gbcImageToFilter);
                 }
@@ -1801,7 +1941,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         boolean hasPhotoFilters = !selectedFilterTags.isEmpty() || !hiddenFilterTags.isEmpty() || filterByDate;
         galleryTimeline = GalleryTimeline.merge(filteredGbcImages,
             hasPhotoFilters ? Collections.emptyList() : liveVideos,
-            CaptureSessionManager.sessions(gridView.getContext()));
+            CaptureSessionManager.sessions(gridView.getContext()), panoramaSessions, panoramaFrames);
         if (activeGallery != null && activeGallery.activeCaptureSessionLabel != null) {
             activeGallery.updateCaptureSessionLabel(activeGallery.activeCaptureSessionLabel);
         }

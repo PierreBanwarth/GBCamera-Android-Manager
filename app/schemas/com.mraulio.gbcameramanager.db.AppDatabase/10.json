@@ -1,0 +1,467 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 10,
+    "identityHash": "713360a9fa20d140c14316bfa3e53ab3",
+    "entities": [
+      {
+        "tableName": "GbcImage",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`hashCode` TEXT NOT NULL, `image_name` TEXT, `palette_id` TEXT, `frame_palette_id` TEXT, `lock_frame` INTEGER NOT NULL, `invert_palette` INTEGER NOT NULL, `image_metadata` TEXT, `invert_frame_palette` INTEGER NOT NULL DEFAULT false, `frame_id` TEXT, `creation_date` TEXT, `tags_list` TEXT, `gbstorage_sync_status` INTEGER NOT NULL DEFAULT 0, `rotation` INTEGER NOT NULL DEFAULT 0, `imageBytes` BLOB, PRIMARY KEY(`hashCode`))",
+        "fields": [
+          {
+            "fieldPath": "hashCode",
+            "columnName": "hashCode",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "image_name",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "paletteId",
+            "columnName": "palette_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "framePaletteId",
+            "columnName": "frame_palette_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "lockFrame",
+            "columnName": "lock_frame",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "invertPalette",
+            "columnName": "invert_palette",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "imageMetadata",
+            "columnName": "image_metadata",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "invertFramePalette",
+            "columnName": "invert_frame_palette",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "false"
+          },
+          {
+            "fieldPath": "frameId",
+            "columnName": "frame_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "creationDate",
+            "columnName": "creation_date",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "tags",
+            "columnName": "tags_list",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "gbStorageSyncStatus",
+            "columnName": "gbstorage_sync_status",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "rotation",
+            "columnName": "rotation",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "imageBytes",
+            "columnName": "imageBytes",
+            "affinity": "BLOB",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "hashCode"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "GbcPalette",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`paletteId` TEXT NOT NULL, `palette_name` TEXT, `palette_colors` TEXT, `is_favorite` INTEGER NOT NULL DEFAULT false, PRIMARY KEY(`paletteId`))",
+        "fields": [
+          {
+            "fieldPath": "paletteId",
+            "columnName": "paletteId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "paletteName",
+            "columnName": "palette_name",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "paletteColors",
+            "columnName": "palette_colors",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "isFavorite",
+            "columnName": "is_favorite",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "false"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "paletteId"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "GbcFrame",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`frame_id` TEXT NOT NULL, `frame_name` TEXT, `frame_hash` TEXT, `frame_bitmap` BLOB, `wild_frame` INTEGER NOT NULL DEFAULT false, `frame_groups_names` TEXT, `image_margin` INTEGER, PRIMARY KEY(`frame_id`))",
+        "fields": [
+          {
+            "fieldPath": "frameId",
+            "columnName": "frame_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "frameName",
+            "columnName": "frame_name",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "frameHash",
+            "columnName": "frame_hash",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "frameBitmap",
+            "columnName": "frame_bitmap",
+            "affinity": "BLOB",
+            "notNull": false
+          },
+          {
+            "fieldPath": "isWildFrame",
+            "columnName": "wild_frame",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "false"
+          },
+          {
+            "fieldPath": "frameGroupsNames",
+            "columnName": "frame_groups_names",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "imageMargin",
+            "columnName": "image_margin",
+            "affinity": "INTEGER",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "frame_id"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "image_data",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `image_id` TEXT NOT NULL, `data` BLOB, FOREIGN KEY(`image_id`) REFERENCES `GbcImage`(`hashCode`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "imageId",
+            "columnName": "image_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "data",
+            "columnName": "data",
+            "affinity": "BLOB",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_image_data_image_id",
+            "unique": false,
+            "columnNames": [
+              "image_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_image_data_image_id` ON `${TABLE_NAME}` (`image_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "GbcImage",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "image_id"
+            ],
+            "referencedColumns": [
+              "hashCode"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "panorama_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`session_id` TEXT NOT NULL, `title` TEXT, `state` TEXT NOT NULL DEFAULT 'CREATED', `orientation_source` TEXT, `orientation_offset_yaw` REAL NOT NULL DEFAULT 0, `orientation_offset_pitch` REAL NOT NULL DEFAULT 0, `orientation_offset_roll` REAL NOT NULL DEFAULT 0, `created_at_ms` INTEGER NOT NULL, `updated_at_ms` INTEGER NOT NULL, `output_uri` TEXT, PRIMARY KEY(`session_id`))",
+        "fields": [
+          {
+            "fieldPath": "sessionId",
+            "columnName": "session_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'CREATED'"
+          },
+          {
+            "fieldPath": "orientationSource",
+            "columnName": "orientation_source",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "orientationOffsetYaw",
+            "columnName": "orientation_offset_yaw",
+            "affinity": "REAL",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "orientationOffsetPitch",
+            "columnName": "orientation_offset_pitch",
+            "affinity": "REAL",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "orientationOffsetRoll",
+            "columnName": "orientation_offset_roll",
+            "affinity": "REAL",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "createdAtMs",
+            "columnName": "created_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updated_at_ms",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "outputUri",
+            "columnName": "output_uri",
+            "affinity": "TEXT",
+            "notNull": false
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "session_id"
+          ]
+        },
+        "indices": [],
+        "foreignKeys": []
+      },
+      {
+        "tableName": "panorama_frames",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`frame_id` TEXT NOT NULL, `session_id` TEXT NOT NULL, `sequence_index` INTEGER NOT NULL, `media_id` TEXT, `relative_yaw` REAL NOT NULL, `relative_pitch` REAL NOT NULL, `relative_roll` REAL NOT NULL, `orientation_timestamp_nanos` INTEGER NOT NULL, `capture_requested_at_nanos` INTEGER NOT NULL, `capture_timestamp_nanos` INTEGER NOT NULL, `capture_status` TEXT NOT NULL DEFAULT 'REQUESTED', PRIMARY KEY(`frame_id`), FOREIGN KEY(`session_id`) REFERENCES `panorama_sessions`(`session_id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`media_id`) REFERENCES `GbcImage`(`hashCode`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        "fields": [
+          {
+            "fieldPath": "frameId",
+            "columnName": "frame_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "session_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sequenceIndex",
+            "columnName": "sequence_index",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mediaId",
+            "columnName": "media_id",
+            "affinity": "TEXT",
+            "notNull": false
+          },
+          {
+            "fieldPath": "relativeYaw",
+            "columnName": "relative_yaw",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relativePitch",
+            "columnName": "relative_pitch",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "relativeRoll",
+            "columnName": "relative_roll",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "orientationTimestampNanos",
+            "columnName": "orientation_timestamp_nanos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "captureRequestedAtNanos",
+            "columnName": "capture_requested_at_nanos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "captureTimestampNanos",
+            "columnName": "capture_timestamp_nanos",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "captureStatus",
+            "columnName": "capture_status",
+            "affinity": "TEXT",
+            "notNull": true,
+            "defaultValue": "'REQUESTED'"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "frame_id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_panorama_frames_session_id_sequence_index",
+            "unique": true,
+            "columnNames": [
+              "session_id",
+              "sequence_index"
+            ],
+            "orders": [],
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_panorama_frames_session_id_sequence_index` ON `${TABLE_NAME}` (`session_id`, `sequence_index`)"
+          },
+          {
+            "name": "index_panorama_frames_media_id",
+            "unique": false,
+            "columnNames": [
+              "media_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_panorama_frames_media_id` ON `${TABLE_NAME}` (`media_id`)"
+          }
+        ],
+        "foreignKeys": [
+          {
+            "table": "panorama_sessions",
+            "onDelete": "CASCADE",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "session_id"
+            ],
+            "referencedColumns": [
+              "session_id"
+            ]
+          },
+          {
+            "table": "GbcImage",
+            "onDelete": "SET NULL",
+            "onUpdate": "NO ACTION",
+            "columns": [
+              "media_id"
+            ],
+            "referencedColumns": [
+              "hashCode"
+            ]
+          }
+        ]
+      }
+    ],
+    "views": [],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '713360a9fa20d140c14316bfa3e53ab3')"
+    ]
+  }
+}

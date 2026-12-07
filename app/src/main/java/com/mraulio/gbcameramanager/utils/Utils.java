@@ -114,8 +114,8 @@ public class Utils {
 
     public static final int GB_CAMERA_IMAGE_WIDTH = 160;
     public static final int GB_CAMERA_IMAGE_HEIGHT = 144;
-    private static final int GB_CAMERA_CORE_IMAGE_WIDTH = 128;
-    private static final int GB_CAMERA_CORE_IMAGE_HEIGHT = 112;
+    public static final int GB_CAMERA_CORE_IMAGE_WIDTH = 128;
+    public static final int GB_CAMERA_CORE_IMAGE_HEIGHT = 112;
     private static final int GB_CAMERA_TILE_SIZE = 8;
     private static final int GB_CAMERA_TILE_BYTES = 16;
     private static final int GB_CAMERA_IMAGE_TILE_COLUMNS = GB_CAMERA_IMAGE_WIDTH / GB_CAMERA_TILE_SIZE;
