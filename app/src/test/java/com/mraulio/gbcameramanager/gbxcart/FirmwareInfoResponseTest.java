@@ -41,24 +41,32 @@ public class FirmwareInfoResponseTest {
         assertTrue(info.powerControlSupport);
         assertTrue(info.bootloaderResetFlagPresent);
         assertTrue(info.bootloaderResetSupport);
+        assertFalse(info.deviceSerialPresent);
     }
 
     @Test
-    public void preservesFinalCapabilityByteWhenItArrivesAsItsOwnChunk() throws Exception {
+    public void parsesFinalCapabilityByteWhenItArrivesAsItsOwnChunk() throws Exception {
         byte[] fullResponse = response(23);
         fullResponse[22] = 0x03;
-        byte[] finalChunk = {fullResponse[22]};
+        byte[] responseChunks = new byte[23];
+        System.arraycopy(fullResponse, 0, responseChunks, 0, 22);
+        responseChunks[22] = 0x03;
 
-        assertEquals(0x03, finalChunk[0] & 0xFF);
-        assertFalse(FirmwareInfoResponse.isStandaloneCommandAck(22, false, finalChunk, 1));
-        assertTrue(FirmwareInfoResponse.isStandaloneCommandAck(0, false, finalChunk, 1));
-
-        byte[] assembled = new byte[23];
-        System.arraycopy(fullResponse, 0, assembled, 0, 22);
-        assembled[22] = finalChunk[0];
-        FirmwareInfoResponse info = FirmwareInfoResponse.parse(assembled);
+        FirmwareInfoResponse info = FirmwareInfoResponse.parse(responseChunks);
         assertTrue(info.bootloaderResetFlagPresent);
         assertTrue(info.bootloaderResetSupport);
+        assertTrue(info.deviceSerialPresent);
+    }
+
+    @Test
+    public void deviceSerialBitAloneDoesNotImplyBootloaderResetSupport() throws Exception {
+        byte[] data = response(23);
+        data[22] = 0x02;
+
+        FirmwareInfoResponse info = FirmwareInfoResponse.parse(data);
+
+        assertFalse(info.bootloaderResetSupport);
+        assertTrue(info.deviceSerialPresent);
     }
 
     @Test(expected = IOException.class)

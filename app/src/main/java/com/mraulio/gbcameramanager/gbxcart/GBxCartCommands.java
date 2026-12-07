@@ -346,7 +346,6 @@ public class GBxCartCommands {
 
             ByteArrayOutputStream response = new ByteArrayOutputStream();
             long deadline = System.currentTimeMillis() + TIMEOUT;
-            boolean ackSeen = false;
             while (System.currentTimeMillis() < deadline) {
                 byte[] chunk = new byte[64];
                 int chunkLength = port.read(chunk, Math.max(1, (int) (deadline - System.currentTimeMillis())));
@@ -355,13 +354,6 @@ public class GBxCartCommands {
                 }
                 diagnostic(Log.DEBUG, "Firmware", "RX chunk " + chunkLength + " byte(s): "
                         + bytesToHex(chunk, chunkLength), null);
-                if (FirmwareInfoResponse.isStandaloneCommandAck(
-                    response.size(), ackSeen, chunk, chunkLength)) {
-                    ackSeen = true;
-                    diagnostic(Log.DEBUG, "Firmware", "Consumed command ACK 0x"
-                            + String.format(Locale.ROOT, "%02X", chunk[0] & 0xFF), null);
-                    continue;
-                }
                 response.write(chunk, 0, chunkLength);
                 byte[] partial = response.toByteArray();
                 if (partial.length >= 4) {
@@ -380,8 +372,8 @@ public class GBxCartCommands {
             byte[] data = normalizeFirmwarePayload(response.toByteArray());
             int len = data.length;
             if (len < 4) {
-                throw new IOException("Firmware query returned " + len + " payload byte(s)"
-                        + (ackSeen ? " plus ACK" : "") + ", expected at least 4");
+                throw new IOException("Firmware query returned " + len
+                    + " payload byte(s), expected at least 4");
             }
             diagnostic(Log.INFO, "Firmware", "RX payload " + len + " byte(s): " + bytesToHex(data, len), null);
 

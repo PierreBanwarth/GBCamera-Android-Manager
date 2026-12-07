@@ -9,23 +9,17 @@ final class FirmwareInfoResponse {
     final boolean powerControlSupport;
     final boolean bootloaderResetSupport;
     final boolean bootloaderResetFlagPresent;
+    final boolean deviceSerialPresent;
 
     private FirmwareInfoResponse(int firmwareVersion, String deviceName, boolean powerControlSupport,
-                                 boolean bootloaderResetSupport, boolean bootloaderResetFlagPresent) {
+                                 boolean bootloaderResetSupport, boolean bootloaderResetFlagPresent,
+                                 boolean deviceSerialPresent) {
         this.firmwareVersion = firmwareVersion;
         this.deviceName = deviceName;
         this.powerControlSupport = powerControlSupport;
         this.bootloaderResetSupport = bootloaderResetSupport;
         this.bootloaderResetFlagPresent = bootloaderResetFlagPresent;
-    }
-
-    static boolean isStandaloneCommandAck(int payloadLength, boolean ackSeen,
-                                          byte[] chunk, int chunkLength) {
-        if (ackSeen || payloadLength != 0 || chunkLength != 1 || chunk == null || chunk.length == 0) {
-            return false;
-        }
-        int value = chunk[0] & 0xFF;
-        return value == 0x01 || value == 0x03;
+        this.deviceSerialPresent = deviceSerialPresent;
     }
 
     static FirmwareInfoResponse parse(byte[] data) throws IOException {
@@ -45,9 +39,11 @@ final class FirmwareInfoResponse {
                 ? new String(data, 10, textLength, StandardCharsets.US_ASCII)
                 : "GBxCart RW";
         boolean bootloaderFlagPresent = data.length > flagsIndex + 1;
-        boolean bootloaderResetSupport = bootloaderFlagPresent && data[flagsIndex + 1] != 0;
+        int optionalFlags = bootloaderFlagPresent ? data[flagsIndex + 1] & 0xFF : 0;
+        boolean bootloaderResetSupport = bootloaderFlagPresent && (optionalFlags & 0x01) != 0;
+        boolean deviceSerialPresent = bootloaderFlagPresent && (optionalFlags & 0x02) != 0;
         return new FirmwareInfoResponse(firmware, name, data[flagsIndex] != 0,
-                bootloaderResetSupport, bootloaderFlagPresent);
+            bootloaderResetSupport, bootloaderFlagPresent, deviceSerialPresent);
     }
 
     static int findPayloadOffset(byte[] payload) {

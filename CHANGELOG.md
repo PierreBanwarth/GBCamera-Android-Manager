@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.15 - 2026-12-07
+
+### Fixed
+- Match the GBxCart LK firmware query protocol: retain a final capability byte delivered in a separate serial read and decode bootloader-reset and device-serial flags independently.
+
 ## 1.4.14 - 2026-12-07
 
 ### Fixed
