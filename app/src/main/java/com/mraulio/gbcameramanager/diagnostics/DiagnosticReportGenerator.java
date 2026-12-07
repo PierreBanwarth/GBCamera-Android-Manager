@@ -104,6 +104,7 @@ public final class DiagnosticReportGenerator {
             for (int index = 0; index < device.getInterfaceCount(); index++) {
                 UsbInterface usbInterface = device.getInterface(index);
                 DiagnosticReport.UsbInterfaceInfo interfaceInfo = new DiagnosticReport.UsbInterfaceInfo();
+                interfaceInfo.interface_id = usbInterface.getId();
                 interfaceInfo.class_code = usbInterface.getInterfaceClass();
                 interfaceInfo.subclass = usbInterface.getInterfaceSubclass();
                 interfaceInfo.protocol = usbInterface.getInterfaceProtocol();

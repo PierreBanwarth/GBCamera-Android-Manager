@@ -3,7 +3,7 @@ package com.mraulio.gbcameramanager.diagnostics;
 import java.util.List;
 
 public final class DiagnosticReport {
-    public final int report_version = 3;
+    public final int report_version = 4;
     public String generated_at;
     public Application application;
     public AndroidDevice android;
@@ -42,6 +42,7 @@ public final class DiagnosticReport {
     }
 
     public static final class UsbInterfaceInfo {
+        public int interface_id;
         public int class_code;
         public int subclass;
         public int protocol;

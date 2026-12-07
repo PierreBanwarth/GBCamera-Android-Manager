@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.16 - 2026-12-07
+
+### Added
+- Support additional LK firmware readers: Game Bub, Joey Jr, and GBFlash in CDC mode.
+- Include USB interface IDs in diagnostic reports to help identify composite-device serial ports.
+- Add orientation-aware panorama capture session controls.
+
+### Improved
+- Probe available serial ports until the reader responds to the LK firmware protocol.
+- Enable Joey Jr's LK firmware mode during connection and handle Game Bub USB packet boundaries.
+
 ## 1.4.15 - 2026-12-07
 
 ### Fixed

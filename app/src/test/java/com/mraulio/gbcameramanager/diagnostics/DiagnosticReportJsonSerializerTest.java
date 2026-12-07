@@ -33,7 +33,12 @@ public class DiagnosticReportJsonSerializerTest {
         usbDevice.pid = "0x7523";
         usbDevice.device_class = 0;
         usbDevice.device_subclass = 0;
-        usbDevice.interfaces = Collections.emptyList();
+        DiagnosticReport.UsbInterfaceInfo usbInterface = new DiagnosticReport.UsbInterfaceInfo();
+        usbInterface.interface_id = 1;
+        usbInterface.class_code = 2;
+        usbInterface.subclass = 2;
+        usbInterface.protocol = 1;
+        usbDevice.interfaces = Collections.singletonList(usbInterface);
         report.usb_devices = Collections.singletonList(usbDevice);
         report.application_logs = Collections.singletonList("USB: api_key=<redacted>");
         report.relevant_exceptions = Collections.emptyList();
@@ -41,11 +46,13 @@ public class DiagnosticReportJsonSerializerTest {
         JsonObject json = JsonParser.parseString(new DiagnosticReportJsonSerializer().serialize(report)
                 ).getAsJsonObject();
 
-        assertEquals(3, json.get("report_version").getAsInt());
+        assertEquals(4, json.get("report_version").getAsInt());
         assertEquals("2026-12-05T12:00:00.000Z", json.get("generated_at").getAsString());
         JsonObject usbDeviceJson = json.getAsJsonArray("usb_devices").get(0).getAsJsonObject();
         assertEquals("0x1A86", usbDeviceJson.get("vid").getAsString());
         assertEquals("0x7523", usbDeviceJson.get("pid").getAsString());
+        assertEquals(1, usbDeviceJson.getAsJsonArray("interfaces").get(0)
+                .getAsJsonObject().get("interface_id").getAsInt());
         assertEquals("failed", json.getAsJsonObject("connection").get("camera_status").getAsString());
         assertEquals("frame_sram_read", json.getAsJsonObject("connection").get("camera_stage").getAsString());
         assertTrue(json.getAsJsonObject("usb_reader").get("manufacturer").isJsonNull());

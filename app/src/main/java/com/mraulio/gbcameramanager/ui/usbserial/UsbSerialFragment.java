@@ -71,10 +71,7 @@ import android.widget.Toast;
 
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
-import com.hoho.android.usbserial.driver.UsbSerialProber;
-import com.hoho.android.usbserial.driver.CdcAcmSerialDriver;
 import com.hoho.android.usbserial.driver.Ch34xSerialDriver;
-import com.hoho.android.usbserial.driver.ProbeTable;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
@@ -137,6 +134,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     String romName = "";
     int numImagesAdded;
     private static final String ACTION_USB_PERMISSION = "com.mraulio.gbcameramanager.USB_PERMISSION";
+    private static final long PANORAMA_CALIBRATION_DURATION_MS = 3000L;
     boolean isRomExtracted;
     public static LinearLayout layoutCb;
     public static LinearLayout layoutPicNRecControls;
@@ -152,18 +150,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private TextView tvPanoramaSource;
     private TextView tvPanoramaOrientation;
     private TextView tvPanoramaFrameCount;
-    private Button btnPanoramaStart;
-    private Button btnPanoramaCalibrate;
-    private Button btnPanoramaCapture;
-    private Button btnPanoramaPause;
     private Button btnPanoramaFinish;
-    private Button btnPanoramaCancel;
+    private ImageButton btnGbxCartPanoramaToggle;
     private PanoramaController panoramaController;
     private PanoramaSession panoramaSession;
     private Context panoramaAppContext;
     private int panoramaSavedFrameCount;
-    private String panoramaInitialCaptureSessionId;
     private boolean panoramaPhotoSaving;
+    private boolean panoramaCalibrationRequestedFromToggle;
+    private boolean panoramaStartPending;
+    private long panoramaCalibrationUnlockAtMs;
     private OrientationTracker.Reading latestPanoramaReading;
     private OrientationTracker.Source panoramaSource = OrientationTracker.Source.UNAVAILABLE;
     private View usbConnectionDot;
@@ -524,7 +520,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 PrintOverArduino printOverArduino = new PrintOverArduino();
                 printOverArduino.banner = true;
                 try {
-                    List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
+                    List<UsbSerialDriver> availableDrivers = CameraUsbDevices.findAllDrivers(manager);
                     if (availableDrivers.isEmpty()) {
                         return;
                     }
@@ -689,7 +685,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 startGbxCartLiveCamera();
             }
         });
-        btnSaveGbxCartLiveCameraFrame.setOnClickListener(v -> saveLastGbxCartLiveCameraFrame());
+        btnSaveGbxCartLiveCameraFrame.setOnClickListener(v -> captureGbxCartLiveCameraPhoto());
         btnRecordGbxCartLiveCamera.setOnClickListener(v -> toggleGbxCartRecording());
         View framingGrid = view.findViewById(R.id.liveFramingGrid);
         View gridButton = view.findViewById(R.id.btnLiveFramingGrid);
@@ -717,6 +713,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 reportTorchError(e);
             }
         });
+        btnGbxCartPanoramaToggle = view.findViewById(R.id.btnGbxCartPanoramaToggle);
+        btnGbxCartPanoramaToggle.setOnClickListener(v -> togglePanoramaSession());
         View liveSettings = view.findViewById(R.id.layoutGbxCartLiveSettings);
         View previewContainer = (View) liveSettings.getParent();
         int maxSettingsHeight = Math.round(220 * getResources().getDisplayMetrics().density);
@@ -857,12 +855,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         tvPanoramaSource = view.findViewById(R.id.tvPanoramaSource);
         tvPanoramaOrientation = view.findViewById(R.id.tvPanoramaOrientation);
         tvPanoramaFrameCount = view.findViewById(R.id.tvPanoramaFrameCount);
-        btnPanoramaStart = view.findViewById(R.id.btnPanoramaStart);
-        btnPanoramaCalibrate = view.findViewById(R.id.btnPanoramaCalibrate);
-        btnPanoramaCapture = view.findViewById(R.id.btnPanoramaCapture);
-        btnPanoramaPause = view.findViewById(R.id.btnPanoramaPause);
         btnPanoramaFinish = view.findViewById(R.id.btnPanoramaFinish);
-        btnPanoramaCancel = view.findViewById(R.id.btnPanoramaCancel);
         panoramaAppContext = requireContext().getApplicationContext();
         if (panoramaController == null) {
             panoramaController = new PanoramaController(panoramaAppContext, StaticValues.db,
@@ -871,13 +864,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         public void onSessionChanged(PanoramaSession session, int savedFrameCount) {
                             panoramaSession = session;
                             panoramaSavedFrameCount = savedFrameCount;
-                            updatePanoramaControls();
-                            if (session != null && PanoramaSession.STATE_READY.equals(session.getState())
-                                    && savedFrameCount == 0 && gbxCartLiveCameraTask != null
-                                    && !session.getSessionId().equals(panoramaInitialCaptureSessionId)) {
-                                panoramaInitialCaptureSessionId = session.getSessionId();
-                                panoramaController.requestCapture(gbxCartLiveCameraTask);
+                            if (session != null) panoramaStartPending = false;
+                            if (session == null || !PanoramaSession.STATE_CALIBRATING.equals(session.getState())) {
+                                panoramaCalibrationRequestedFromToggle = false;
                             }
+                            if (session == null || PanoramaSession.STATE_COMPLETED.equals(session.getState())
+                                    || PanoramaSession.STATE_FAILED.equals(session.getState())
+                                    || PanoramaSession.STATE_CANCELLED.equals(session.getState())) {
+                                panoramaCalibrationUnlockAtMs = 0L;
+                            }
+                            updatePanoramaControls();
                         }
 
                         @Override
@@ -887,6 +883,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                                                          double rollOffset) {
                             panoramaSource = source;
                             latestPanoramaReading = reading;
+                            if (panoramaCalibrationRequestedFromToggle
+                                    && source != OrientationTracker.Source.UNAVAILABLE
+                                    && panoramaSession != null
+                                    && PanoramaSession.STATE_CALIBRATING.equals(panoramaSession.getState())) {
+                                if (panoramaController.calibrate()) {
+                                    panoramaCalibrationRequestedFromToggle = false;
+                                    startPanoramaCalibrationCountdown();
+                                }
+                            }
                             updatePanoramaOrientation(yawOffset, pitchOffset, rollOffset);
                             updatePanoramaControls();
                         }
@@ -908,37 +913,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
                         @Override
                         public void onError(String message) {
+                            panoramaStartPending = false;
+                            panoramaCalibrationRequestedFromToggle = false;
+                            panoramaCalibrationUnlockAtMs = 0L;
                             updatePanoramaControls();
                             toast(panoramaAppContext, message);
                         }
                     });
         }
-        btnPanoramaStart.setOnClickListener(ignored -> panoramaController.createSession());
-        btnPanoramaCalibrate.setOnClickListener(ignored -> {
-            if (!panoramaController.calibrate()) {
-                toast(panoramaAppContext, getString(R.string.orientation_status_waiting));
-            } else {
-                tvPanoramaStatus.setText(getString(R.string.panorama_session_state, "CALIBRATING"));
-            }
-        });
-        btnPanoramaCapture.setOnClickListener(ignored -> {
-            panoramaController.requestCapture(gbxCartLiveCameraTask);
-            updatePanoramaControls();
-        });
-        btnPanoramaPause.setOnClickListener(ignored -> {
-            if (panoramaSession != null && PanoramaSession.STATE_PAUSED.equals(panoramaSession.getState())) {
-                panoramaController.resumeSession();
-            } else {
-                panoramaController.pause();
-            }
-        });
         btnPanoramaFinish.setOnClickListener(ignored -> panoramaController.finish());
-        btnPanoramaCancel.setOnClickListener(ignored -> new AlertDialog.Builder(requireContext())
-                .setMessage(R.string.panorama_cancel_confirmation)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.panorama_cancel,
-                        (dialog, which) -> panoramaController.cancel())
-                .show());
         updatePanoramaControls();
     }
 
@@ -975,41 +958,45 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 || PanoramaSession.STATE_CANCELLED.equals(state);
         boolean active = hasSession && !terminal;
         boolean paused = PanoramaSession.STATE_PAUSED.equals(state);
-        boolean calibrating = PanoramaSession.STATE_CALIBRATING.equals(state);
         boolean ready = PanoramaSession.STATE_READY.equals(state);
         boolean pendingCapture = panoramaController != null && panoramaController.hasPendingCapture();
+        boolean calibrationCountdown = active && panoramaCalibrationUnlockAtMs > 0L
+            && android.os.SystemClock.elapsedRealtime() < panoramaCalibrationUnlockAtMs;
 
-        tvPanoramaStatus.setText(hasSession
-                ? getString(R.string.panorama_session_state, state)
-                : getString(R.string.panorama_no_session));
+        if (active && (calibrationCountdown || panoramaCalibrationRequestedFromToggle)) {
+            tvPanoramaStatus.setText(R.string.panorama_calibration_countdown);
+        } else if (hasSession) {
+            tvPanoramaStatus.setText(getString(R.string.panorama_session_state, state));
+        } else {
+            tvPanoramaStatus.setText(R.string.panorama_no_session);
+        }
         if (tvPanoramaFrameCount != null) {
             tvPanoramaFrameCount.setText(getString(R.string.panorama_frame_count, panoramaSavedFrameCount));
         }
-        if (btnPanoramaStart != null) btnPanoramaStart.setVisibility(active ? View.GONE : View.VISIBLE);
-        if (btnPanoramaCalibrate != null) {
-            btnPanoramaCalibrate.setVisibility(calibrating ? View.VISIBLE : View.GONE);
-            btnPanoramaCalibrate.setEnabled(panoramaSource != OrientationTracker.Source.UNAVAILABLE
-                    && (latestPanoramaReading == null || !latestPanoramaReading.calibrating));
+        boolean canTakePhoto = gbxCartLiveCameraTask != null && lastGbxCartLiveCameraFrame != null
+            && !panoramaPhotoSaving;
+        if (active) {
+            canTakePhoto = ready && !calibrationCountdown && !pendingCapture && !panoramaPhotoSaving
+                && latestPanoramaReading != null && latestPanoramaReading.calibrated
+                && gbxCartLiveCameraTask != null;
         }
-        if (btnPanoramaCapture != null) {
-            btnPanoramaCapture.setVisibility(ready ? View.VISIBLE : View.GONE);
-            btnPanoramaCapture.setEnabled(ready && !pendingCapture && !panoramaPhotoSaving
-                    && latestPanoramaReading != null && latestPanoramaReading.calibrated
+        if (btnSaveGbxCartLiveCameraFrame != null) {
+            btnSaveGbxCartLiveCameraFrame.setEnabled(canTakePhoto);
+        }
+        if (btnGbxCartPanoramaToggle != null) {
+            btnGbxCartPanoramaToggle.setSelected(active);
+            btnGbxCartPanoramaToggle.setImageResource(active
+                    ? R.drawable.ic_panorama_cancel : R.drawable.ic_panorama);
+            btnGbxCartPanoramaToggle.setContentDescription(getString(active
+                    ? R.string.panorama_toggle_cancel : R.string.panorama_toggle_start));
+            btnGbxCartPanoramaToggle.setEnabled(!panoramaStartPending
+                    && (!active || (!pendingCapture && !panoramaPhotoSaving))
                     && gbxCartLiveCameraTask != null);
         }
-        if (btnPanoramaPause != null) {
-            btnPanoramaPause.setVisibility(active ? View.VISIBLE : View.GONE);
-            btnPanoramaPause.setText(paused ? R.string.panorama_resume : R.string.panorama_pause);
-            btnPanoramaPause.setEnabled(!panoramaPhotoSaving);
-        }
         if (btnPanoramaFinish != null) {
-            boolean canFinish = PanoramaSession.STATE_READY.equals(state) || paused;
-            btnPanoramaFinish.setVisibility(canFinish ? View.VISIBLE : View.GONE);
-            btnPanoramaFinish.setEnabled(!pendingCapture && !panoramaPhotoSaving);
-        }
-        if (btnPanoramaCancel != null) {
-            btnPanoramaCancel.setVisibility(active ? View.VISIBLE : View.GONE);
-            btnPanoramaCancel.setEnabled(!pendingCapture && !panoramaPhotoSaving);
+            boolean canFinish = (PanoramaSession.STATE_READY.equals(state) || paused) && !calibrationCountdown;
+            btnPanoramaFinish.setVisibility(active ? View.VISIBLE : View.GONE);
+            btnPanoramaFinish.setEnabled(canFinish && !pendingCapture && !panoramaPhotoSaving);
         }
     }
 
@@ -1076,12 +1063,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         tvPanoramaSource = null;
         tvPanoramaOrientation = null;
         tvPanoramaFrameCount = null;
-        btnPanoramaStart = null;
-        btnPanoramaCalibrate = null;
-        btnPanoramaCapture = null;
-        btnPanoramaPause = null;
         btnPanoramaFinish = null;
-        btnPanoramaCancel = null;
+        btnGbxCartPanoramaToggle = null;
         super.onDestroyView();
     }
 
@@ -1525,6 +1508,62 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             view.findViewById(R.id.layoutGbxCartLiveSettings).setVisibility(View.GONE);
             view.findViewById(R.id.btnGbxCartLiveSettings)
                     .setContentDescription(getString(R.string.live_camera_show_settings));
+        }
+    }
+
+    private void togglePanoramaSession() {
+        if (panoramaController == null || gbxCartLiveCameraTask == null || panoramaStartPending) return;
+        boolean active = panoramaSession != null
+                && !PanoramaSession.STATE_COMPLETED.equals(panoramaSession.getState())
+                && !PanoramaSession.STATE_FAILED.equals(panoramaSession.getState())
+                && !PanoramaSession.STATE_CANCELLED.equals(panoramaSession.getState());
+        if (active) {
+            if (panoramaController.hasPendingCapture() || panoramaPhotoSaving) return;
+            panoramaCalibrationRequestedFromToggle = false;
+            panoramaCalibrationUnlockAtMs = 0L;
+            panoramaController.cancel();
+            toast(panoramaAppContext, getString(R.string.panorama_cancelled));
+            updatePanoramaControls();
+            return;
+        }
+
+        panoramaStartPending = true;
+        panoramaCalibrationRequestedFromToggle = true;
+        panoramaCalibrationUnlockAtMs = 0L;
+        updatePanoramaControls();
+        panoramaController.createSession();
+    }
+
+    private void startPanoramaCalibrationCountdown() {
+        panoramaCalibrationUnlockAtMs = android.os.SystemClock.elapsedRealtime()
+                + PANORAMA_CALIBRATION_DURATION_MS;
+        View view = getView();
+        if (view != null) {
+            view.postDelayed(() -> {
+                if (getView() != null) updatePanoramaControls();
+            }, PANORAMA_CALIBRATION_DURATION_MS);
+        }
+        updatePanoramaControls();
+    }
+
+    private void captureGbxCartLiveCameraPhoto() {
+        if (panoramaSession == null || PanoramaSession.STATE_COMPLETED.equals(panoramaSession.getState())
+                || PanoramaSession.STATE_FAILED.equals(panoramaSession.getState())
+                || PanoramaSession.STATE_CANCELLED.equals(panoramaSession.getState())) {
+            saveLastGbxCartLiveCameraFrame();
+            return;
+        }
+        if (!PanoramaSession.STATE_READY.equals(panoramaSession.getState())) {
+            toast(panoramaAppContext, getString(R.string.panorama_calibration_countdown));
+            return;
+        }
+        if (panoramaCalibrationUnlockAtMs > android.os.SystemClock.elapsedRealtime()) {
+            toast(panoramaAppContext, getString(R.string.panorama_calibration_countdown));
+            return;
+        }
+        if (panoramaController != null) {
+            panoramaController.requestCapture(gbxCartLiveCameraTask);
+            updatePanoramaControls();
         }
     }
 
@@ -2923,17 +2962,17 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void connect() {
         manager = (UsbManager) getActivity().getSystemService(Context.USB_SERVICE);
-        ProbeTable customTable = UsbSerialProber.getDefaultProbeTable();
-        customTable.addProduct(PicoGbSerialCommands.PICO_VENDOR_ID, PicoGbSerialCommands.PICO_PRODUCT_ID, CdcAcmSerialDriver.class);
-        List<UsbSerialDriver> availableDrivers = new UsbSerialProber(customTable).findAllDrivers(manager);
+        List<UsbSerialDriver> availableDrivers = CameraUsbDevices.findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
             DiagnosticSession.setUsbStatus("no compatible reader detected");
             DiagnosticSession.setSerialStatus("not connected");
             updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
             throw new IllegalStateException("No compatible GBFlash/GBxCart USB serial device found");
         }
-        // Open a connection to the first available driver.
-        UsbSerialDriver driver = availableDrivers.get(0);
+        UsbSerialDriver driver = CameraUsbDevices.findCandidate(availableDrivers);
+        if (driver == null) {
+            driver = availableDrivers.get(0);
+        }
         UsbDevice device = driver.getDevice();
         pendingPermissionDevice = device;
         boolean hasPermission = manager.hasPermission(device);
@@ -2975,25 +3014,32 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (gbxCandidatePorts.isEmpty()) {
             throw new IllegalStateException("USB serial driver did not expose any ports");
         }
-        port = gbxCandidatePorts.get(0);
-        try {
-            if (port.isOpen()) port.close();
-            port.open(connection);
-                DiagnosticSession.updateUsb("connected", manufacturer, product, device.getVendorId(),
-                    device.getProductId(), chipset, true);
-            updateUsbConnectionStatus(UsbConnectionState.CONNECTED);
-//            port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-
-        } catch (Exception e) {
-            DiagnosticSession.recordException("USB serial initialization", e);
+        Exception openFailure = null;
+        for (int index = 0; index < gbxCandidatePorts.size(); index++) {
+            UsbSerialPort candidate = gbxCandidatePorts.get(index);
+            try {
+                if (candidate.isOpen()) candidate.close();
+                candidate.open(connection);
+                port = candidate;
+                break;
+            } catch (Exception e) {
+                openFailure = e;
+                DiagnosticSession.recordException("USB serial initialization port " + (index + 1), e);
+                Log.w("UsbSerial", "Failed to open serial port " + (index + 1)
+                        + " on " + usbIdentity, e);
+            }
+        }
+        if (port == null || !port.isOpen()) {
             DiagnosticSession.updateUsb("initialization failed", manufacturer, product,
                     device.getVendorId(), device.getProductId(), chipset, false);
-                updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
-            Log.e("UsbSerial", "Failed to open " + usbIdentity, e);
-            tv.append("\nUSB init failed for " + usbIdentity + ": " + e);
-            Toast.makeText(getContext(), "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
-            throw new IllegalStateException(e);
+            updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
+            Log.e("UsbSerial", "Failed to open " + usbIdentity, openFailure);
+            tv.append("\nUSB init failed for " + usbIdentity + ": " + openFailure);
+            throw new IllegalStateException("Could not open any USB serial port", openFailure);
         }
+        DiagnosticSession.updateUsb("connected", manufacturer, product, device.getVendorId(),
+                device.getProductId(), chipset, true);
+        updateUsbConnectionStatus(UsbConnectionState.CONNECTED);
 
         //USE IN ARDUINO MODE ONLY
         usbIoManager = new SerialInputOutputManager(port, this);

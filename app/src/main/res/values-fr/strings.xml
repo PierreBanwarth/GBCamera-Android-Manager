@@ -41,6 +41,9 @@
     <string name="live_camera_waiting_reader">Lecteur non détecté. Rebranchez-le ; nouvelle tentative dans 5 secondes.</string>
     <string name="live_camera_capture_failed">Capture caméra bloquée : %1$s. Vérifiez la cartouche, puis relancez.</string>
     <string name="panorama_calibrating_average">Moyenne des orientations… reste immobile un instant</string>
+    <string name="panorama_calibration_countdown">Calibration de référence… reste immobile 3 secondes</string>
+    <string name="panorama_finish">Fin panorama</string>
+    <string name="panorama_cancelled">Session panorama annulée.</string>
     <string name="panorama_canvas_saved">Canevas panorama (%1$d images) enregistré dans %2$s</string>
     <string name="panorama_gallery_badge">Panorama</string>
     <string name="panorama_gallery_preview">Aperçu panorama : %1$s</string>
@@ -116,6 +119,8 @@
     <string name="live_camera_show_settings">Réglages</string>
     <string name="live_camera_hide_settings">Masquer réglages</string>
     <string name="live_camera_close">Fermer</string>
+    <string name="panorama_toggle_start">Démarrer le panorama</string>
+    <string name="panorama_toggle_cancel">Annuler le panorama</string>
     <string name="live_camera_palette">Palette</string>
     <string name="live_camera_no_palettes">Aucune palette disponible.</string>
     <string name="live_camera_palette_error">Cette palette n’est pas valide.</string>

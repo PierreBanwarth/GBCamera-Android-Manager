@@ -49,6 +49,8 @@
     <string name="live_camera_show_settings">Settings</string>
     <string name="live_camera_hide_settings">Hide settings</string>
     <string name="live_camera_close">Close camera</string>
+    <string name="panorama_toggle_start">Start panorama</string>
+    <string name="panorama_toggle_cancel">Cancel panorama</string>
     <string name="live_camera_palette">Palette</string>
     <string name="live_camera_no_palettes">No palettes are available.</string>
     <string name="live_camera_palette_error">This palette is invalid.</string>
@@ -148,7 +150,7 @@
     <string name="panorama_capture">Capture frame</string>
     <string name="panorama_pause">Pause</string>
     <string name="panorama_resume">Resume</string>
-    <string name="panorama_finish">Finish</string>
+    <string name="panorama_finish">Finish panorama</string>
     <string name="panorama_cancel">Cancel session</string>
     <string name="panorama_cancel_confirmation">Cancel this panorama session? Photos already saved will remain in the gallery.</string>
     <string name="panorama_no_session">No panorama session</string>
@@ -156,6 +158,8 @@
     <string name="panorama_frame_count">%1$d frames saved</string>
     <string name="panorama_orientation_waiting">Waiting for orientation data</string>
     <string name="panorama_calibrating_average">Averaging orientation samples… hold briefly</string>
+    <string name="panorama_calibration_countdown">Calibrating reference… hold still for 3 seconds</string>
+    <string name="panorama_cancelled">Panorama session cancelled.</string>
     <string name="panorama_orientation">Yaw %1$.1f° · Pitch %2$.1f° · Roll %3$.1f°</string>
     <string name="panorama_frame_saved">Panorama frame saved</string>
     <string name="panorama_canvas_saved">Panorama canvas (%1$d frames) saved to %2$s</string>

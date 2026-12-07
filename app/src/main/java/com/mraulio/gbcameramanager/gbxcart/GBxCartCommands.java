@@ -22,6 +22,7 @@ import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 import com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment;
+import com.mraulio.gbcameramanager.ui.usbserial.CameraUsbDevices;
 import com.mraulio.gbcameramanager.utils.Utils;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -338,11 +339,12 @@ public class GBxCartCommands {
             if (port == null || !port.isOpen()) {
                 throw new IOException("Cannot query firmware: serial port is not open");
             }
+            prepareJoeyJr(port);
             Integer cmd = GBxCartConstants.DEVICE_CMD.get("QUERY_FW_INFO");
             byte[] command = new byte[]{ (byte)(cmd & 0xFF) };
             diagnostic(Log.INFO, "Firmware", "TX query 0x" + String.format(Locale.ROOT, "%02X", command[0] & 0xFF), null);
             purgeInput(port);
-            port.write(command, TIMEOUT);
+            writeToDevice(port, command, TIMEOUT);
 
             ByteArrayOutputStream response = new ByteArrayOutputStream();
             long deadline = System.currentTimeMillis() + TIMEOUT;
@@ -427,6 +429,56 @@ public class GBxCartCommands {
         }
     }
 
+    private static void prepareJoeyJr(UsbSerialPort port) throws Exception {
+        android.hardware.usb.UsbDevice device = port.getDriver() == null
+                ? null : port.getDriver().getDevice();
+        if (device == null) {
+            return;
+        }
+        if (!CameraUsbDevices.isJoeyJr(device.getVendorId(), device.getProductId())) {
+            return;
+        }
+
+        diagnostic(Log.INFO, "Firmware", "Enabling Joey Jr LK firmware mode", null);
+        purgeInput(port);
+        writeToDevice(port, new byte[]{0x55, (byte) 0xAA}, TIMEOUT);
+        delay(10);
+        byte[] response = new byte[64];
+        int responseLength = port.read(response, 100);
+        if (responseLength <= 0) {
+            throw new IOException("Joey Jr did not respond to firmware-mode detection");
+        }
+
+        String deviceId = new String(response, 0, responseLength, StandardCharsets.ISO_8859_1);
+        if (!deviceId.contains("Joey")) {
+            throw new IOException("Connected device did not identify itself as a Joey Jr");
+        }
+        if (!deviceId.contains("FW L")) {
+            throw new IOException("Joey Jr is not running LK firmware");
+        }
+        if (response[0] == 0) {
+            writeToDevice(port, new byte[]{'L', 'K'}, TIMEOUT);
+            byte[] acknowledgement = new byte[1];
+            if (port.read(acknowledgement, TIMEOUT) != 1
+                    || (acknowledgement[0] & 0xFF) != 0xFF) {
+                throw new IOException("Joey Jr failed to enter LK firmware mode");
+            }
+        }
+    }
+
+    private static void writeToDevice(UsbSerialPort port, byte[] data, int timeout) throws IOException {
+        android.hardware.usb.UsbDevice device = port.getDriver() == null
+                ? null : port.getDriver().getDevice();
+        if (device != null
+                && CameraUsbDevices.isGameBub(device.getVendorId(), device.getProductId())
+                && data.length > 1 && data.length % 64 == 0) {
+            port.write(Arrays.copyOf(data, data.length - 1), timeout);
+            port.write(new byte[]{data[data.length - 1]}, timeout);
+        } else {
+            port.write(data, timeout);
+        }
+    }
+
     private static byte[] normalizeFirmwarePayload(byte[] payload) {
         int offset = FirmwareInfoResponse.findPayloadOffset(payload);
         if (offset > 0) {
@@ -498,7 +550,7 @@ public class GBxCartCommands {
         diagnostic(Log.INFO, "Power", "Power " + state + " (firmware=" + firmwareVersion + ")", null);
         diagnostic(Log.DEBUG, "Power", "TX 0x" + String.format(Locale.ROOT, "%02X", command & 0xFF), null);
         try {
-            port.write(new byte[]{(byte) command}, TIMEOUT);
+            writeToDevice(port, new byte[]{(byte) command}, TIMEOUT);
             if (modern) {
                 return waitForAck(port);
             }
@@ -524,7 +576,7 @@ public class GBxCartCommands {
             };
             for (int command : commands) {
                 diagnostic(Log.DEBUG, "Mode", "TX 0x" + String.format(Locale.ROOT, "%02X", command & 0xFF), null);
-                port.write(new byte[]{(byte) command}, TIMEOUT);
+                writeToDevice(port, new byte[]{(byte) command}, TIMEOUT);
                 if (firmwareVersion >= 12 && !waitForAck(port)) {
                     return false;
                 }
@@ -585,11 +637,11 @@ public class GBxCartCommands {
                 throw new IOException("Firmware version is unknown");
             }
             if (firmwareVersion < 12) {
-                port.write(byteArray, TIMEOUT);
+                writeToDevice(port, byteArray, TIMEOUT);
                 delay(10);
                 return true;
             } else {
-                port.write(byteArray, TIMEOUT);
+                writeToDevice(port, byteArray, TIMEOUT);
                 if (!waitForAck(port)) {
                     diagnostic(Log.ERROR, "Variable", key + " was not acknowledged", null);
                     return false;
@@ -615,7 +667,7 @@ public class GBxCartCommands {
                 int command = GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ");
                 commandByte[0] = (byte) command;
                 diagnostic(Log.DEBUG, "ROM", "TX command 0x" + String.format(Locale.ROOT, "%02X", commandByte[0] & 0xFF), null);
-                port.write(commandByte, TIMEOUT);
+                writeToDevice(port, commandByte, TIMEOUT);
             }
             diagnostic(Log.DEBUG, "ROM", "Read command accepted; payload follows directly for all supported firmware versions", null);
             return true;
@@ -715,7 +767,7 @@ public class GBxCartCommands {
         diagnostic(Log.INFO, tag, commandName + " TX 0x"
                 + String.format(Locale.ROOT, "%02X", command & 0xFF), null);
         try {
-            port.write(new byte[]{(byte) command}, TIMEOUT);
+            writeToDevice(port, new byte[]{(byte) command}, TIMEOUT);
             if (firmwareVersion >= 12 && !waitForAck(port)) {
                 return false;
             }
@@ -736,9 +788,9 @@ public class GBxCartCommands {
 
         try {
             if (firmwareVersion < 12) {
-                port.write(buffer, TIMEOUT);
+                writeToDevice(port, buffer, TIMEOUT);
             } else {
-                port.write(buffer, TIMEOUT);
+                writeToDevice(port, buffer, TIMEOUT);
                 waitForAck(port);
             }
         } catch (Exception e) {
@@ -755,7 +807,7 @@ public class GBxCartCommands {
 //
             int x = GBxCartConstants.DEVICE_CMD.get(command);
             commandByte[0] = (byte) x;
-            port.write(commandByte, TIMEOUT);
+            writeToDevice(port, commandByte, TIMEOUT);
 
         } catch (Exception e) {
 //            Toast.makeText(context, "Error en cartReadRom\n" + e.toString(), Toast.LENGTH_LONG).show();
@@ -771,7 +823,7 @@ public class GBxCartCommands {
         bb.put((byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_WRITE") & 0xFF));
         bb.putInt(address);
         bb.put((byte) (value & 0xFF));
-        port.write(bb.array(), TIMEOUT);
+        writeToDevice(port, bb.array(), TIMEOUT);
         if (firmwareVersion >= 12 && !waitForAck(port)) {
             throw new IOException("GBxCart did not acknowledge ROM register write");
         }
@@ -787,8 +839,8 @@ public class GBxCartCommands {
             if (!setFwVariable("ADDRESS", address + index, port, context)) {
                 throw new IOException("Could not set camera register address");
             }
-            port.write(command, TIMEOUT);
-            port.write(new byte[] {data[index]}, TIMEOUT);
+            writeToDevice(port, command, TIMEOUT);
+            writeToDevice(port, new byte[] {data[index]}, TIMEOUT);
             if (firmwareVersion >= 12 && !waitForAck(port)) {
                 throw new IOException("GBxCart did not acknowledge SRAM register write");
             }
@@ -815,7 +867,7 @@ public class GBxCartCommands {
                     && !setFwVariable("TRANSFER_SIZE", chunkLength, port, context)) {
                 throw new IOException("Could not configure final camera SRAM read");
             }
-            port.write(new byte[] {(byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ") & 0xFF)}, TIMEOUT);
+            writeToDevice(port, new byte[] {(byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ") & 0xFF)}, TIMEOUT);
             output.write(readExact(port, chunkLength, CAMERA_TIMEOUT));
         }
         if (!setFwVariable("DMG_READ_CS_PULSE", 0, port, context)) {
@@ -830,11 +882,11 @@ public class GBxCartCommands {
 
     private static void toggleClock(int count, UsbSerialPort port) throws Exception {
         if (firmwareVersion < 12) {
-            port.write(createLegacyClockToggleCommand(count), CAMERA_TIMEOUT);
+            writeToDevice(port, createLegacyClockToggleCommand(count), CAMERA_TIMEOUT);
             return;
         }
         byte[] command = createClockToggleCommand(firmwareVersion, count);
-        port.write(command, CAMERA_TIMEOUT);
+        writeToDevice(port, command, CAMERA_TIMEOUT);
         if (!waitForAck(port)) {
             throw new IOException("GBxCart did not acknowledge clock toggle");
         }
@@ -1515,7 +1567,7 @@ public class GBxCartCommands {
                         // Send DMG_CART_READ
                         int cmdInt = GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ");
                         byte[] cmd = new byte[]{ (byte)(cmdInt & 0xFF) };
-                        port.write(cmd, TIMEOUT);
+                        writeToDevice(port, cmd, TIMEOUT);
 
                         int total = 0;
                         byte[] buffer = new byte[transferSize];

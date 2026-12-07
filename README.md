@@ -36,7 +36,7 @@ This project builds on Mraulio's original Game Boy Camera gallery and cartridge 
 
 The original photo gallery, cartridge import, editing, printer and backup workflows remain. This fork adds a direct, phone-sized live camera workflow around the Game Boy Camera sensor:
 
-- **Connect and preview:** communicate with the camera through a USB serial reader, detect supported FTDI and CH34x reader IDs at startup, and show the live 128 × 112 sensor image. USB ID detection is only a hint; other products use the same chips.
+- **Connect and preview:** communicate with the camera through supported FTDI, CH34x, and CDC-ACM USB serial readers, including GBxCart RW, GBFlash (CH340 and CDC modes), Game Bub, and Joey Jr. Joey Jr must be running LK firmware. USB ID detection is only a hint; other products can share these identifiers.
 - **Compose and capture:** adjust exposure, sensor gain, edge processing and dithering; choose a palette; toggle a framing grid and the phone's LED torch; save a cartridge-resolution photo or record a video.
 - **Keep capture responsive:** serial capture, preview decoding and video encoding run on separate workers. Frames carry monotonic timestamps so slow USB transfers and variable exposure do not block the interface.
 - **Improve live video:** encode each captured frame when effects are off, or render optional temporal transitions; optionally record phone-microphone audio with software gain control.
@@ -165,7 +165,7 @@ This can prevent clipping introduced by digital gain, but cannot undo distortion
 ### Connect and open the camera
 
 - Choose **Camera** in the main menu and grant USB permission if Android asks.
-- On a fresh launcher start, the app opens the camera when it detects an FTDI or CH34x USB serial reader; otherwise it opens the gallery. These IDs are shared by other hardware, so detection cannot prove a device is a GBxCart or GBFlash.
+- On a fresh launcher start, the app opens the camera when it detects a supported FTDI, CH34x, or CDC-ACM USB serial reader; otherwise it opens the gallery. USB IDs are shared by other hardware, so detection cannot prove a device is a GBxCart RW, GBFlash, Game Bub, or Joey Jr.
 - Opening a file takes priority. Restoring an existing screen does not restart the camera.
 - Connection failures appear in the camera view. The app retries every five seconds while that view is active; use **Retry now** to retry immediately or request USB permission again.
 

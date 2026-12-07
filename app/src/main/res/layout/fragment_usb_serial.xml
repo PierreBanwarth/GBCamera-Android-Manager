@@ -711,45 +711,12 @@
                         android:orientation="horizontal">
 
                         <Button
-                            android:id="@+id/btnPanoramaStart"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:text="@string/panorama_start" />
-
-                        <Button
-                            android:id="@+id/btnPanoramaCalibrate"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:text="@string/panorama_calibrate"
-                            android:visibility="gone" />
-
-                        <Button
-                            android:id="@+id/btnPanoramaCapture"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:text="@string/panorama_capture"
-                            android:visibility="gone" />
-
-                        <Button
-                            android:id="@+id/btnPanoramaPause"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:text="@string/panorama_pause"
-                            android:visibility="gone" />
-
-                        <Button
                             android:id="@+id/btnPanoramaFinish"
                             android:layout_width="wrap_content"
                             android:layout_height="40dp"
                             android:text="@string/panorama_finish"
                             android:visibility="gone" />
 
-                        <Button
-                            android:id="@+id/btnPanoramaCancel"
-                            android:layout_width="wrap_content"
-                            android:layout_height="40dp"
-                            android:text="@string/panorama_cancel"
-                            android:visibility="gone" />
                     </LinearLayout>
                 </HorizontalScrollView>
             </LinearLayout>
@@ -830,6 +797,17 @@
                         android:enabled="false"
                         android:padding="12dp"
                         android:src="@drawable/ic_live_flash_off" />
+                    <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/btnGbxCartPanoramaToggle"
+                        android:layout_width="72dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/live_panorama_toggle"
+                        android:backgroundTint="@null"
+                        android:contentDescription="@string/panorama_toggle_start"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_panorama"
+                        android:tint="#FFFFFFFF" />
                     <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveStop"
                         android:layout_width="48dp"
