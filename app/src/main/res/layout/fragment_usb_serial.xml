@@ -666,7 +666,8 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:paddingHorizontal="8dp"
-                android:paddingVertical="4dp">
+                android:paddingVertical="4dp"
+                android:visibility="gone">
 
                 <TextView
                     android:id="@+id/tvPanoramaStatus"
@@ -675,22 +676,6 @@
                     android:text="@string/panorama_no_session"
                     android:textColor="#FFFFFFFF"
                     android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/tvPanoramaSource"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/panorama_orientation_waiting"
-                    android:textColor="#FFBDBDBD"
-                    android:textSize="12sp" />
-
-                <TextView
-                    android:id="@+id/tvPanoramaOrientation"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:text="@string/panorama_orientation_waiting"
-                    android:textColor="#FFBDBDBD"
-                    android:textSize="12sp" />
 
                 <TextView
                     android:id="@+id/tvPanoramaFrameCount"
@@ -799,7 +784,7 @@
                         android:src="@drawable/ic_live_flash_off" />
                     <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartPanoramaToggle"
-                        android:layout_width="72dp"
+                        android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:background="@drawable/live_panorama_toggle"

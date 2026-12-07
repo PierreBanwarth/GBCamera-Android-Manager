@@ -4,7 +4,11 @@ import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import com.hoho.android.usbserial.driver.UsbSerialPort;
+
 import org.junit.Test;
+
+import java.lang.reflect.Proxy;
 
 public class ClockToggleCommandTest {
     @Test
@@ -94,5 +98,43 @@ public class ClockToggleCommandTest {
             assertEquals(1, profile.clockFrequencyMhz);
             assertEquals(0, profile.clockTogglesPerPoll);
         }
+    }
+
+    @Test
+    public void firmwareSessionsRemainIsolatedPerUsbPort() throws Exception {
+        UsbSerialPort legacyPort = createPortProxy();
+        UsbSerialPort unsupportedPort = createPortProxy();
+        String unsupportedIssue = "This reader revision is not supported";
+        GBxCartCommands.rememberDeviceSession(legacyPort, new GBxCartCommands.DeviceSession(
+                12, 'L', 13, "GBFlash", true, false,
+                GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY, null));
+        GBxCartCommands.rememberDeviceSession(unsupportedPort, new GBxCartCommands.DeviceSession(
+                16, 'L', 4, "GBxCart RW", true, false,
+                GBxCartCommands.CameraClockProfile.UNSUPPORTED, unsupportedIssue));
+
+        try {
+            assertEquals("GBFlash", GBxCartCommands.deviceName(legacyPort));
+            assertEquals("GBxCart RW", GBxCartCommands.deviceName(unsupportedPort));
+            assertEquals(null, GBxCartCommands.liveCameraCompatibilityIssue(legacyPort));
+            assertEquals(unsupportedIssue,
+                    GBxCartCommands.liveCameraCompatibilityIssue(unsupportedPort));
+
+            GBxCartCommands.forgetDeviceSession(legacyPort);
+            assertTrue(GBxCartCommands.liveCameraCompatibilityIssue(legacyPort).contains("not been identified"));
+            assertEquals(unsupportedIssue,
+                    GBxCartCommands.liveCameraCompatibilityIssue(unsupportedPort));
+        } finally {
+            GBxCartCommands.forgetDeviceSession(legacyPort);
+            GBxCartCommands.forgetDeviceSession(unsupportedPort);
+        }
+    }
+
+    private static UsbSerialPort createPortProxy() {
+        return (UsbSerialPort) Proxy.newProxyInstance(UsbSerialPort.class.getClassLoader(),
+                new Class<?>[] {UsbSerialPort.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
+                    if (method.getName().equals("equals")) return proxy == args[0];
+                    return null;
+                });
     }
 }

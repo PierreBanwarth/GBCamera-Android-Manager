@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.5.0 - 2026-12-08
+
+### Improved
+- Add a camera shortcut to the gallery and media viewer, and hide panorama status outside an active panorama.
+- Harmonize the gallery and media viewer with the live camera's black surfaces and dark controls, including the navigation bar background.
+- Replace the gallery app bar with floating controls and keep videos centered in the media viewer.
+- Update Media3 to address a known video speed export stall affecting videos without audio.
+- Edit live videos with trim handles, speeds up to 10× and optional audio removal, exporting to a separate MP4.
+- Open the latest media from the live camera in an in-page photo, video and panorama viewer, with swipe navigation, a dedicated photo-editing mode and a button to return to the gallery grid.
+- Keep firmware capabilities and the selected camera profile in an immutable session scoped to each USB serial port, preventing one reader's settings from leaking into another connection.
+- Separate firmware payload reading, response decoding and hardware-profile selection; camera capture consumes the profile selected during that connection's identification.
+- Clear per-port firmware sessions when probing ports, closing the USB connection, or receiving a USB detach event; test firmware identification and failed-query invalidation with a simulated serial port.
+
 ## 1.4.18 - 2026-12-07
 
 ### Improved

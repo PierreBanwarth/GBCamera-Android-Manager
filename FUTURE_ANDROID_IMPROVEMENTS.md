@@ -1,86 +1,86 @@
 # Future Android Improvements
 
-This document captures the Android platform work that would improve compatibility, maintainability, and long-term support in future releases of GBCamera Android Manager.
+This roadmap focuses on remaining Android platform work. It excludes migrations already completed in the current codebase.
 
-## 1. Move off legacy shared-storage access
+## 1. Audit shared-file storage and exports
 
-The app still uses legacy public external storage paths and legacy storage-related flags in the codebase. The current implementation works, but it is the main source of platform risk as Android continues to tighten storage access.
-
-Planned work:
-- Replace `Environment.getExternalStoragePublicDirectory(...)` and `Environment.getExternalStorageDirectory()` usage with app-scoped storage and modern `MediaStore` or Storage Access Framework flows.
-- Remove `android:requestLegacyExternalStorage="true"` once storage access is migrated.
-- Reduce or eliminate the need for `MANAGE_EXTERNAL_STORAGE` where possible.
-
-Expected benefits:
-- Better compatibility with newer Android versions.
-- Fewer permission prompts and fewer policy concerns.
-- Cleaner handling of shared files, exports, and backups.
-
-## 2. Finish migrating file picking to Activity Result APIs
-
-There is still at least one legacy file-picker path that uses `startActivityForResult(...)`, even though the app already uses `registerForActivityResult(...)` in other places.
+The app already uses app-specific external directories for working files, `MediaStore` for published media and backups, and the Storage Access Framework for user-selected locations. The remaining work is to verify that each file type has the intended visibility, persistence, and export behavior across Android versions.
 
 Planned work:
-- Replace remaining `startActivityForResult(...)` usage with Activity Result Contracts.
-- Prefer `OpenDocument`, `GetContent`, or `PickVisualMedia` depending on the source type.
-- Standardize file import flows so the app handles permissions and returned URIs consistently.
+- Inventory where photos, videos, saves, dumps, palettes, frames, and backups are created and whether each should be app-private or user-visible.
+- Verify that user-visible files are published through `MediaStore` or written to a user-selected SAF location, and that app-private working data is not exposed as an export.
+- Test export, restore, rename, and deletion flows across supported Android versions, including scoped-storage permission behavior.
+- Document any intentional compatibility requirements before changing storage permissions or paths.
 
 Expected benefits:
-- More reliable behavior on modern Android.
-- Less fragment/activity lifecycle complexity.
-- Easier maintenance of import and share flows.
+- Predictable file visibility and persistence.
+- Fewer storage permission surprises.
+- Safer exports and backups without breaking existing user workflows.
 
-## 3. Replace AsyncTask-based background work
+## 2. Harden USB and live-capture lifecycle
 
-The app still uses many `AsyncTask` classes across gallery, import, USB serial, and save flows. `AsyncTask` is deprecated and makes lifecycle handling harder than it needs to be.
+The USB connection and camera capture involve multiple serial ports, background work, and hardware that can be detached at any time. Firmware sessions are now scoped to a port and cleared during normal connection cleanup, but lifecycle behavior should be tested under interruption and device changes.
 
 Planned work:
-- Replace `AsyncTask` with `ExecutorService`, coroutines, or `WorkManager` depending on the job type.
-- Use lifecycle-aware state updates for UI-bound operations.
-- Keep long-running USB or file operations cancelable and resilient to configuration changes.
+- Test detach, reconnect, permission revocation, app backgrounding, and fragment recreation while probing or capturing.
+- Ensure active serial tasks stop before their port or USB connection is closed, and that stale callbacks cannot update a newer connection's UI.
+- Keep firmware capabilities and the selected hardware profile tied to the exact connection used by each operation.
+- Add diagnostics for lifecycle transitions that currently fail without a clear recovery action.
 
 Expected benefits:
-- Better stability during rotation and process recreation.
-- Clearer threading model.
-- Easier debugging and future refactoring.
+- Fewer stuck or stale USB sessions.
+- Reliable recovery after disconnects and app lifecycle changes.
+- Clearer diagnosis of reader-specific failures.
 
-## 4. Modernize notifications for Android 13+
+## 3. Improve the app's background-task abstraction
 
-Notification support is already present, but it can be improved for newer Android versions and for any future background work.
+The code does not use Android's deprecated `AsyncTask`; it uses a project-local `AppTask` backed by an `ExecutorService`. Several operations still need stronger lifecycle ownership and cancellation semantics.
 
 Planned work:
-- Gate notification posting on runtime permission state for API 33+.
-- Review foreground progress flows for long-running import/export/USB operations.
-- Add richer progress and completion messaging where it improves user feedback.
+- Audit tasks that retain `Fragment`, `View`, or `Context` references while running.
+- Make cancellation cooperative for long-running USB and file operations, and ensure resources are closed on cancellation.
+- Deliver UI state through lifecycle-aware owners where appropriate.
+- Choose execution mechanisms by job type: keep interactive USB capture bound to the active connection, and use WorkManager only for deferrable work that should survive process death.
 
 Expected benefits:
-- Better user visibility for important operations.
-- Fewer silent failures on newer Android versions.
-- A cleaner path for long-running tasks.
+- Fewer leaks and stale UI updates.
+- More predictable cancellation and cleanup.
+- Better behavior during rotation, navigation, and process recreation.
 
-## 5. Raise the Java/toolchain baseline when practical
+## 4. Verify import and URI handling
 
-The app currently compiles with Java 8 compatibility. That still works, but the Android toolchain increasingly centers on newer Java versions.
+The app already uses Activity Result APIs for file picking, including `OpenDocument`. Remaining work is to ensure all entry points handle content URIs consistently, including files opened from other apps.
 
 Planned work:
-- Evaluate moving the module toolchain closer to Java 17.
-- Confirm third-party library compatibility before changing the baseline.
-- Adjust Gradle and source compatibility settings in a controlled update.
+- Exercise imports through the picker, Android shares, and file-open intents using `content://` URIs.
+- Verify persisted URI permissions where an operation needs access after the picker result.
+- Avoid converting content URIs to filesystem paths; stream data through `ContentResolver` where possible.
+- Add tests for cancellation, inaccessible providers, large files, and unsupported formats.
 
 Expected benefits:
-- Better alignment with current Android Studio and AGP expectations.
-- Easier adoption of newer APIs and libraries.
-- Fewer build warnings over time.
+- More reliable imports across document providers.
+- Fewer lifecycle and permission edge cases.
+- Consistent behavior for files shared into the app.
 
-## Suggested order
+## 5. Review notification and long-running-work feedback
 
-If this roadmap is implemented incrementally, the best order is:
-1. Finish storage migration.
-2. Replace the remaining legacy file-picker path.
-3. Remove `AsyncTask` from the most important background jobs.
-4. Expand notification and foreground-task handling.
-5. Raise the Java/toolchain baseline after library compatibility is checked.
+The app declares and requests `POST_NOTIFICATIONS` on Android 13+, and its notification helpers check the permission before posting. Revisit this area when adding background operations or when testing identifies unclear progress or completion feedback.
 
-## Notes
+Planned work:
+- Test notification behavior when permission is granted, denied, or later revoked.
+- Keep notification permission optional for operations that can complete visibly in the foreground.
+- Evaluate foreground services only for user-visible work that must continue after the app leaves the foreground, following current Android requirements.
 
-The app already builds successfully with `compileSdk 35`, `targetSdk 35`, and `minSdk 23`. This document is intended to track the next round of platform modernization work, not the SDK bump already completed.
+Expected benefits:
+- Clear feedback without unnecessary permission prompts.
+- Correct handling of long-running operations on current Android versions.
+
+## Completed platform work
+
+- The app builds with `compileSdk 36` and `targetSdk 35`, with `minSdk 23`.
+- Java source and target compatibility are already set to Java 17.
+- File picking already uses Activity Result APIs; no `startActivityForResult(...)` usage remains.
+- Shared media and backup flows already use `MediaStore` and/or the Storage Access Framework.
+- Android 13+ notification permission handling is present.
+
+These items should be revisited only if new platform requirements or concrete regressions justify further changes.

@@ -4,6 +4,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.model.PanoramaSession;
 
 import org.junit.Test;
 
@@ -37,6 +38,27 @@ public class GalleryTimelineTest {
 
         assertEquals("third", GalleryTimeline.atPagePosition(items, 1, 2, 0).video.name);
         assertEquals(null, GalleryTimeline.atPagePosition(items, 1, 2, 1));
+    }
+
+    @Test
+    public void createsChronologicalViewerSequenceWithoutGridPlaceholders() {
+        GbcImage photo = photo("photo", "2026-12-04T10:00:00Z");
+        LiveVideoLibrary.Video video = video("GBCamera_Live_20261204_140000_ab12cd34.mp4");
+        PanoramaSession panorama = new PanoramaSession();
+        panorama.setSessionId("panorama-1");
+        panorama.setTitle("panorama");
+        panorama.setCreatedAtMs(java.time.Instant.parse("2026-12-04T11:00:00Z").toEpochMilli());
+        panorama.setOutputUri("content://panorama");
+        List<GalleryTimeline.Item> items = GalleryTimeline.merge(Collections.singletonList(photo),
+                Collections.singletonList(video), Collections.emptyList(),
+                Collections.singletonList(panorama), Collections.emptyList());
+
+        List<GalleryTimeline.Item> viewerItems = GalleryTimeline.newestFirst(items);
+
+        assertEquals(3, viewerItems.size());
+        assertTrue(viewerItems.get(0).isVideo());
+        assertTrue(viewerItems.get(1).isPanoramaImage());
+        assertEquals("photo", viewerItems.get(2).image.getName());
     }
 
     @Test

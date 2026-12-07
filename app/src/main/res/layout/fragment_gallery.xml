@@ -1,45 +1,133 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:background="@color/primary_color"
+    android:background="@color/black"
     tools:context=".ui.gallery.GalleryFragment">
 
-    <TextView
-        android:id="@+id/text_gallery"
+    <LinearLayout
+        android:id="@+id/galleryGridContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingTop="64dp">
+
+        <TextView
+            android:id="@+id/text_gallery"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="6dp"
+            android:textColor="@android:color/white"
+            android:textSize="12sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvActiveCaptureSession"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="5dp"
+            android:textColor="#F8B5CA"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <GridView
+            android:id="@+id/gridView"
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:background="@color/black"
+            android:horizontalSpacing="2dp"
+            android:numColumns="3"
+            android:stretchMode="columnWidth"
+            android:verticalSpacing="2dp" />
+    </LinearLayout>
+
+    <FrameLayout
+        android:id="@+id/galleryFloatingControls"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="6dp"
-        android:textColor="@android:color/white"
-        android:textSize="12sp"
-        android:visibility="gone" />
+        android:layout_gravity="top">
 
-    <TextView
-        android:id="@+id/tvActiveCaptureSession"
+      <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:ellipsize="end"
-        android:maxLines="1"
-        android:paddingHorizontal="12dp"
-        android:paddingVertical="5dp"
-        android:textColor="#F8B5CA"
-        android:textSize="11sp"
+        android:layout_marginEnd="60dp"
+        android:fillViewport="true"
+        android:scrollbars="none">
+        <LinearLayout
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:padding="8dp">
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/galleryFloatingNavigation"
+                style="@style/GalleryFloatingButton"
+                android:contentDescription="@string/gallery_navigation"
+                android:src="@drawable/ic_gallery_navigation" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/galleryFloatingMultiEdit"
+                style="@style/GalleryFloatingButton"
+                android:contentDescription="@string/edit_selected_item"
+                android:src="@drawable/ic_edit"
+                android:visibility="gone" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/galleryFloatingInfo"
+                style="@style/GalleryFloatingButton"
+                android:contentDescription="@string/action_toggle_info"
+                android:src="@drawable/ic_visibility_on" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/galleryFloatingFilter"
+                style="@style/GalleryFloatingButton"
+                android:contentDescription="@string/menu_filter"
+                android:src="@drawable/ic_filter" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/galleryFloatingSort"
+                style="@style/GalleryFloatingButton"
+                android:contentDescription="@string/menu_sort"
+                android:src="@drawable/ic_sort" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/galleryFloatingDiagnostic"
+                style="@style/GalleryFloatingButton"
+                android:contentDescription="@string/diagnostic_report_menu"
+                android:src="@drawable/ic_bug_report" />
+
+            <androidx.appcompat.widget.AppCompatImageButton
+                android:id="@+id/galleryFloatingTools"
+                style="@style/GalleryFloatingButton"
+                android:contentDescription="@string/gallery_tools"
+                android:src="@drawable/ic_gallery_tools" />
+        </LinearLayout>
+      </HorizontalScrollView>
+
+        <androidx.appcompat.widget.AppCompatImageButton
+            android:id="@+id/galleryFloatingCamera"
+            style="@style/GalleryFloatingButton"
+            android:layout_gravity="top|end"
+            android:layout_marginTop="8dp"
+            android:layout_marginEnd="8dp"
+            android:contentDescription="@string/menu_camera"
+            android:src="@drawable/ic_menu_camera" />
+    </FrameLayout>
+
+    <include
+        android:id="@+id/galleryMediaViewer"
+        layout="@layout/gallery_media_viewer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <GridView
-        android:id="@+id/gridView"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
-        android:background="@color/primary_color"
-        android:horizontalSpacing="2dp"
-        android:numColumns="3"
-        android:stretchMode="columnWidth"
-        android:verticalSpacing="2dp" />
-
-</LinearLayout>
+</FrameLayout>

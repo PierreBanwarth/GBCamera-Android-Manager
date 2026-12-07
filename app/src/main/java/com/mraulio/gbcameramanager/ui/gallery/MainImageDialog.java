@@ -126,6 +126,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     static Spinner spFrameGroupsImage;
     static GbcImage gbcImage;
     Dialog dialog;
+    private Runnable onDismissCallback;
+    private View inlineEditor;
+    private ImageView inlinePreview;
 
     public MainImageDialog(GridView gridView, boolean keepFrame, int lastPage, int position,
                            List<GbcImage> filteredGbcImages, Context context, DisplayMetrics displayMetrics,
@@ -159,8 +162,20 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             @Override
             public void onDismiss(DialogInterface dialog) {
                 sortPalettes();
+                if (onDismissCallback != null) onDismissCallback.run();
             }
         });
+    }
+
+    void setOnDismissCallback(Runnable callback) {
+        onDismissCallback = callback;
+    }
+
+    void showInlineEditor(View editor, ImageView preview) {
+        inlineEditor = editor;
+        inlinePreview = preview;
+        editor.findViewById(R.id.image_view).setVisibility(GONE);
+        showImageDialog();
     }
 
     public void showImageDialog() {
@@ -180,28 +195,30 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
 
             gbcImage = filteredGbcImages.get(globalImageIndex[0]);
 
-            View dialogBackground = dialog.findViewById(android.R.id.content).getRootView();
-            LinearLayout mainLayout = dialog.findViewById(R.id.main_image_layout);
+            View editorView = inlineEditor == null ? dialog.findViewById(R.id.main_image_layout) : inlineEditor;
+            View dialogBackground = inlineEditor == null
+                    ? dialog.findViewById(android.R.id.content).getRootView() : null;
+            LinearLayout mainLayout = editorView.findViewById(R.id.main_image_layout);
             mainLayout.setOnClickListener(null);//So the fast image change doesn't happen when missclicking buttons inside the actual dialog
-            imageView = dialog.findViewById(R.id.image_view);
-            printButton = dialog.findViewById(R.id.print_button);
-            btnPaperize = dialog.findViewById(R.id.btn_paperize_collage);
+            imageView = inlinePreview == null ? editorView.findViewById(R.id.image_view) : inlinePreview;
+            printButton = editorView.findViewById(R.id.print_button);
+            btnPaperize = editorView.findViewById(R.id.btn_paperize_collage);
 
-            shareButton = dialog.findViewById(R.id.share_button);
-            saveButton = dialog.findViewById(R.id.save_button);
-            paletteFrameSelButton = dialog.findViewById(R.id.btnPaletteFrame);
-            rotateButton = dialog.findViewById(R.id.btnRotate);
+            shareButton = editorView.findViewById(R.id.share_button);
+            saveButton = editorView.findViewById(R.id.save_button);
+            paletteFrameSelButton = editorView.findViewById(R.id.btnPaletteFrame);
+            rotateButton = editorView.findViewById(R.id.btnRotate);
 
-            gridViewPalette = dialog.findViewById(R.id.gridViewPal);
-            gridViewFrames = dialog.findViewById(R.id.gridViewFra);
-            cbFrameKeep = dialog.findViewById(R.id.cbFrameKeep);
-            cbCrop = dialog.findViewById(R.id.cbCrop);
-            cbInvert = dialog.findViewById(R.id.cbInvert);
-            spFrameGroupsImage = dialog.findViewById(R.id.spFrameGroupsImage);
+            gridViewPalette = editorView.findViewById(R.id.gridViewPal);
+            gridViewFrames = editorView.findViewById(R.id.gridViewFra);
+            cbFrameKeep = editorView.findViewById(R.id.cbFrameKeep);
+            cbCrop = editorView.findViewById(R.id.cbCrop);
+            cbInvert = editorView.findViewById(R.id.cbInvert);
+            spFrameGroupsImage = editorView.findViewById(R.id.spFrameGroupsImage);
                 applyDialogTooltips(printButton, btnPaperize, rotateButton, cbCrop, saveButton, shareButton,
                     cbInvert, cbFrameKeep, paletteFrameSelButton);
 
-            dialogBackground.setOnTouchListener(new View.OnTouchListener() {
+            if (dialogBackground != null) dialogBackground.setOnTouchListener(new View.OnTouchListener() {
                 boolean eventHandled = false;
                 float downY = 0;
 
@@ -696,7 +713,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             int screenWidth = displayMetrics.widthPixels;
             int desiredWidth = (int) (screenWidth * 0.94);
             Window window = dialog.getWindow();
-            window.setLayout(desiredWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (inlineEditor == null) window.setLayout(desiredWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
 
             //To only dismiss it instead of cancelling when clicking outside it
             dialog.setOnCancelListener(new DialogInterface.OnCancelListener() {
@@ -706,7 +723,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 }
             });
 
-            dialog.show();
+            if (inlineEditor == null) dialog.show();
 
         } else {//Multi Edition
             Collections.sort(selectedImages);

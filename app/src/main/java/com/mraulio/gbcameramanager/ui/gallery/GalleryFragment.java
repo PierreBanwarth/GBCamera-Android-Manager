@@ -44,7 +44,6 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -93,8 +92,11 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.TooltipCompat;
+import androidx.appcompat.widget.PopupMenu;
+import androidx.activity.OnBackPressedCallback;
 import androidx.fragment.app.Fragment;
 import androidx.core.content.ContextCompat;
+import androidx.navigation.fragment.NavHostFragment;
 
 import com.flask.colorpicker.ColorPickerView;
 import com.flask.colorpicker.builder.ColorPickerClickListener;
@@ -104,6 +106,7 @@ import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
+import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager.CaptureSession;
@@ -155,7 +158,16 @@ import javax.xml.transform.Result;
 import pl.droidsonroids.gif.GifDrawable;
 
 public class GalleryFragment extends Fragment implements SerialInputOutputManager.Listener {
+    public static final String ARG_OPEN_LATEST_MEDIA = "openLatestMedia";
     private int liveVideoLoadGeneration;
+    private boolean openLatestMediaRequested;
+    private boolean galleryPhotosReady;
+    private boolean galleryVideosReady;
+    private View galleryGridContent;
+    private View galleryFloatingControls;
+    private View galleryViewerRoot;
+    private GalleryMediaViewer galleryMediaViewer;
+    private OnBackPressedCallback galleryViewerBackCallback;
     private static GalleryFragment activeGallery;
     private static List<LiveVideoLibrary.Video> liveVideos = new ArrayList<>();
     private static List<GalleryTimeline.Item> galleryTimeline = new ArrayList<>();
@@ -223,10 +235,11 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     @Override
     public void onStart() {
         super.onStart();
+        ((MainActivity) requireActivity()).setGalleryAppearance(true);
         ContextCompat.registerReceiver(requireContext(), liveVideoSavedReceiver,
                 new IntentFilter(LiveCameraRecording.ACTION_VIDEO_SAVED), ContextCompat.RECEIVER_NOT_EXPORTED);
         if (getView() != null) {
-            if (!gbcImagesList.isEmpty()) updateFromMain(requireContext());
+            if (MainActivity.doneLoading) updateFromMain(requireContext());
             loadLiveVideoLibrary();
         }
     }
@@ -234,6 +247,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     @Override
     public void onStop() {
         requireContext().unregisterReceiver(liveVideoSavedReceiver);
+        ((MainActivity) requireActivity()).setGalleryAppearance(false);
         super.onStop();
     }
 
@@ -245,11 +259,40 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         StaticValues.currentFragment = StaticValues.CURRENT_FRAGMENT.GALLERY;
         View view = inflater.inflate(R.layout.fragment_gallery, container, false);
         activeGallery = this;
+        openLatestMediaRequested = getArguments() != null
+                && getArguments().getBoolean(ARG_OPEN_LATEST_MEDIA, false);
         MainActivity.pressBack = true;
         displayMetrics = new DisplayMetrics();
         getActivity().getWindowManager().getDefaultDisplay().getMetrics(displayMetrics);
         tv = view.findViewById(R.id.text_gallery);
         gridView = view.findViewById(R.id.gridView);
+        galleryGridContent = view.findViewById(R.id.galleryGridContent);
+        galleryFloatingControls = view.findViewById(R.id.galleryFloatingControls);
+        galleryViewerRoot = view.findViewById(R.id.galleryMediaViewer);
+        view.findViewById(R.id.galleryFloatingNavigation).setOnClickListener(v ->
+                ((MainActivity) requireActivity()).openGalleryNavigation());
+        view.findViewById(R.id.galleryFloatingCamera).setOnClickListener(v -> openLiveCamera());
+        view.findViewById(R.id.btnGalleryViewerCamera).setOnClickListener(v -> openLiveCamera());
+        view.findViewById(R.id.galleryFloatingDiagnostic).setOnClickListener(v ->
+                DiagnosticReportReview.show(requireContext()));
+        bindFloatingAction(view, R.id.galleryFloatingInfo, R.id.action_toggle_info);
+        bindFloatingAction(view, R.id.galleryFloatingFilter, R.id.action_filter_tags);
+        bindFloatingAction(view, R.id.galleryFloatingSort, R.id.action_sort);
+        bindFloatingAction(view, R.id.galleryFloatingMultiEdit, R.id.action_multi_edit);
+        view.findViewById(R.id.galleryFloatingTools).setOnClickListener(this::showFloatingTools);
+        updateFloatingControls();
+        galleryViewerBackCallback = new OnBackPressedCallback(false) {
+            @Override
+            public void handleOnBackPressed() {
+                if (galleryMediaViewer != null && galleryMediaViewer.closeEditor()) return;
+                if (galleryMediaViewer != null) galleryMediaViewer.hideForGrid();
+                galleryGridContent.setVisibility(VISIBLE);
+                galleryFloatingControls.setVisibility(VISIBLE);
+                if (StaticValues.fab != null && selectionMode[0]) StaticValues.fab.show();
+                setEnabled(false);
+            }
+        };
+        requireActivity().getOnBackPressedDispatcher().addCallback(this, galleryViewerBackCallback);
         activeCaptureSessionLabel = view.findViewById(R.id.tvActiveCaptureSession);
         updateCaptureSessionLabel(activeCaptureSessionLabel);
         loadDialog = new LoadingDialog(getContext(), null);
@@ -271,20 +314,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     return;
                 }
                 if (item.isSessionHeaderFiller() || item.isSessionGap() || item.isSpacer()) return;
-                if (item.isPanoramaImage()) {
-                    openPanoramaImage(item.panoramaUri);
-                    return;
-                }
-                if (item.isVideo()) {
-                    if (!selectionMode[0]) showLiveVideoActions(requireContext(), item.video);
-                    return;
-                }
-                int globalImageIndex = item.photoIndex;
                 if (!selectionMode[0]) {
-                    openGalleryPhoto(globalImageIndex);
-                } else {
-                    toggleGallerySelection(globalImageIndex);
+                    openGalleryViewer(item);
+                    return;
                 }
+                if (item.isVideo() || item.isPanoramaImage()) return;
+                int globalImageIndex = item.photoIndex;
+                toggleGallerySelection(globalImageIndex);
             }
         });
         //LongPress on an image start selection Mode
@@ -300,14 +336,49 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             }
         });
 
-        if (MainActivity.doneLoading) updateFromMain(getContext());
-
         return view;
+    }
+
+    private void openLiveCamera() {
+        Bundle arguments = new Bundle();
+        arguments.putBoolean("openLiveCamera", true);
+        NavHostFragment.findNavController(this).navigate(R.id.nav_camera, arguments);
+    }
+
+    private void bindFloatingAction(View root, int buttonId, int actionId) {
+        root.findViewById(buttonId).setOnClickListener(button -> {
+            PopupMenu popup = new PopupMenu(requireContext(), button);
+            popup.inflate(R.menu.gallery_menu);
+            onOptionsItemSelected(popup.getMenu().findItem(actionId));
+            updateFloatingControls();
+        });
+    }
+
+    private void showFloatingTools(View anchor) {
+        PopupMenu popup = new PopupMenu(requireContext(), anchor);
+        popup.inflate(R.menu.gallery_menu);
+        popup.getMenu().findItem(R.id.action_multi_edit).setVisible(false);
+        popup.getMenu().findItem(R.id.action_toggle_info).setVisible(false);
+        popup.getMenu().findItem(R.id.action_filter_tags).setVisible(false);
+        popup.getMenu().findItem(R.id.action_sort).setVisible(false);
+        popup.getMenu().findItem(R.id.action_gbstorage_sync)
+                .setVisible(showGbStorage && selectionMode[0] && !selectedImages.isEmpty());
+        popup.setOnMenuItemClickListener(this::onOptionsItemSelected);
+        popup.show();
+    }
+
+    private void updateFloatingControls() {
+        if (galleryFloatingControls == null) return;
+        galleryFloatingControls.findViewById(R.id.galleryFloatingMultiEdit)
+                .setVisibility(showEditMenuButton ? VISIBLE : View.GONE);
+        ImageView info = galleryFloatingControls.findViewById(R.id.galleryFloatingInfo);
+        info.setImageResource(showInfo ? R.drawable.ic_visibility_off : R.drawable.ic_visibility_on);
     }
 
     private void loadLiveVideoLibrary() {
         Context context = requireContext().getApplicationContext();
         int generation = ++liveVideoLoadGeneration;
+        galleryVideosReady = false;
         View view = getView();
         if (view == null) return;
         new AppTask<Void, Void, List<LiveVideoLibrary.Video>>() {
@@ -324,15 +395,22 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             protected void onPostExecute(List<LiveVideoLibrary.Video> result) {
                 if (!isAdded() || getView() != view || generation != liveVideoLoadGeneration) return;
                 liveVideos = result;
+                galleryVideosReady = true;
                 updateGridView();
+                maybeOpenRequestedLatestMedia();
             }
 
             @Override
             protected void onError(Throwable error) {
                 Log.e("GalleryFragment", "Could not load live videos", error);
-                if (isAdded() && getView() == view && generation == liveVideoLoadGeneration)
+                if (isAdded() && getView() == view && generation == liveVideoLoadGeneration) {
+                    liveVideos = new ArrayList<>();
+                    galleryVideosReady = true;
+                    updateGridView();
+                    maybeOpenRequestedLatestMedia();
                     toast(context, getString(R.string.live_videos_load_error,
                             error.getCause() == null ? error.getMessage() : error.getCause().getMessage()));
+                }
             }
         }.execute();
     }
@@ -351,11 +429,15 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     }
 
     private void openGalleryPhoto(int globalImageIndex) {
+        openGalleryPhoto(globalImageIndex, null);
+    }
+
+    private void openGalleryPhoto(int globalImageIndex, Runnable onEditorDismissed) {
         if (globalImageIndex < 0 || globalImageIndex >= filteredGbcImages.size()) return;
         GbcImage image = filteredGbcImages.get(globalImageIndex);
         Bitmap cached = imageBitmapCache.get(image.getHashCode());
         if (cached != null && !cached.isRecycled()) {
-            showGalleryPhoto(globalImageIndex);
+            showGalleryPhoto(globalImageIndex, onEditorDismissed);
             return;
         }
 
@@ -371,7 +453,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 loadDialog.dismissDialog();
                 if (!isAdded() || getView() == null || bitmap == null) return;
                 int currentIndex = filteredGbcImages.indexOf(image);
-                if (currentIndex >= 0) showGalleryPhoto(currentIndex);
+                if (currentIndex >= 0) showGalleryPhoto(currentIndex, onEditorDismissed);
             }
 
             @Override
@@ -382,12 +464,164 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         }.execute();
     }
 
-    private void showGalleryPhoto(int globalImageIndex) {
+    private void showGalleryPhoto(int globalImageIndex, Runnable onEditorDismissed) {
         int photoPosition = setPhotoPage(globalImageIndex);
         MainImageDialog mainImageDialog = new MainImageDialog(gridView, keepFrame, lastPage, photoPosition,
                 filteredGbcImages, getContext(), displayMetrics, showPalettes, getActivity(),
                 port, usbIoManager, tvResponseBytes, connection, tv, manager, null, null);
+        mainImageDialog.setOnDismissCallback(onEditorDismissed);
         mainImageDialog.showImageDialog();
+    }
+
+    private void openGalleryViewer(GalleryTimeline.Item selectedItem) {
+        List<GalleryTimeline.Item> viewerItems = GalleryTimeline.newestFirst(galleryTimeline);
+        int selectedIndex = viewerItems.indexOf(selectedItem);
+        if (selectedIndex < 0 || !isAdded()) return;
+        galleryGridContent.setVisibility(View.GONE);
+        galleryFloatingControls.setVisibility(View.GONE);
+        if (StaticValues.fab != null) StaticValues.fab.hide();
+        galleryViewerBackCallback.setEnabled(true);
+        galleryMediaViewer = new GalleryMediaViewer(requireActivity(), galleryViewerRoot, viewerItems,
+                selectedIndex, new GalleryMediaViewer.Listener() {
+            @Override
+            public void onPhotoReady(GbcImage image, View editor, ImageView preview) {
+                int imageIndex = filteredGbcImages.indexOf(image);
+                if (imageIndex < 0) {
+                    toast(requireContext(), getString(R.string.gallery_viewer_load_error, image.getName()));
+                    return;
+                }
+                int photoPosition = setPhotoPage(imageIndex);
+                MainImageDialog photoEditor = new MainImageDialog(gridView, keepFrame, lastPage,
+                        photoPosition, filteredGbcImages, getContext(), displayMetrics, showPalettes,
+                        getActivity(), port, usbIoManager, tvResponseBytes, connection, tv, manager, null, null);
+                photoEditor.showInlineEditor(editor, preview);
+            }
+
+            @Override
+            public void onExtractVideo(LiveVideoLibrary.Video video, long timeUs) {
+                Context context = requireContext().getApplicationContext();
+                new AppTask<Void, Void, String>() {
+                    @Override
+                    protected String doInBackground(Void... params) {
+                        try {
+                            return LiveVideoFrameExporter.export(context, video.uri, timeUs);
+                        } catch (IOException error) {
+                            throw new IllegalStateException(error);
+                        }
+                    }
+
+                    @Override
+                    protected void onPostExecute(String location) {
+                        toast(context, context.getString(R.string.live_video_frame_saved, location));
+                    }
+
+                    @Override
+                    protected void onError(Throwable error) {
+                        Log.e("GalleryFragment", "Could not extract video frame", error);
+                        Throwable cause = error.getCause() == null ? error : error.getCause();
+                        toast(context, context.getString(R.string.live_video_frame_error, cause.getMessage()));
+                    }
+                }.execute();
+            }
+
+            @Override
+            public void onDeletePhoto(GbcImage image, Runnable success, GalleryMediaViewer.DeleteFailure failure) {
+                new AppTask<Void, Void, Void>() {
+                    @Override
+                    protected Void doInBackground(Void... params) {
+                        StaticValues.db.runInTransaction(() -> {
+                            com.mraulio.gbcameramanager.model.ImageData data =
+                                    StaticValues.db.imageDataDao().getImageDataByid(image.getHashCode());
+                            if (data != null) StaticValues.db.imageDataDao().delete(data);
+                            StaticValues.db.imageDao().delete(image);
+                        });
+                        return null;
+                    }
+
+                    @Override
+                    protected void onPostExecute(Void ignored) {
+                        Utils.gbcImagesList.remove(image);
+                        Utils.imageBitmapCache.remove(image.getHashCode());
+                        diskCache.remove(image.getHashCode());
+                        GbcImage.numImages = Utils.gbcImagesList.size();
+                        StaticValues.lastSeenGalleryImage = 0;
+                        GalleryUtils.reloadTags();
+                        if (isAdded() && getView() != null) updateGridView();
+                        success.run();
+                    }
+
+                    @Override
+                    protected void onError(Throwable error) {
+                        Log.e("GalleryFragment", "Could not delete gallery photo", error);
+                        failure.onFailure(error);
+                    }
+                }.execute();
+            }
+
+            @Override
+            public void onDeleteMedia(GalleryTimeline.Item item, Runnable success, GalleryMediaViewer.DeleteFailure failure) {
+                Context context = requireContext().getApplicationContext();
+                new AppTask<Void, Void, Void>() {
+                    @Override
+                    protected Void doInBackground(Void... params) {
+                        try {
+                            if (item.isVideo()) {
+                                LiveVideoLibrary.deleteDisplayedVideo(context, item.video);
+                            } else {
+                                setPanoramaDeleted(context, item.sessionId, true);
+                                try {
+                                    if (context.getContentResolver().delete(Uri.parse(item.panoramaUri), null, null) != 1) {
+                                        throw new IOException("Panorama file was not deleted");
+                                    }
+                                } catch (IOException | RuntimeException error) {
+                                    try {
+                                        setPanoramaDeleted(context, item.sessionId, false);
+                                    } catch (IOException rollback) {
+                                        error.addSuppressed(rollback);
+                                    }
+                                    throw error;
+                                }
+                            }
+                            return null;
+                        } catch (IOException error) {
+                            throw new IllegalStateException(error);
+                        }
+                    }
+
+                    @Override
+                    protected void onPostExecute(Void ignored) {
+                        if (item.isVideo()) liveVideos.remove(item.video);
+                        else panoramaSessions.removeIf(session -> session.getSessionId().equals(item.sessionId));
+                        if (isAdded() && getView() != null) updateGridView();
+                        success.run();
+                    }
+
+                    @Override
+                    protected void onError(Throwable error) {
+                        Log.e("GalleryFragment", "Could not delete gallery media", error);
+                        failure.onFailure(error.getCause() == null ? error : error.getCause());
+                    }
+                }.execute();
+            }
+
+            @Override
+            public void onShowGrid() {
+                galleryGridContent.setVisibility(VISIBLE);
+                galleryFloatingControls.setVisibility(VISIBLE);
+                if (StaticValues.fab != null && selectionMode[0]) StaticValues.fab.show();
+                galleryViewerBackCallback.setEnabled(false);
+            }
+        });
+        galleryMediaViewer.show();
+    }
+
+    private void maybeOpenRequestedLatestMedia() {
+        if (!openLatestMediaRequested || !galleryPhotosReady || !galleryVideosReady || !isAdded()
+                || getView() == null) return;
+        openLatestMediaRequested = false;
+        if (getArguments() != null) getArguments().putBoolean(ARG_OPEN_LATEST_MEDIA, false);
+        List<GalleryTimeline.Item> viewerItems = GalleryTimeline.newestFirst(galleryTimeline);
+        if (!viewerItems.isEmpty()) openGalleryViewer(viewerItems.get(0));
     }
 
     static void renderGalleryPage() {
@@ -414,8 +648,14 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 new UnifiedGalleryAdapter.Listener() {
                     @Override
                     public void onVideoClick(LiveVideoLibrary.Video video) {
-                        if (activeGallery != null && !selectionMode[0])
-                            activeGallery.showLiveVideoActions(context, video);
+                        if (activeGallery != null && !selectionMode[0]) {
+                            for (GalleryTimeline.Item item : galleryTimeline) {
+                                if (item.isVideo() && item.video == video) {
+                                    activeGallery.openGalleryViewer(item);
+                                    break;
+                                }
+                            }
+                        }
                     }
 
                     @Override
@@ -476,7 +716,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         });
     }
 
-    private static Bitmap loadPanoramaThumbnail(Context context, Uri uri) {
+    static Bitmap loadPanoramaThumbnail(Context context, Uri uri) {
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 return context.getContentResolver().loadThumbnail(uri, new Size(480, 320), null);
@@ -498,7 +738,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         }
     }
 
-    private static Bitmap loadVideoThumbnail(Context context, Uri uri) {
+    static Bitmap loadVideoThumbnail(Context context, Uri uri) {
         String key = uri.toString();
         Bitmap cached = liveVideoThumbnailCache.get(key);
         if (cached != null && !cached.isRecycled()) return cached;
@@ -526,17 +766,6 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 Log.w("GalleryFragment", "Could not release video thumbnail reader", e);
             }
         }
-    }
-
-    private void showLiveVideoActions(Context context, LiveVideoLibrary.Video video) {
-        String[] actions = {getString(R.string.live_video_play), getString(R.string.live_video_extract)};
-        new AlertDialog.Builder(requireContext())
-                .setTitle(video.name)
-                .setItems(actions, (dialog, which) -> {
-                    if (which == 0) openLiveVideo(context, video);
-                    else showVideoFramePicker(context, video);
-                })
-                .show();
     }
 
     private void showVideoFramePicker(Context context, LiveVideoLibrary.Video video) {
@@ -591,28 +820,6 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         });
         dialog.show();
         player.start();
-    }
-
-    private void openLiveVideo(Context context, LiveVideoLibrary.Video video) {
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(video.uri, "video/mp4");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            toast(context, getString(R.string.live_videos_open_error, e.getMessage()));
-        }
-    }
-
-    private void openPanoramaImage(String panoramaUri) {
-        Intent intent = new Intent(Intent.ACTION_VIEW);
-        intent.setDataAndType(Uri.parse(panoramaUri), "image/png");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException | SecurityException error) {
-            toast(requireContext(), getString(R.string.panorama_gallery_open_error, error.getMessage()));
-        }
     }
 
     private static void updateTitleText() {
@@ -1681,6 +1888,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     @Override
     public void onPrepareOptionsMenu(android.view.Menu menu) {
         super.onPrepareOptionsMenu(menu);
+        updateFloatingControls();
+        if (galleryViewerRoot != null && galleryViewerRoot.getVisibility() == VISIBLE
+                && StaticValues.fab != null) StaticValues.fab.hide();
         MenuItem syncItem = menu.findItem(R.id.action_gbstorage_sync);
         if (syncItem != null) {
             syncItem.setVisible(showGbStorage && selectionMode[0] && !selectedImages.isEmpty());
@@ -1753,13 +1963,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     public void updateFromMain(Context context) {
         GalleryFragment target = activeGallery;
         if (target == null || target.getView() == null) return;
-        if (Utils.gbcImagesList.isEmpty()) {
-            tv.setText(R.string.no_images);
-            tv.setVisibility(VISIBLE);
-            return;
-        }
 
         int generation = ++galleryPreparationGeneration;
+        galleryPhotosReady = false;
         tv.setText(R.string.loading);
         tv.setVisibility(VISIBLE);
         new AppTask<Void, Void, GalleryData>() {
@@ -1805,9 +2011,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         panoramaSourceMediaIds.add(frame.getMediaId());
                     }
                 }
+                panoramaSessions.removeIf(session -> isPanoramaDeleted(context, session.getSessionId()));
                 selectedFilterTags = getSelectedTags();
                 hiddenFilterTags = getHiddenTags();
                 updateGridView();
+                galleryPhotosReady = true;
+                maybeOpenRequestedLatestMedia();
             }
 
             @Override
@@ -1817,6 +2026,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         && activeGallery.getView() != null) {
                     tv.setText(R.string.no_images);
                     tv.setVisibility(VISIBLE);
+                    galleryPhotosReady = true;
+                    maybeOpenRequestedLatestMedia();
                     toast(context, error.getMessage());
                 }
             }
@@ -1848,6 +2059,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return;
         boolean hasMissingOutputs = false;
         for (PanoramaSession session : sessions) {
+            if (isPanoramaDeleted(context, session.getSessionId())) continue;
             if (session.getOutputUri() == null) {
                 hasMissingOutputs = true;
                 break;
@@ -1881,6 +2093,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
         HashSet<String> claimedUris = new HashSet<>();
         for (PanoramaSession session : sessions) {
+            if (isPanoramaDeleted(context, session.getSessionId())) continue;
             if (session.getOutputUri() != null) {
                 claimedUris.add(session.getOutputUri());
                 continue;
@@ -1895,6 +2108,18 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 claimedUris.add(uri);
                 break;
             }
+        }
+    }
+
+    private static boolean isPanoramaDeleted(Context context, String sessionId) {
+        return context.getSharedPreferences("gallery_deleted_panoramas", Context.MODE_PRIVATE)
+                .getBoolean(sessionId, false);
+    }
+
+    private static void setPanoramaDeleted(Context context, String sessionId, boolean deleted) throws IOException {
+        if (!context.getSharedPreferences("gallery_deleted_panoramas", Context.MODE_PRIVATE)
+                .edit().putBoolean(sessionId, deleted).commit()) {
+            throw new IOException("Unable to save deleted panorama state");
         }
     }
 
@@ -1968,6 +2193,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             activeGallery = null;
             galleryLoadGeneration++;
         }
+        if (galleryMediaViewer != null) galleryMediaViewer.hideForGrid();
+        if (galleryViewerBackCallback != null) galleryViewerBackCallback.setEnabled(false);
+        galleryViewerBackCallback = null;
+        galleryMediaViewer = null;
+        galleryGridContent = null;
+        galleryViewerRoot = null;
+        galleryFloatingControls = null;
         super.onDestroyView();
     }
 

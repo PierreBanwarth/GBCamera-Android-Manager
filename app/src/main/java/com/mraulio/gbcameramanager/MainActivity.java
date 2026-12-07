@@ -389,6 +389,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 } else {
                     StaticValues.fab.hide();
                 }
+
                 if (StaticValues.fab != null) {
                     Activity activity = this;
                     StaticValues.fab.setOnClickListener(new View.OnClickListener() {
@@ -449,6 +450,111 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         updateNavigationView(R.id.nav_extra_gallery, StaticValues.showExtraGallery);
         updateNavigationView(R.id.nav_gbstorage, StaticValues.showGbStorage);
         return super.onCreateOptionsMenu(menu);
+    }
+
+    private boolean galleryAppearanceActive;
+    private int galleryOriginalStatusBarColor;
+    private int galleryOriginalNavigationBarColor;
+    private int galleryOriginalSystemUiVisibility;
+    private boolean galleryOriginalNavigationContrast;
+    private android.graphics.drawable.Drawable galleryOriginalBackground;
+    private android.graphics.drawable.Drawable originalWindowBackground;
+    private boolean galleryDarkWindowBackground;
+    private boolean liveCameraDarkWindowBackground;
+    private android.content.res.ColorStateList galleryOriginalFabBackgroundTint;
+    private android.content.res.ColorStateList galleryOriginalFabImageTint;
+    private androidx.coordinatorlayout.widget.CoordinatorLayout.Behavior<?> galleryOriginalContentBehavior;
+
+    private void setDarkWindowBackground(boolean gallery, boolean active) {
+        boolean wasDark = galleryDarkWindowBackground || liveCameraDarkWindowBackground;
+        if (gallery) {
+            galleryDarkWindowBackground = active;
+        } else {
+            liveCameraDarkWindowBackground = active;
+        }
+        boolean isDark = galleryDarkWindowBackground || liveCameraDarkWindowBackground;
+        if (wasDark == isDark) return;
+        if (isDark) {
+            android.content.res.TypedArray windowStyle =
+                    obtainStyledAttributes(new int[]{android.R.attr.windowBackground});
+            try {
+                originalWindowBackground = windowStyle.getDrawable(0);
+            } finally {
+                windowStyle.recycle();
+            }
+            getWindow().setBackgroundDrawable(
+                    new android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK));
+        } else {
+            getWindow().setBackgroundDrawable(originalWindowBackground);
+            originalWindowBackground = null;
+        }
+    }
+
+    public void setLiveCameraWindowBackground(boolean active) {
+        setDarkWindowBackground(false, active);
+    }
+
+    public void setGalleryAppearance(boolean active) {
+        if (galleryAppearanceActive == active) return;
+        android.view.Window window = getWindow();
+        View decor = window.getDecorView();
+        View content = binding.appBarMain.getRoot().findViewById(R.id.mainContent);
+        androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams params =
+                (androidx.coordinatorlayout.widget.CoordinatorLayout.LayoutParams) content.getLayoutParams();
+        if (active) {
+            galleryOriginalStatusBarColor = window.getStatusBarColor();
+            galleryOriginalNavigationBarColor = window.getNavigationBarColor();
+            galleryOriginalSystemUiVisibility = decor.getSystemUiVisibility();
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                galleryOriginalNavigationContrast = window.isNavigationBarContrastEnforced();
+                window.setNavigationBarContrastEnforced(false);
+            }
+            galleryOriginalBackground = binding.appBarMain.getRoot().getBackground();
+            setDarkWindowBackground(true, true);
+            galleryOriginalFabBackgroundTint = binding.appBarMain.fab.getBackgroundTintList();
+            galleryOriginalFabImageTint = binding.appBarMain.fab.getImageTintList();
+            galleryOriginalContentBehavior = params.getBehavior();
+            params.setBehavior(null);
+            binding.appBarMain.mainAppBar.setVisibility(View.GONE);
+            binding.appBarMain.getRoot().setBackgroundColor(android.graphics.Color.BLACK);
+            binding.appBarMain.fab.setBackgroundTintList(
+                    android.content.res.ColorStateList.valueOf(android.graphics.Color.rgb(37, 37, 37)));
+            binding.appBarMain.fab.setImageTintList(
+                    android.content.res.ColorStateList.valueOf(android.graphics.Color.WHITE));
+            window.setStatusBarColor(android.graphics.Color.BLACK);
+            window.setNavigationBarColor(android.graphics.Color.BLACK);
+            int flags = decor.getSystemUiVisibility() & ~View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                flags &= ~View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            decor.setSystemUiVisibility(flags);
+        } else {
+            params.setBehavior(galleryOriginalContentBehavior);
+            binding.appBarMain.mainAppBar.setVisibility(View.VISIBLE);
+            binding.appBarMain.getRoot().setBackground(galleryOriginalBackground);
+            setDarkWindowBackground(true, false);
+            binding.appBarMain.fab.setBackgroundTintList(galleryOriginalFabBackgroundTint);
+            binding.appBarMain.fab.setImageTintList(galleryOriginalFabImageTint);
+            window.setStatusBarColor(galleryOriginalStatusBarColor);
+            window.setNavigationBarColor(galleryOriginalNavigationBarColor);
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                window.setNavigationBarContrastEnforced(galleryOriginalNavigationContrast);
+            }
+            int mask = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                mask |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+            }
+            decor.setSystemUiVisibility((decor.getSystemUiVisibility() & ~mask)
+                    | (galleryOriginalSystemUiVisibility & mask));
+            galleryOriginalBackground = null;
+            galleryOriginalContentBehavior = null;
+        }
+        content.setLayoutParams(params);
+        galleryAppearanceActive = active;
+    }
+
+    public void openGalleryNavigation() {
+        binding.drawerLayout.openDrawer(androidx.core.view.GravityCompat.START);
     }
 
     @Override

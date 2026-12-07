@@ -18,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Comparator;
 
 final class GalleryTimeline {
     static final class Item {
@@ -258,6 +259,15 @@ final class GalleryTimeline {
         if (page < 0 || pageSize <= 0 || position < 0) return null;
         int index = page * pageSize + position;
         return index < items.size() ? items.get(index) : null;
+    }
+
+    static List<Item> newestFirst(List<Item> items) {
+        List<Item> media = new ArrayList<>();
+        for (Item item : items) {
+            if (item.image != null || item.isVideo() || item.isPanoramaImage()) media.add(item);
+        }
+        media.sort(Comparator.comparingLong((Item item) -> item.timestampMs).reversed());
+        return media;
     }
 
     private static long videoTimestamp(String name) {
