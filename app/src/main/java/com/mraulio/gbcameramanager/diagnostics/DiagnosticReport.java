@@ -3,11 +3,12 @@ package com.mraulio.gbcameramanager.diagnostics;
 import java.util.List;
 
 public final class DiagnosticReport {
-    public final int report_version = 2;
+    public final int report_version = 3;
     public String generated_at;
     public Application application;
     public AndroidDevice android;
     public UsbReader usb_reader;
+    public List<UsbDeviceInfo> usb_devices;
     public Cartridge cartridge;
     public Connection connection;
     public List<String> application_logs;
@@ -30,6 +31,20 @@ public final class DiagnosticReport {
         public String vid;
         public String pid;
         public String chipset;
+    }
+
+    public static final class UsbDeviceInfo {
+        public String vid;
+        public String pid;
+        public int device_class;
+        public int device_subclass;
+        public List<UsbInterfaceInfo> interfaces;
+    }
+
+    public static final class UsbInterfaceInfo {
+        public int class_code;
+        public int subclass;
+        public int protocol;
     }
 
     public static final class Cartridge {

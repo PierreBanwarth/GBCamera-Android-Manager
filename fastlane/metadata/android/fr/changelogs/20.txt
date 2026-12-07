@@ -1,0 +1,1 @@
+Le diagnostic inclut maintenant les VID/PID et les classes USB des périphériques connectés, même s’ils ne sont pas reconnus comme lecteurs.

@@ -19,7 +19,7 @@ public class DiagnosticReportJsonSerializerTest {
     public final TemporaryFolder temporaryFolder = new TemporaryFolder();
 
     @Test
-    public void serializesVersionAndNullableFieldsWithoutSecretOrSerialFields() {
+    public void serializesUsbDeviceIdentifiersAndNullableFieldsWithoutSecretOrSerialFields() {
         DiagnosticReport report = new DiagnosticReport();
         report.generated_at = "2026-12-05T12:00:00.000Z";
         report.connection = new DiagnosticReport.Connection();
@@ -28,14 +28,24 @@ public class DiagnosticReportJsonSerializerTest {
         report.connection.camera_stage = "frame_sram_read";
         report.usb_reader = new DiagnosticReport.UsbReader();
         report.usb_reader.manufacturer = null;
+        DiagnosticReport.UsbDeviceInfo usbDevice = new DiagnosticReport.UsbDeviceInfo();
+        usbDevice.vid = "0x1A86";
+        usbDevice.pid = "0x7523";
+        usbDevice.device_class = 0;
+        usbDevice.device_subclass = 0;
+        usbDevice.interfaces = Collections.emptyList();
+        report.usb_devices = Collections.singletonList(usbDevice);
         report.application_logs = Collections.singletonList("USB: api_key=<redacted>");
         report.relevant_exceptions = Collections.emptyList();
 
         JsonObject json = JsonParser.parseString(new DiagnosticReportJsonSerializer().serialize(report)
                 ).getAsJsonObject();
 
-        assertEquals(2, json.get("report_version").getAsInt());
+        assertEquals(3, json.get("report_version").getAsInt());
         assertEquals("2026-12-05T12:00:00.000Z", json.get("generated_at").getAsString());
+        JsonObject usbDeviceJson = json.getAsJsonArray("usb_devices").get(0).getAsJsonObject();
+        assertEquals("0x1A86", usbDeviceJson.get("vid").getAsString());
+        assertEquals("0x7523", usbDeviceJson.get("pid").getAsString());
         assertEquals("failed", json.getAsJsonObject("connection").get("camera_status").getAsString());
         assertEquals("frame_sram_read", json.getAsJsonObject("connection").get("camera_stage").getAsString());
         assertTrue(json.getAsJsonObject("usb_reader").get("manufacturer").isJsonNull());

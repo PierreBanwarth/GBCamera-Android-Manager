@@ -1,6 +1,9 @@
 package com.mraulio.gbcameramanager.diagnostics;
 
 import android.content.Context;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbInterface;
+import android.hardware.usb.UsbManager;
 import android.os.Build;
 
 import com.mraulio.gbcameramanager.BuildConfig;
@@ -10,8 +13,13 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Date;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 import java.util.UUID;
 
@@ -45,6 +53,7 @@ public final class DiagnosticReportGenerator {
         report.usb_reader.vid = snapshot.readerVid;
         report.usb_reader.pid = snapshot.readerPid;
         report.usb_reader.chipset = snapshot.readerChipset;
+        report.usb_devices = connectedUsbDevices(context);
         report.cartridge = new DiagnosticReport.Cartridge();
         report.cartridge.title = snapshot.cartridgeTitle;
         report.connection = new DiagnosticReport.Connection();
@@ -73,6 +82,36 @@ public final class DiagnosticReportGenerator {
             throw e;
         }
         return new GeneratedReport(report, reportFile, json);
+    }
+
+    private static List<DiagnosticReport.UsbDeviceInfo> connectedUsbDevices(Context context) {
+        Object usbService = context.getSystemService(Context.USB_SERVICE);
+        if (!(usbService instanceof UsbManager)) return Collections.emptyList();
+
+        Map<String, UsbDevice> connectedDevices = ((UsbManager) usbService).getDeviceList();
+        List<UsbDevice> devices = new ArrayList<>(connectedDevices.values());
+        devices.sort(Comparator.comparingInt(UsbDevice::getVendorId)
+                .thenComparingInt(UsbDevice::getProductId));
+
+        List<DiagnosticReport.UsbDeviceInfo> result = new ArrayList<>(devices.size());
+        for (UsbDevice device : devices) {
+            DiagnosticReport.UsbDeviceInfo deviceInfo = new DiagnosticReport.UsbDeviceInfo();
+            deviceInfo.vid = String.format(Locale.ROOT, "0x%04X", device.getVendorId());
+            deviceInfo.pid = String.format(Locale.ROOT, "0x%04X", device.getProductId());
+            deviceInfo.device_class = device.getDeviceClass();
+            deviceInfo.device_subclass = device.getDeviceSubclass();
+            deviceInfo.interfaces = new ArrayList<>(device.getInterfaceCount());
+            for (int index = 0; index < device.getInterfaceCount(); index++) {
+                UsbInterface usbInterface = device.getInterface(index);
+                DiagnosticReport.UsbInterfaceInfo interfaceInfo = new DiagnosticReport.UsbInterfaceInfo();
+                interfaceInfo.class_code = usbInterface.getInterfaceClass();
+                interfaceInfo.subclass = usbInterface.getInterfaceSubclass();
+                interfaceInfo.protocol = usbInterface.getInterfaceProtocol();
+                deviceInfo.interfaces.add(interfaceInfo);
+            }
+            result.add(deviceInfo);
+        }
+        return result;
     }
 
     static void cleanupOldReports(File reportRoot, long nowMs) {

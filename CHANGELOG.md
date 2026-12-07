@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.12 - 2026-12-07
+
+### Improved
+- Include connected USB device VID/PID and interface classes in diagnostic reports, including unrecognized devices.
+
 ## 1.4.11 - 2026-12-06
 
 ### Improved
