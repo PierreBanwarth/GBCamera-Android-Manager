@@ -1,0 +1,2 @@
+Fix automatic exposure for dark Game Boy Camera captures and restore the proven GBFlash v1.3a register-write sequence.
+Improve firmware capability detection and live-camera diagnostics without changing the reader-specific trigger and clock profiles.

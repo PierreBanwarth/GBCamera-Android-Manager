@@ -160,6 +160,6 @@ final class LiveAutoExposure {
     static int next(Session session, int exposure, Measurement measurement, long captureIntervalUs, int low, int high) {
         int mean = session.filter(measurement);
         return next(session, exposure, mean, measurement.brightClipped, measurement.darkClipped,
-                measurement.tiles, low, Math.min(high, session.maximumExposureUs(captureIntervalUs)) >> 4);
+                measurement.tiles, low, Math.min(high, session.maximumExposureUs(captureIntervalUs) >> 4));
     }
 }

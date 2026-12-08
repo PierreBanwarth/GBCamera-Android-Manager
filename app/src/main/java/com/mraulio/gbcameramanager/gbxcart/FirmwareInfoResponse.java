@@ -42,7 +42,7 @@ final class FirmwareInfoResponse {
         int optionalFlags = bootloaderFlagPresent ? data[flagsIndex + 1] & 0xFF : 0;
         boolean bootloaderResetSupport = bootloaderFlagPresent && (optionalFlags & 0x01) != 0;
         boolean deviceSerialPresent = bootloaderFlagPresent && (optionalFlags & 0x02) != 0;
-        return new FirmwareInfoResponse(firmware, name, data[flagsIndex] != 0,
+        return new FirmwareInfoResponse(firmware, name, (data[flagsIndex] & 0x01) != 0,
             bootloaderResetSupport, bootloaderFlagPresent, deviceSerialPresent);
     }
 

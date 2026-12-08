@@ -1,0 +1,2 @@
+Correction de l’exposition automatique des prises de vue sombres et restauration de la séquence d’écriture des registres éprouvée sur GBFlash v1.3a.
+Détection des capacités firmware et diagnostics caméra en direct améliorés, sans modifier les profils de déclenchement et d’horloge propres à chaque lecteur.

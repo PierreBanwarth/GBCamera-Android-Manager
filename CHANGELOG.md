@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.3 - 2026-12-08
+
+### Fixed
+- Correct live-camera automatic exposure limits so register values are not mistaken for microseconds.
+- Restore single-byte camera-register writes for the known GBFlash v1.3a profile while retaining bulk writes on other LK readers.
+- Decode the firmware cartridge-power capability independently from the cartridge switch flags.
+
+### Improved
+- Preserve the latest partial camera read in diagnostics and log the initial camera busy status and repeated all-`FF` frames without treating them as proof of a hardware fault.
+
 ## 1.5.2 - 2026-12-08
 
 ### Improved

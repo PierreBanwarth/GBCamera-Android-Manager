@@ -174,4 +174,25 @@ public class LiveAutoExposureTest {
         }
         assertEquals(cap, exposure);
     }
+
+    @Test
+    public void measurementPathUsesRegisterUnitsForTheAutoLimit() {
+        LiveAutoExposure.Session session = new LiveAutoExposure.Session();
+        LiveAutoExposure.Measurement dark = new LiveAutoExposure.Measurement(192, 0, 64, 64);
+        int exposure = LOW;
+        for (int frame = 0; frame < 20; frame++) {
+            exposure = LiveAutoExposure.next(session, exposure, dark, 0, LOW,
+                    LiveAutoExposure.MAX_EXPOSURE_MICROSECONDS >> 4);
+        }
+        assertEquals(12_500, exposure);
+    }
+
+    @Test
+    public void measurementPathRespectsCadenceAndSensorLimitsInRegisterUnits() {
+        LiveAutoExposure.Measurement dark = new LiveAutoExposure.Measurement(192, 0, 64, 64);
+        assertEquals(4_687, LiveAutoExposure.next(new LiveAutoExposure.Session(), 4_000,
+                dark, 100_000, LOW, 12_500));
+        assertEquals(1_000, LiveAutoExposure.next(new LiveAutoExposure.Session(), 900,
+                dark, 0, LOW, 1_000));
+    }
 }

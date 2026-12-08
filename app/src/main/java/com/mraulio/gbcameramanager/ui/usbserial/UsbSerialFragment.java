@@ -1825,7 +1825,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (progress.bitmap != null && progress.effect != liveEffect) return;
                 if (progress.bitmap != null) {
                     DiagnosticSession.setCameraStatus("ready");
-                    DiagnosticSession.setCameraStage("preview_ready");
                     if (!gbxCartRecordingActive) btnRecordGbxCartLiveCamera.setEnabled(true);
                     livePreviewDrawable.setFrame(progress.bitmap, progress.effect.mode == LiveEffect.Mode.FADE);
                 }

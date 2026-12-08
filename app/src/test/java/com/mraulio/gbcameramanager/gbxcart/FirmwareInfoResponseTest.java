@@ -69,6 +69,15 @@ public class FirmwareInfoResponseTest {
         assertTrue(info.deviceSerialPresent);
     }
 
+    @Test
+    public void switchFlagsDoNotImplyCartridgePowerControl() throws Exception {
+        byte[] data = response(23);
+        data[21] = 0x06;
+        assertFalse(FirmwareInfoResponse.parse(data).powerControlSupport);
+        data[21] = 0x07;
+        assertTrue(FirmwareInfoResponse.parse(data).powerControlSupport);
+    }
+
     @Test(expected = IOException.class)
     public void rejectsResponseMissingPowerControlFlag() throws Exception {
         FirmwareInfoResponse.parse(response(21));

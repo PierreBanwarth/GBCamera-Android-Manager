@@ -61,7 +61,7 @@ The app creates `gbcamera-diagnostic.json` in its private cache and lets the use
     "usb_status": "connected",
     "serial_status": "connected; firmware identified",
     "camera_status": "ready",
-    "camera_stage": "preview_ready"
+    "camera_stage": "frame_sram_read"
   },
   "application_logs": [],
   "relevant_exceptions": [],
@@ -102,11 +102,13 @@ The app creates `gbcamera-diagnostic.json` in its private cache and lets the use
 
 `application_logs` contains a bounded in-process buffer of the app's GBxCart protocol diagnostics, not Android `logcat`. `relevant_exceptions` contains exception type and sanitized message from relevant app/USB failures; local paths and values labelled as passwords, tokens or API keys are redacted.
 
-`camera_status` describes the overall camera state. `camera_stage` identifies the most recent operation, such as reader connection, camera register setup, camera status read, or frame SRAM read. It may be `not_started` when the live camera has not been requested.
+For the first three live captures, logs include the camera status immediately after triggering and before the requested clock generation. A missing busy bit is a warning, not proof of failure; for clock-polling profiles this is the first normal status read. For fixed-clock profiles the additional status read is diagnostic and is not included in the later `status_read_count`.
+
+`camera_status` describes the overall camera state. `camera_stage` identifies the most recent protocol operation, such as reader connection, camera register setup, camera status read, or frame SRAM read. Older reports may contain `preview_ready`. It may be `not_started` when the live camera has not been requested.
 
 `reader_firmware` records the identified firmware and PCB profile, compatibility decision, selected probe/active baud rates and power/reset capabilities. It is null until firmware identification succeeds.
 
-`camera_frames` contains at most the five most recent complete or partial live-camera SRAM frame reads held in memory. `data_hex` is the exact received payload encoded as two uppercase hexadecimal characters per byte; decode each pair to recover the raw Game Boy Camera tile bytes. `complete`, `expected_bytes` and `received_bytes` distinguish a full frame from a truncated attempt. Records also include capture/attempt numbers, read time, exposure, gain, output voltage, CRC32 and byte-distribution statistics. The nested `read` object records the SRAM address, final camera status, status polls, clock generation, duration, configured transfer size, per-command SRAM lengths, and individual USB read return sizes. The payload may reveal photographed content.
+`camera_frames` contains at most five live-camera SRAM reads held in memory: the most recent partial read, if any, and the most recent complete reads in the remaining slots. A newer partial read replaces the previous partial read. The buffer is reset when a live-camera session starts. `data_hex` is the exact received payload encoded as two uppercase hexadecimal characters per byte; decode each pair to recover the raw Game Boy Camera tile bytes. `complete`, `expected_bytes` and `received_bytes` distinguish a full frame from a truncated attempt. Records also include capture/attempt numbers, read time, exposure, gain, output voltage, CRC32 and byte-distribution statistics. The nested `read` object records the SRAM address, final camera status, status polls, clock generation, duration from the capture trigger through that read attempt (excluding setup and earlier attempts), configured transfer size, per-command SRAM lengths, and individual USB read return sizes. Three consecutive all-`FF` frames generate a warning, not a confirmed hardware failure: uniform bytes alone do not identify their cause. The payload may reveal photographed content.
 
 The report excludes save data, videos, personal files, account credentials and unrelated Android system logs. Camera frame bytes are included only in the reviewed diagnostic JSON after the user opens the report action; the app does not send the report automatically. When changing the structure, increment `report_version` and update this document and serializer tests.
 

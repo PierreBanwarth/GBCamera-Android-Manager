@@ -2,6 +2,7 @@ package com.mraulio.gbcameramanager.diagnostics;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.zip.CRC32;
@@ -123,12 +124,26 @@ public final class DiagnosticSession {
             dataHex.append(hexDigits[unsignedValue >>> 4]);
             dataHex.append(hexDigits[unsignedValue & 0x0F]);
         }
-                    CAMERA_FRAMES.addLast(new CameraFrameSnapshot(captureNumber, readAttempt,
+        if (!complete) {
+            Iterator<CameraFrameSnapshot> frames = CAMERA_FRAMES.iterator();
+            while (frames.hasNext()) {
+                if (!frames.next().complete) frames.remove();
+            }
+        }
+        CAMERA_FRAMES.addLast(new CameraFrameSnapshot(captureNumber, readAttempt,
                         System.currentTimeMillis(), complete, expectedBytes, data.length,
                         exposureMicroseconds, gainIndex, voltageOutMillivolts, readSnapshot,
                         String.format(Locale.ROOT, "%08X", crc.getValue()), uniqueValues,
                         zeroBytes, dataHex.toString(), usbReadChunkSizes));
-        while (CAMERA_FRAMES.size() > MAX_CAMERA_FRAMES) CAMERA_FRAMES.removeFirst();
+        while (CAMERA_FRAMES.size() > MAX_CAMERA_FRAMES) {
+            Iterator<CameraFrameSnapshot> frames = CAMERA_FRAMES.iterator();
+            while (frames.hasNext()) {
+                if (frames.next().complete) {
+                    frames.remove();
+                    break;
+                }
+            }
+        }
     }
 
     public static synchronized Snapshot snapshot() {

@@ -166,4 +166,26 @@ public class DiagnosticReportJsonSerializerTest {
         DiagnosticSession.resetCameraFrames();
         assertTrue(DiagnosticSession.snapshot().cameraFrames.isEmpty());
     }
+
+    @Test
+    public void retainsLatestPartialReadAlongsideRecentCompleteFrames() {
+        DiagnosticSession.resetCameraFrames();
+        DiagnosticSession.recordCameraFrame(1, 1, 2, new byte[] {1}, false);
+        for (int captureNumber = 2; captureNumber <= 8; captureNumber++) {
+            DiagnosticSession.recordCameraFrame(captureNumber, 1, 2, new byte[] {2, 3}, true);
+        }
+        DiagnosticSession.Snapshot snapshot = DiagnosticSession.snapshot();
+        assertEquals(5, snapshot.cameraFrames.size());
+        assertFalse(snapshot.cameraFrames.get(0).complete);
+        assertEquals(1, snapshot.cameraFrames.get(0).captureNumber);
+        assertEquals(5, snapshot.cameraFrames.get(1).captureNumber);
+        assertEquals(8, snapshot.cameraFrames.get(4).captureNumber);
+
+        DiagnosticSession.recordCameraFrame(9, 1, 2, new byte[] {4}, false);
+        snapshot = DiagnosticSession.snapshot();
+        assertEquals(5, snapshot.cameraFrames.size());
+        assertEquals(9, snapshot.cameraFrames.get(4).captureNumber);
+        assertFalse(snapshot.cameraFrames.get(4).complete);
+        DiagnosticSession.resetCameraFrames();
+    }
 }

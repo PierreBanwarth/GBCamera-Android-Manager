@@ -88,6 +88,10 @@ public class ClockToggleCommandTest {
         13, 0x1a86, 0x7523));
         assertEquals(GBxCartCommands.CameraClockProfile.UNSUPPORTED,
                 GBxCartCommands.resolveCameraClockProfile("GBxCart RW", 4, 0x1a86, 0x7523, null));
+        assertEquals(1, GBxCartCommands.cameraRegisterWriteChunkSize(
+                GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY, 48));
+        assertEquals(48, GBxCartCommands.cameraRegisterWriteChunkSize(
+                GBxCartCommands.CameraClockProfile.GBXCART_RW_L16, 48));
     }
 
     @Test

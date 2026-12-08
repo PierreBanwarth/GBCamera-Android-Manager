@@ -1066,19 +1066,25 @@ public class GBxCartCommands {
     }
 
     private static void writeSramWindow(int address, byte[] data, UsbSerialPort port, Context context) throws Exception {
-        int firmwareVersion = requireDeviceSession(port).firmwareVersion;
-        if (!setFwVariable("DMG_WRITE_CS_PULSE", 1, port, context)
-                || !setFwVariable("TRANSFER_SIZE", data.length, port, context)
-                || !setFwVariable("ADDRESS", address, port, context)
-                || !setFwVariable("DMG_ACCESS_MODE", 4, port, context)) {
-            throw new IOException("Could not configure camera register write");
-        }
+        DeviceSession session = requireDeviceSession(port);
+        int firmwareVersion = session.firmwareVersion;
+        int chunkSize = cameraRegisterWriteChunkSize(session.cameraClockProfile, data.length);
         try {
+            if (!setFwVariable("DMG_WRITE_CS_PULSE", 1, port, context)
+                    || !setFwVariable("TRANSFER_SIZE", chunkSize, port, context)
+                    || !setFwVariable("DMG_ACCESS_MODE", 4, port, context)) {
+                throw new IOException("Could not configure camera register write");
+            }
             byte[] command = new byte[] {(byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_WRITE_SRAM") & 0xFF)};
-            writeToDevice(port, command, TIMEOUT);
-            writeToDevice(port, data, TIMEOUT);
-            if (firmwareVersion >= 12 && !waitForAck(port)) {
-                throw new IOException("GBxCart did not acknowledge SRAM register write");
+            for (int offset = 0; offset < data.length; offset += chunkSize) {
+                if (!setFwVariable("ADDRESS", address + offset, port, context)) {
+                    throw new IOException("Could not set camera register address");
+                }
+                writeToDevice(port, command, TIMEOUT);
+                writeToDevice(port, Arrays.copyOfRange(data, offset, Math.min(offset + chunkSize, data.length)), TIMEOUT);
+                if (firmwareVersion >= 12 && !waitForAck(port)) {
+                    throw new IOException("GBxCart did not acknowledge SRAM register write");
+                }
             }
         } finally {
             if (!setFwVariable("ADDRESS", 0, port, context)) {
@@ -1088,6 +1094,11 @@ public class GBxCartCommands {
                 diagnostic(Log.WARN, "Camera", "Could not reset camera SRAM write mode", null);
             }
         }
+    }
+
+    static int cameraRegisterWriteChunkSize(CameraClockProfile profile, int length) {
+        if (length <= 0) throw new IllegalArgumentException("Camera register data must not be empty");
+        return profile == CameraClockProfile.GBFLASH_V13A_LEGACY ? 1 : length;
     }
 
     private static byte[] readSramWindow(int address, int length, UsbSerialPort port, Context context) throws Exception {
@@ -1475,8 +1486,18 @@ public class GBxCartCommands {
                     ? "max" : clockProfile.clockFrequencyMhz), null);
         }
         DiagnosticSession.setCameraStage("capture_trigger");
+        long captureStartedAt = android.os.SystemClock.elapsedRealtime();
         writeSramWindow(0xA000, new byte[] {(byte) clockProfile.triggerValue},
                 port, context);
+        if (!usesClockPolling && captureNumber <= 3) {
+            DiagnosticSession.setCameraStage("camera_status_before_clock");
+            int beforeClock = readSramByte(0, port, context) & 0xFF;
+            diagnostic((beforeClock & 1) == 0 ? Log.WARN : Log.INFO, "Camera",
+                    "Capture " + captureNumber + " status before clock=0x"
+                            + String.format(Locale.ROOT, "%02X", beforeClock)
+                            + ((beforeClock & 1) == 0
+                            ? "; busy bit was not observed after trigger" : ""), null);
+        }
         if (!usesClockPolling) {
             DiagnosticSession.setCameraStage("camera_clock_generation");
             int clockCount = cameraCaptureClockCount(constrained);
@@ -1484,9 +1505,9 @@ public class GBxCartCommands {
             totalClockToggles += clockCount;
         }
 
-        long captureStartedAt = android.os.SystemClock.elapsedRealtime();
-        long deadline = captureStartedAt + CAMERA_TIMEOUT;
-        long nextBusyLogAt = captureStartedAt + 1000L;
+        long pollingStartedAt = android.os.SystemClock.elapsedRealtime();
+        long deadline = pollingStartedAt + CAMERA_TIMEOUT;
+        long nextBusyLogAt = pollingStartedAt + 1000L;
         int statusReadCount = 0;
         byte status;
         while (true) {
@@ -1496,13 +1517,20 @@ public class GBxCartCommands {
             DiagnosticSession.setCameraStage("camera_status_read");
             status = readSramByte(0, port, context);
             statusReadCount++;
+            if (usesClockPolling && captureNumber <= 3 && statusReadCount == 1) {
+                diagnostic((status & 1) == 0 ? Log.WARN : Log.INFO, "Camera",
+                        "Capture " + captureNumber + " status before clock=0x"
+                                + String.format(Locale.ROOT, "%02X", status & 0xFF)
+                                + ((status & 1) == 0
+                                ? "; busy bit was not observed after trigger" : ""), null);
+            }
             if ((status & 0x01) == 0) {
                 break;
             }
             long now = android.os.SystemClock.elapsedRealtime();
             if (now >= nextBusyLogAt) {
                 diagnostic(Log.WARN, "Camera", "Capture " + captureNumber + " still busy after "
-                        + (now - captureStartedAt) + " ms: status=0x"
+                        + (now - pollingStartedAt) + " ms: status=0x"
                         + String.format(Locale.ROOT, "%02X", status & 0xFF)
                         + ", statusReads=" + statusReadCount + ", exposureUs="
                         + constrained.exposureMicroseconds + ", gain=" + getGainLabel(constrained.gainIndex)
@@ -1511,7 +1539,7 @@ public class GBxCartCommands {
             }
             if (now >= deadline) {
                 throw new IOException("Camera capture " + captureNumber + " timed out after "
-                        + (now - captureStartedAt) + " ms; camera remained busy with status 0x"
+                        + (now - pollingStartedAt) + " ms; camera remained busy with status 0x"
                         + String.format(Locale.ROOT, "%02X", status & 0xFF) + " after " + statusReadCount
                         + " reads (exposureUs=" + constrained.exposureMicroseconds + ", gain="
                         + getGainLabel(constrained.gainIndex) + ", voltageMv="
@@ -1598,6 +1626,14 @@ public class GBxCartCommands {
         } catch (Exception e) {
             diagnostic(Log.WARN, "USB", "Could not purge input buffer", e);
         }
+    }
+
+    static boolean isAllFF(byte[] frame) {
+        if (frame.length == 0) return false;
+        for (byte value : frame) {
+            if ((value & 0xFF) != 0xFF) return false;
+        }
+        return true;
     }
 
     static Bitmap renderLiveCameraFrame(byte[] frame, LivePalette palette) {
@@ -1916,6 +1952,7 @@ public class GBxCartCommands {
                 LiveAutoExposure.Session autoSession = null;
                 long previousCaptureTimeUs = -1;
                 byte[] previousFrame = null;
+                int consecutiveAllFFFrames = 0;
 
                 while (!isCancelled() && !Thread.currentThread().isInterrupted()) {
                     if (previewFailure != null) throw previewFailure;
@@ -1959,6 +1996,12 @@ public class GBxCartCommands {
                                 + ", voltageMv=" + settings.voltageOutMillivolts);
                         }
                         previousFrame = frame;
+                    consecutiveAllFFFrames = isAllFF(frame) ? consecutiveAllFFFrames + 1 : 0;
+                    if (consecutiveAllFFFrames == 3) {
+                        diagnostic(Log.WARN, "Camera", "Three consecutive frames contain only 0xFF; "
+                                + "this can be image data or an SRAM/cartridge communication problem. "
+                                + "Check the cartridge connection and mode; the cause is not confirmed.", null);
+                    }
                     long captureTimestampNanos = android.os.SystemClock.elapsedRealtimeNanos();
                     long captureTimeUs = captureTimestampNanos / 1000;
                     long captureIntervalUs = previousCaptureTimeUs < 0 ? 0 : captureTimeUs - previousCaptureTimeUs;
@@ -1995,7 +2038,7 @@ public class GBxCartCommands {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
             } catch (Exception e) {
-                Log.e(TAG, "Live camera failed", e);
+                diagnostic(Log.ERROR, "Camera", "Live camera failed", e);
                 publishProgress(new LiveCameraProgress(null, null, "GBxCart live camera error: " + e, frameCount, settings));
             } finally {
                 String unfinishedCaptureRequest = takeUnfinishedCaptureRequest();
