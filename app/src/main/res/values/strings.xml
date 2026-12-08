@@ -152,7 +152,7 @@
     <string name="diagnostic_report_send">Send diagnostic report</string>
     <string name="diagnostic_report_menu">Debug report</string>
     <string name="diagnostic_report_title">Review diagnostic report</string>
-    <string name="diagnostic_report_review_hint">Review the information below before choosing an email application. The report excludes serial numbers, personal files and Android system logs.</string>
+    <string name="diagnostic_report_review_hint">Review the information below before choosing an email application. It may include up to five raw camera frames as hex data, which can reveal photographed content. The report excludes serial numbers, personal files and Android system logs.</string>
     <string name="diagnostic_recipient">Recipient email</string>
     <string name="diagnostic_report_send_action">Continue to email</string>
     <string name="diagnostic_email_body">I am attaching a GBCamera Manager diagnostic report to help investigate an issue. I reviewed the report before sharing it.</string>

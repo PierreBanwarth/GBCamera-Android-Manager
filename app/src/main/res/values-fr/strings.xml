@@ -22,7 +22,7 @@
     <string name="diagnostic_report_send">Envoyer un rapport de diagnostic</string>
     <string name="diagnostic_report_menu">Rapport debug</string>
     <string name="diagnostic_report_title">Vérifier le rapport de diagnostic</string>
-    <string name="diagnostic_report_review_hint">Vérifiez les informations ci-dessous avant de choisir une application de messagerie. Le rapport exclut les numéros de série, les fichiers personnels et les journaux système Android.</string>
+    <string name="diagnostic_report_review_hint">Vérifiez le rapport avant de choisir une application de messagerie. Il peut inclure jusqu’à cinq frames brutes en hexadécimal, révélant le sujet photographié. Il exclut les numéros de série, les fichiers personnels et les journaux système Android.</string>
     <string name="diagnostic_recipient">Adresse e-mail du destinataire</string>
     <string name="diagnostic_report_send_action">Continuer vers l’e-mail</string>
     <string name="diagnostic_email_body">Je joins un rapport de diagnostic de GBCamera Manager pour aider à analyser un problème. J’ai vérifié le rapport avant de le partager.</string>

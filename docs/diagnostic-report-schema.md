@@ -2,13 +2,13 @@
 
 The app creates `gbcamera-diagnostic.json` in its private cache and lets the user review it before opening Android's share chooser. The JSON is not sent automatically. The file is shared read-only through the app's `FileProvider` and old report folders are removed when a later report is generated after the retention period.
 
-## Version 4
+## Version 5
 
 `report_version` is an integer schema version. Consumers should ignore unknown fields and handle nullable fields. The timestamp is UTC in ISO 8601 format.
 
 ```json
 {
-  "report_version": 4,
+  "report_version": 5,
   "generated_at": "2026-12-05T12:00:00.000Z",
   "application": {
     "version": "1.4.7"
@@ -25,6 +25,18 @@ The app creates `gbcamera-diagnostic.json` in its private cache and lets the use
     "vid": "0x1A86",
     "pid": "0x7523",
     "chipset": "Ch34xSerialDriver"
+  },
+  "reader_firmware": {
+    "version": 16,
+    "signature": "L",
+    "pcb_version": 6,
+    "device_name": "GBxCart RW",
+    "camera_profile": "GBXCART_RW_L16",
+    "camera_compatibility_issue": null,
+    "power_control_supported": true,
+    "bootloader_reset_status": "unknown",
+    "probe_baud_rate": 1000000,
+    "active_baud_rate": 1500000
   },
   "usb_devices": [
     {
@@ -52,7 +64,35 @@ The app creates `gbcamera-diagnostic.json` in its private cache and lets the use
     "camera_stage": "preview_ready"
   },
   "application_logs": [],
-  "relevant_exceptions": []
+  "relevant_exceptions": [],
+  "camera_frames": [
+    {
+      "capture_number": 7,
+      "read_attempt": 2,
+      "captured_at_epoch_ms": 1796720000000,
+      "complete": false,
+      "expected_bytes": 3584,
+      "received_bytes": 3,
+      "exposure_microseconds": 512,
+      "gain_index": 4,
+      "voltage_out_millivolts": 160,
+      "crc32": "A1B2C3D4",
+      "unique_byte_values": 3,
+      "zero_bytes": 1,
+      "data_hex": "00FF7E",
+      "read": {
+        "frame_address": 41216,
+        "camera_status": 2,
+        "status_read_count": 1,
+        "clock_toggles": 33726,
+        "clock_frequency_mhz": 1,
+        "duration_ms": 24,
+        "configured_transfer_size": 4096,
+        "transfer_command_sizes": [3584],
+        "usb_read_chunk_sizes": [1024, 1024, 1024, 512]
+      }
+    }
+  ]
 }
 ```
 
@@ -64,7 +104,11 @@ The app creates `gbcamera-diagnostic.json` in its private cache and lets the use
 
 `camera_status` describes the overall camera state. `camera_stage` identifies the most recent operation, such as reader connection, camera register setup, camera status read, or frame SRAM read. It may be `not_started` when the live camera has not been requested.
 
-The report intentionally excludes save data, photos, videos, personal files, account credentials and unrelated Android system logs. When changing the structure, increment `report_version` and update this document and serializer tests.
+`reader_firmware` records the identified firmware and PCB profile, compatibility decision, selected probe/active baud rates and power/reset capabilities. It is null until firmware identification succeeds.
+
+`camera_frames` contains at most the five most recent complete or partial live-camera SRAM frame reads held in memory. `data_hex` is the exact received payload encoded as two uppercase hexadecimal characters per byte; decode each pair to recover the raw Game Boy Camera tile bytes. `complete`, `expected_bytes` and `received_bytes` distinguish a full frame from a truncated attempt. Records also include capture/attempt numbers, read time, exposure, gain, output voltage, CRC32 and byte-distribution statistics. The nested `read` object records the SRAM address, final camera status, status polls, clock generation, duration, configured transfer size, per-command SRAM lengths, and individual USB read return sizes. The payload may reveal photographed content.
+
+The report excludes save data, videos, personal files, account credentials and unrelated Android system logs. Camera frame bytes are included only in the reviewed diagnostic JSON after the user opens the report action; the app does not send the report automatically. When changing the structure, increment `report_version` and update this document and serializer tests.
 
 ## Email Configuration
 

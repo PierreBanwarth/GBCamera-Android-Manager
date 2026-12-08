@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.5.2 - 2026-12-08
+
+### Improved
+- Include the five latest live-camera frame payloads in the reviewed diagnostic report, with firmware, capture status and USB transfer details.
+- Probe Game Bub and Joey Jr at their documented 2 Mbaud LK rate; retain reader-specific SRAM transfer sizing.
+- Use Temurin JDK and the Node 24-compatible checkout action in the release workflow.
+
+### Fixed
+- Reset the DMG memory-bank controller before camera access and retry an incomplete SRAM frame read once from its start.
+
 ## 1.5.1 - 2026-12-08
 
 ### Fixed

@@ -110,6 +110,10 @@ public class ClockToggleCommandTest {
         assertEquals(GBxCartCommands.CameraClockProfile.GENERIC_LK_L16, generic);
         assertEquals(GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, gbxCart.serialBaudRate);
         assertEquals(4096, gbxCart.sramReadChunkSize);
+        assertEquals(1024, gameBub.sramReadChunkSize);
+        assertEquals(0x2000, joeyJr.sramReadChunkSize);
+        assertEquals(GBxCartConstants.LK_CDC_FAST_BAUDRATE, gameBub.serialBaudRate);
+        assertEquals(GBxCartConstants.LK_CDC_FAST_BAUDRATE, joeyJr.serialBaudRate);
         assertEquals(GBxCartConstants.BAUDRATE, gbFlash.serialBaudRate);
         assertEquals(64, gbFlash.sramReadChunkSize);
         for (GBxCartCommands.CameraClockProfile profile :
@@ -118,6 +122,18 @@ public class ClockToggleCommandTest {
             assertEquals(1, profile.clockFrequencyMhz);
             assertEquals(0, profile.clockTogglesPerPoll);
         }
+    }
+
+    @Test
+    public void selectsReferenceProbeBaudForGameBubAndJoeyJr() {
+        assertEquals(GBxCartConstants.LK_CDC_FAST_BAUDRATE,
+                GBxCartCommands.firmwareProbeBaudRate(0x1209, 0xB010));
+        assertEquals(GBxCartConstants.LK_CDC_FAST_BAUDRATE,
+                GBxCartCommands.firmwareProbeBaudRate(0x0483, 0x5740));
+        assertEquals(GBxCartConstants.BAUDRATE,
+                GBxCartCommands.firmwareProbeBaudRate(0x16C0, 0x27DD));
+        assertEquals(GBxCartConstants.BAUDRATE,
+                GBxCartCommands.firmwareProbeBaudRate(0x1A86, 0x7523));
     }
 
     @Test

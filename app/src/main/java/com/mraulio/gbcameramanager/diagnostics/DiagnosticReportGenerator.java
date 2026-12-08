@@ -53,6 +53,19 @@ public final class DiagnosticReportGenerator {
         report.usb_reader.vid = snapshot.readerVid;
         report.usb_reader.pid = snapshot.readerPid;
         report.usb_reader.chipset = snapshot.readerChipset;
+        if (snapshot.readerFirmware != null) {
+            report.reader_firmware = new DiagnosticReport.ReaderFirmware();
+            report.reader_firmware.version = snapshot.readerFirmware.version;
+            report.reader_firmware.signature = snapshot.readerFirmware.signature;
+            report.reader_firmware.pcb_version = snapshot.readerFirmware.pcbVersion;
+            report.reader_firmware.device_name = snapshot.readerFirmware.deviceName;
+            report.reader_firmware.camera_profile = snapshot.readerFirmware.cameraProfile;
+            report.reader_firmware.camera_compatibility_issue = snapshot.readerFirmware.cameraCompatibilityIssue;
+            report.reader_firmware.power_control_supported = snapshot.readerFirmware.powerControlSupported;
+            report.reader_firmware.bootloader_reset_status = snapshot.readerFirmware.bootloaderResetStatus;
+            report.reader_firmware.probe_baud_rate = snapshot.readerFirmware.probeBaudRate;
+            report.reader_firmware.active_baud_rate = snapshot.readerFirmware.activeBaudRate;
+        }
         report.usb_devices = connectedUsbDevices(context);
         report.cartridge = new DiagnosticReport.Cartridge();
         report.cartridge.title = snapshot.cartridgeTitle;
@@ -63,6 +76,36 @@ public final class DiagnosticReportGenerator {
         report.connection.camera_stage = snapshot.cameraStage;
         report.application_logs = snapshot.logs;
         report.relevant_exceptions = snapshot.exceptions;
+        report.camera_frames = new ArrayList<>(snapshot.cameraFrames.size());
+        for (DiagnosticSession.CameraFrameSnapshot frame : snapshot.cameraFrames) {
+            DiagnosticReport.CameraFrame reportFrame = new DiagnosticReport.CameraFrame();
+            reportFrame.capture_number = frame.captureNumber;
+            reportFrame.read_attempt = frame.readAttempt;
+            reportFrame.captured_at_epoch_ms = frame.capturedAtEpochMs;
+            reportFrame.complete = frame.complete;
+            reportFrame.expected_bytes = frame.expectedBytes;
+            reportFrame.received_bytes = frame.receivedBytes;
+            reportFrame.exposure_microseconds = frame.exposureMicroseconds;
+            reportFrame.gain_index = frame.gainIndex;
+            reportFrame.voltage_out_millivolts = frame.voltageOutMillivolts;
+            reportFrame.crc32 = frame.crc32;
+            reportFrame.unique_byte_values = frame.uniqueByteValues;
+            reportFrame.zero_bytes = frame.zeroBytes;
+            reportFrame.data_hex = frame.dataHex;
+            if (frame.read != null) {
+                reportFrame.read = new DiagnosticReport.CameraRead();
+                reportFrame.read.frame_address = frame.read.frameAddress;
+                reportFrame.read.camera_status = frame.read.cameraStatus;
+                reportFrame.read.status_read_count = frame.read.statusReadCount;
+                reportFrame.read.clock_toggles = frame.read.clockToggles;
+                reportFrame.read.clock_frequency_mhz = frame.read.clockFrequencyMhz;
+                reportFrame.read.duration_ms = frame.read.captureDurationMs;
+                reportFrame.read.configured_transfer_size = frame.read.configuredTransferSize;
+                reportFrame.read.transfer_command_sizes = frame.read.transferCommandSizes;
+                reportFrame.read.usb_read_chunk_sizes = frame.usbReadChunkSizes;
+            }
+            report.camera_frames.add(reportFrame);
+        }
 
         File reportRoot = new File(context.getCacheDir(), REPORT_DIRECTORY);
         if (!reportRoot.exists() && !reportRoot.mkdirs()) {

@@ -26,6 +26,41 @@ public class DiagnosticReportJsonSerializerTest {
         report.connection.usb_status = "not connected";
         report.connection.camera_status = "failed";
         report.connection.camera_stage = "frame_sram_read";
+        report.reader_firmware = new DiagnosticReport.ReaderFirmware();
+        report.reader_firmware.version = 16;
+        report.reader_firmware.signature = "L";
+        report.reader_firmware.pcb_version = 6;
+        report.reader_firmware.device_name = "GBxCart RW";
+        report.reader_firmware.camera_profile = "GBXCART_RW_L16";
+        report.reader_firmware.power_control_supported = true;
+        report.reader_firmware.bootloader_reset_status = "unknown";
+        report.reader_firmware.probe_baud_rate = 1000000;
+        report.reader_firmware.active_baud_rate = 1500000;
+        DiagnosticReport.CameraFrame cameraFrame = new DiagnosticReport.CameraFrame();
+        cameraFrame.capture_number = 7;
+        cameraFrame.read_attempt = 2;
+        cameraFrame.captured_at_epoch_ms = 1796720000000L;
+        cameraFrame.complete = false;
+        cameraFrame.expected_bytes = 3584;
+        cameraFrame.received_bytes = 3;
+        cameraFrame.exposure_microseconds = 512;
+        cameraFrame.gain_index = 4;
+        cameraFrame.voltage_out_millivolts = 160;
+        cameraFrame.crc32 = "A1B2C3D4";
+        cameraFrame.unique_byte_values = 3;
+        cameraFrame.zero_bytes = 1;
+        cameraFrame.data_hex = "00FF7E";
+        cameraFrame.read = new DiagnosticReport.CameraRead();
+        cameraFrame.read.frame_address = 0xA100;
+        cameraFrame.read.camera_status = 0x02;
+        cameraFrame.read.status_read_count = 1;
+        cameraFrame.read.clock_toggles = 33726;
+        cameraFrame.read.clock_frequency_mhz = 1;
+        cameraFrame.read.duration_ms = 24;
+        cameraFrame.read.configured_transfer_size = 4096;
+        cameraFrame.read.transfer_command_sizes = java.util.Arrays.asList(3584);
+        cameraFrame.read.usb_read_chunk_sizes = java.util.Arrays.asList(1024, 1024, 1024, 512);
+        report.camera_frames = Collections.singletonList(cameraFrame);
         report.usb_reader = new DiagnosticReport.UsbReader();
         report.usb_reader.manufacturer = null;
         DiagnosticReport.UsbDeviceInfo usbDevice = new DiagnosticReport.UsbDeviceInfo();
@@ -46,7 +81,7 @@ public class DiagnosticReportJsonSerializerTest {
         JsonObject json = JsonParser.parseString(new DiagnosticReportJsonSerializer().serialize(report)
                 ).getAsJsonObject();
 
-        assertEquals(4, json.get("report_version").getAsInt());
+        assertEquals(5, json.get("report_version").getAsInt());
         assertEquals("2026-12-05T12:00:00.000Z", json.get("generated_at").getAsString());
         JsonObject usbDeviceJson = json.getAsJsonArray("usb_devices").get(0).getAsJsonObject();
         assertEquals("0x1A86", usbDeviceJson.get("vid").getAsString());
@@ -55,6 +90,27 @@ public class DiagnosticReportJsonSerializerTest {
                 .getAsJsonObject().get("interface_id").getAsInt());
         assertEquals("failed", json.getAsJsonObject("connection").get("camera_status").getAsString());
         assertEquals("frame_sram_read", json.getAsJsonObject("connection").get("camera_stage").getAsString());
+        JsonObject firmwareJson = json.getAsJsonObject("reader_firmware");
+        assertEquals("GBXCART_RW_L16", firmwareJson.get("camera_profile").getAsString());
+        assertEquals(6, firmwareJson.get("pcb_version").getAsInt());
+        assertEquals(1000000, firmwareJson.get("probe_baud_rate").getAsInt());
+        assertEquals(1500000, firmwareJson.get("active_baud_rate").getAsInt());
+        JsonObject frameJson = json.getAsJsonArray("camera_frames").get(0).getAsJsonObject();
+        assertEquals(false, frameJson.get("complete").getAsBoolean());
+        assertEquals(3584, frameJson.get("expected_bytes").getAsInt());
+        assertEquals(3, frameJson.get("received_bytes").getAsInt());
+        assertEquals(512, frameJson.get("exposure_microseconds").getAsInt());
+        assertEquals(4, frameJson.get("gain_index").getAsInt());
+        assertEquals(160, frameJson.get("voltage_out_millivolts").getAsInt());
+        assertEquals("00FF7E", frameJson.get("data_hex").getAsString());
+        JsonObject frameReadJson = frameJson.getAsJsonObject("read");
+        assertEquals(0xA100, frameReadJson.get("frame_address").getAsInt());
+        assertEquals(0x02, frameReadJson.get("camera_status").getAsInt());
+        assertEquals(33726, frameReadJson.get("clock_toggles").getAsInt());
+        assertEquals(4096, frameReadJson.get("configured_transfer_size").getAsInt());
+        assertEquals(3584, frameReadJson.getAsJsonArray("transfer_command_sizes")
+            .get(0).getAsInt());
+        assertEquals(4, frameReadJson.getAsJsonArray("usb_read_chunk_sizes").size());
         assertTrue(json.getAsJsonObject("usb_reader").get("manufacturer").isJsonNull());
         assertFalse(json.has("device_serial"));
         assertFalse(json.has("password"));
@@ -91,5 +147,23 @@ public class DiagnosticReportJsonSerializerTest {
         assertTrue(latest.contains("api_key=<redacted>"));
         assertFalse(latest.contains("secret"));
         assertFalse(latest.contains("save.sav"));
+    }
+
+    @Test
+    public void diagnosticSessionRetainsOnlyTheFiveMostRecentCameraFrames() {
+        DiagnosticSession.resetCameraFrames();
+        for (int captureNumber = 1; captureNumber <= 6; captureNumber++) {
+            DiagnosticSession.recordCameraFrame(captureNumber, 1, 1,
+                    new byte[] {(byte) captureNumber}, true);
+        }
+
+        DiagnosticSession.Snapshot snapshot = DiagnosticSession.snapshot();
+
+        assertEquals(5, snapshot.cameraFrames.size());
+        assertEquals(2, snapshot.cameraFrames.get(0).captureNumber);
+        assertEquals(6, snapshot.cameraFrames.get(4).captureNumber);
+        assertEquals("06", snapshot.cameraFrames.get(4).dataHex);
+        DiagnosticSession.resetCameraFrames();
+        assertTrue(DiagnosticSession.snapshot().cameraFrames.isEmpty());
     }
 }
