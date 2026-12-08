@@ -225,6 +225,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     DisplayMetrics displayMetrics;
     public static DiskCache diskCache;
 
+    public static synchronized DiskCache getDiskCache(Context context) {
+        if (diskCache == null) {
+            diskCache = new DiskCache(context.getApplicationContext());
+        }
+        return diskCache;
+    }
+
     public static boolean[] selectionMode = {false};
     static boolean alreadyMultiSelect = false;
     static AlertDialog deleteDialog;
@@ -298,7 +305,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         loadDialog = new LoadingDialog(getContext(), null);
         setHasOptionsMenu(true);
 
-        diskCache = new DiskCache(getContext());
+        getDiskCache(getContext());
 
         /**
          * Dialog when clicking an image

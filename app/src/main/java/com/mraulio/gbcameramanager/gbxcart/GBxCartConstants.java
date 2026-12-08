@@ -5,6 +5,7 @@ import java.util.Map;
 
 public class GBxCartConstants {
     public static final int BAUDRATE = 1000000;
+    public static final int GBXCART_RW_FAST_BAUDRATE = 1500000;
 
     public static HashMap<String, Integer> DEVICE_CMD = new HashMap<String, Integer>() {{
         put("NULL", 0x30);
@@ -12,7 +13,7 @@ public class GBxCartConstants {
         put("OFW_CART_MODE", 0x43);
         put("OFW_FW_VER", 0x56);
         put("OFW_PCB_VER", 0x68);
-        put("OFW_USART_1_7M_SPEED", 0x3E);
+        put("OFW_USART_1_5M_SPEED", 0x3E);
         put("OFW_CART_PWR_ON", 0x2F);
         put("OFW_CART_PWR_OFF", 0x2E);
         put("OFW_QUERY_CART_PWR", 0x5D);
@@ -29,6 +30,7 @@ public class GBxCartConstants {
         put("CART_PWR_ON", 0xF2);
         put("CART_PWR_OFF", 0xF3);
         put("SET_VARIABLE", 0xA6);
+        put("GET_VARIABLE", 0xAD);
         put("SET_FLASH_CMD", 0xA7);
         put("SET_ADDR_AS_INPUTS", 0xA8);
         put("DISABLE_PULLUPS", 0xAC);
@@ -60,6 +62,7 @@ public class GBxCartConstants {
     }};
     public static Map<String, int[]> DEVICE_VAR = new HashMap<String, int[]>() {{
         put("ADDRESS", new int[] {32, 0x00});
+        put("AUTO_POWEROFF_TIME", new int[] {32, 0x01});
         put("TRANSFER_SIZE", new int[] {16, 0x00});
         put("BUFFER_SIZE", new int[] {16, 0x01});
         put("DMG_ROM_BANK", new int[] {16, 0x02});
@@ -76,6 +79,7 @@ public class GBxCartConstants {
         put("FLASH_DOUBLE_DIE", new int[] {8, 0x0A});
         put("DMG_READ_METHOD", new int[] {8, 0x0B});
         put("AGB_READ_METHOD", new int[] {8, 0x0C});
+        put("AUTO_POWEROFF_ENABLED", new int[] {8, 0x0F});
     }};
 
     public Map<Integer, String> PCB_VERSIONS = new HashMap<Integer, String>() {{

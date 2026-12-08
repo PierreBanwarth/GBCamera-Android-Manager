@@ -1,6 +1,7 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
@@ -50,6 +51,21 @@ public class ClockToggleCommandTest {
         assertEquals(34238, GBxCartCommands.cameraCaptureClockCount(horizontal));
     }
 
+        @Test
+        public void liveCameraExposureRegisterIsSerializedBigEndian() {
+                byte[] parameters = GBxCartCommands.LiveCameraSettings.defaultSettings()
+                                .withExposure(512).toParameterRegisters();
+
+                assertEquals(0x00, parameters[1] & 0xFF);
+                assertEquals(0x20, parameters[2] & 0xFF);
+        }
+
+        @Test
+        public void onlyGameBoyCameraCartridgeTypeIsAccepted() {
+                assertTrue(GBxCartCommands.isGameBoyCameraCartridgeType(0xFC));
+                assertFalse(GBxCartCommands.isGameBoyCameraCartridgeType(0x10));
+        }
+
     @Test
     public void liveCameraRequiresL16AndAClkCapableGbxCartRevision() {
         assertTrue(GBxCartCommands.liveCameraCompatibilityIssue(15, 'L', "Game Bub",
@@ -92,6 +108,10 @@ public class ClockToggleCommandTest {
         assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_L16, gbFlash);
         assertEquals(GBxCartCommands.CameraClockProfile.GBXCART_RW_L16, gbxCart);
         assertEquals(GBxCartCommands.CameraClockProfile.GENERIC_LK_L16, generic);
+        assertEquals(GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, gbxCart.serialBaudRate);
+        assertEquals(4096, gbxCart.sramReadChunkSize);
+        assertEquals(GBxCartConstants.BAUDRATE, gbFlash.serialBaudRate);
+        assertEquals(64, gbFlash.sramReadChunkSize);
         for (GBxCartCommands.CameraClockProfile profile :
                 new GBxCartCommands.CameraClockProfile[] {gameBub, joeyJr, gbFlash, gbxCart, generic}) {
             assertEquals(0x03, profile.triggerValue);

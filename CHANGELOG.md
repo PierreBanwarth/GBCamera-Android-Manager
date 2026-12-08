@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.5.1 - 2026-12-08
+
+### Fixed
+- Correct live-camera exposure byte order and batch camera-register writes to match the LK firmware protocol.
+- Synchronize CH34x framing, retry GBxCart RW firmware detection at 1.5 Mbaud, and use reader-specific SRAM transfer sizes.
+- Restore camera SRAM control lines and reader auto-poweroff settings after capture, including failed or cancelled transfers.
+- Reject non-Camera cartridges before initializing camera registers.
+- Initialize the gallery disk cache when saving a live-camera photo before the gallery has been opened.
+
 ## 1.5.0 - 2026-12-08
 
 ### Improved

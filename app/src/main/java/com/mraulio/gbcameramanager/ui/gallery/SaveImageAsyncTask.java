@@ -74,7 +74,7 @@ public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
             Utils.gbcImagesList.add(gbcImage);
             newGbcImages.add(gbcImage);
             Utils.imageBitmapCache.put(gbcImage.getHashCode(), bitmapList.get(i));
-            GalleryFragment.diskCache.put(gbcImage.getHashCode(), bitmapList.get(i));
+            GalleryFragment.getDiskCache(context).put(gbcImage.getHashCode(), bitmapList.get(i));
         }
 
         ImageDao imageDao = StaticValues.db.imageDao();
