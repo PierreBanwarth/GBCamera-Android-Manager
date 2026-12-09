@@ -1,0 +1,1 @@
+Stabilisation du démarrage caméra GBxCart RW avec des lectures SRAM exactes de 64 octets, évitant les transferts CH34x tronqués.

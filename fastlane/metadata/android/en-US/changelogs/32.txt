@@ -1,0 +1,1 @@
+Stabilize GBxCart RW live camera startup with exact 64-byte SRAM reads, avoiding truncated CH34x transfers.

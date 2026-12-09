@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.5 - 2026-12-09
+
+### Fixed
+- Use exact 64-byte GBxCart RW SRAM read commands to avoid truncated final CH34x transfers before the live preview.
+
 ## 1.5.4 - 2026-12-09
 
 ### Fixed

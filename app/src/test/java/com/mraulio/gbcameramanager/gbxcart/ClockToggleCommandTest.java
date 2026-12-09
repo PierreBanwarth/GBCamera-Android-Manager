@@ -127,7 +127,7 @@ public class ClockToggleCommandTest {
         assertEquals(GBxCartCommands.CameraClockProfile.GBXCART_RW_L16, gbxCart);
         assertEquals(GBxCartCommands.CameraClockProfile.GENERIC_LK_L16, generic);
         assertEquals(GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, gbxCart.serialBaudRate);
-        assertEquals(1024, gbxCart.sramReadChunkSize);
+        assertEquals(64, gbxCart.sramReadChunkSize);
         assertEquals(1024, gameBub.sramReadChunkSize);
         assertEquals(0x2000, joeyJr.sramReadChunkSize);
         assertEquals(GBxCartConstants.LK_CDC_FAST_BAUDRATE, gameBub.serialBaudRate);

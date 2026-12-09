@@ -151,7 +151,7 @@ public class GBxCartCommands {
             GBxCartConstants.LK_CDC_FAST_BAUDRATE, 0x2000),
         GBFLASH_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0, GBxCartConstants.BAUDRATE, 64),
         GBXCART_RW_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0,
-            GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, 1024),
+            GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, 64),
         GENERIC_LK_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0, GBxCartConstants.BAUDRATE, 64),
         UNSUPPORTED(0, 0, 0, GBxCartConstants.BAUDRATE, 64);
 
