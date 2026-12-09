@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.7 - 2026-12-09
+
+### Fixed
+- Report GBxCart power changes as failed when the L16 ACK transport cannot be restored afterward.
+
 ## 1.5.6 - 2026-12-09
 
 ### Fixed

@@ -915,6 +915,7 @@ public class GBxCartCommands {
         String state = enabled ? "ON" : "OFF";
         DeviceSession session = null;
         boolean ackWasEnabled = false;
+        boolean commandSucceeded = false;
         try {
             session = requireDeviceSession(port);
             ackWasEnabled = session.ackState.isEnabled();
@@ -928,25 +929,27 @@ public class GBxCartCommands {
             diagnostic(Log.DEBUG, "Power", "TX 0x" + String.format(Locale.ROOT, "%02X", command & 0xFF), null);
             writeToDevice(port, new byte[]{(byte) command}, TIMEOUT);
             if (modern) {
-                return waitForAck(port);
+                commandSucceeded = waitForAck(port);
+            } else {
+                commandSucceeded = true;
             }
             if (firmwareVersion >= 2) {
                 delay(200);
             }
-            return true;
         } catch (Exception e) {
             diagnostic(Log.ERROR, "Power", "Power " + state + " failed", e);
-            return false;
-        } finally {
-            if (ackWasEnabled && session != null) {
-                try {
-                    setGbxRwAckMode(port, session, true);
-                } catch (IOException error) {
-                    session.ackState.setEnabled(false);
-                    diagnostic(Log.ERROR, "Firmware", "Could not restore GBxCart RW ACK transport after power change", error);
-                }
+            commandSucceeded = false;
+        }
+        if (ackWasEnabled && session != null) {
+            try {
+                setGbxRwAckMode(port, session, true);
+            } catch (IOException error) {
+                session.ackState.setEnabled(false);
+                diagnostic(Log.ERROR, "Firmware", "Could not restore GBxCart RW ACK transport after power change", error);
+                return false;
             }
         }
+        return commandSucceeded;
     }
 
     public static boolean setCartType(UsbSerialPort port, Context context) {

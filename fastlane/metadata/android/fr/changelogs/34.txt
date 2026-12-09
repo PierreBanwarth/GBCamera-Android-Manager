@@ -1,0 +1,1 @@
+Les changements d’alimentation GBxCart signalent désormais l’échec si le transport ACK ne peut pas être rétabli.
