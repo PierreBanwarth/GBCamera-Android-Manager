@@ -127,6 +127,7 @@ public class GBxCartCommands {
         final boolean bootloaderResetSupport;
         final CameraClockProfile cameraClockProfile;
         final String cameraCompatibilityIssue;
+        final GbxRwAckState ackState = new GbxRwAckState();
 
         DeviceSession(int firmwareVersion, char firmwareSignature, int firmwarePcbVersion,
                       String deviceName, boolean powerControlSupport, boolean bootloaderResetSupport,
@@ -139,6 +140,52 @@ public class GBxCartCommands {
             this.bootloaderResetSupport = bootloaderResetSupport;
             this.cameraClockProfile = cameraClockProfile;
             this.cameraCompatibilityIssue = cameraCompatibilityIssue;
+        }
+    }
+
+    static final class GbxRwAckState {
+        static final int WINDOW_SIZE = 64;
+        private boolean supported;
+        private boolean enabled;
+        private int received;
+        private int sequence;
+
+        synchronized boolean isEnabled() {
+            return enabled;
+        }
+
+        synchronized int readLimit(int requested) {
+            return Math.min(requested, WINDOW_SIZE - received);
+        }
+
+        synchronized int recordRead(int length) throws IOException {
+            received += length;
+            if (received > WINDOW_SIZE) {
+                throw new IOException("GBxCart RW ACK read window exceeded");
+            }
+            if (received != WINDOW_SIZE) return -1;
+            int current = sequence;
+            received = 0;
+            sequence = (sequence + 1) & 0xFF;
+            return current;
+        }
+
+        synchronized void reset() {
+            received = 0;
+            sequence = 0;
+        }
+
+        synchronized void setSupported(boolean value) {
+            supported = value;
+        }
+
+        synchronized boolean isSupported() {
+            return supported;
+        }
+
+        synchronized void setEnabled(boolean value) {
+            enabled = value;
+            reset();
         }
     }
 
@@ -402,6 +449,7 @@ public class GBxCartCommands {
             DeviceSession session = configureDeviceSession(metadata, port);
             rememberDeviceSession(port, session);
             configureCameraSerialBaudRate(port, session, probe.baudRate);
+            configureGbxRwAckTransport(port, session);
                 int activeBaudRate = Math.max(probe.baudRate, session.cameraClockProfile.serialBaudRate);
                 DiagnosticSession.setReaderFirmware(session.firmwareVersion, session.firmwareSignature,
                     session.firmwarePcbVersion, session.deviceName, session.cameraClockProfile.name(),
@@ -468,12 +516,18 @@ public class GBxCartCommands {
 
     private static void synchronizeCh34xReader(UsbSerialPort port) throws Exception {
         if (!isCh34xReader(port)) return;
+        DeviceSession session = deviceSessionForPort(port);
+        if (session != null) session.ackState.setEnabled(false);
         byte[] synchronization = {
                 (byte) 0xFF, 0x18, (byte) 0xFF, 0x18, (byte) 0xFF, 0x18
         };
+        try {
+            port.purgeHwBuffers(true, true);
+        } catch (UnsupportedOperationException ignored) {
+        }
         port.write(synchronization, TIMEOUT);
         Thread.sleep(200L);
-        purgeInput(port);
+        purgeRawInput(port);
         diagnostic(Log.DEBUG, "Firmware", "Synchronized CH34x serial framing", null);
     }
 
@@ -593,6 +647,57 @@ public class GBxCartCommands {
                 + session.cameraClockProfile.serialBaudRate + " for " + session.deviceName, null);
     }
 
+    private static void configureGbxRwAckTransport(UsbSerialPort port, DeviceSession session)
+            throws IOException {
+        if (session.cameraClockProfile != CameraClockProfile.GBXCART_RW_L16
+                || session.firmwareVersion < 16 || !isCh34xReader(port)) {
+            return;
+        }
+        try {
+            purgeRawInput(port);
+            writeRawToDevice(port, new byte[] {'~', 0}, TIMEOUT);
+            byte[] response = new byte[1];
+            int responseLength = port.read(response, 200);
+            boolean supported = responseLength == 1 && (response[0] & 0xFF) == 0x06;
+            session.ackState.setSupported(supported);
+            if (!supported) {
+                diagnostic(Log.WARN, "Firmware", "GBxCart RW ACK transport is not supported; using raw transport", null);
+                purgeRawInput(port);
+                return;
+            }
+            try {
+                setGbxRwAckMode(port, session, true);
+            } catch (IOException error) {
+                diagnostic(Log.WARN, "Firmware", "Retrying GBxCart RW ACK negotiation after synchronization", error);
+                synchronizeCh34xReader(port);
+                setGbxRwAckMode(port, session, true);
+            }
+            diagnostic(Log.INFO, "Firmware", "GBxCart RW 64-byte ACK transport enabled", null);
+        } catch (IOException error) {
+            session.ackState.setSupported(false);
+            session.ackState.setEnabled(false);
+            throw new IOException("Could not establish GBxCart RW ACK transport", error);
+        } catch (Exception error) {
+            session.ackState.setSupported(false);
+            session.ackState.setEnabled(false);
+            throw new IOException("Could not synchronize GBxCart RW ACK transport", error);
+        }
+    }
+
+    private static void setGbxRwAckMode(UsbSerialPort port, DeviceSession session, boolean enabled)
+            throws IOException {
+        if (!session.ackState.isSupported()) return;
+        boolean wasEnabled = session.ackState.isEnabled();
+        if (wasEnabled == enabled) return;
+        session.ackState.setEnabled(false);
+        writeRawToDevice(port, new byte[] {'~', (byte) (enabled ? 1 : 0)}, TIMEOUT);
+        byte[] response = readRawExact(port, 1, TIMEOUT);
+        if ((response[0] & 0xFF) != 0x06) {
+            throw new IOException("GBxCart RW ACK mode negotiation failed");
+        }
+        session.ackState.setEnabled(enabled);
+    }
+
     private static final class FirmwareMetadata {
         final int firmwareVersion;
         final char signature;
@@ -665,6 +770,11 @@ public class GBxCartCommands {
     private static void writeToDevice(UsbSerialPort port, byte[] data, int timeout) throws IOException {
         android.hardware.usb.UsbDevice device = port.getDriver() == null
                 ? null : port.getDriver().getDevice();
+        DeviceSession session = deviceSessionForPort(port);
+        if (session != null && session.ackState.isEnabled()) {
+            port.write(escapeGbxRwAckPayload(data), timeout);
+            return;
+        }
         if (device != null
                 && CameraUsbDevices.isGameBub(device.getVendorId(), device.getProductId())
                 && data.length > 1 && data.length % 64 == 0) {
@@ -672,6 +782,70 @@ public class GBxCartCommands {
             port.write(new byte[]{data[data.length - 1]}, timeout);
         } else {
             port.write(data, timeout);
+        }
+    }
+
+    static byte[] escapeGbxRwAckPayload(byte[] data) {
+        ByteArrayOutputStream escaped = new ByteArrayOutputStream(data.length);
+        for (byte value : data) {
+            escaped.write(value & 0xFF);
+            if ((value & 0xFF) == 0xFF) escaped.write(0xFF);
+        }
+        return escaped.toByteArray();
+    }
+
+    private static void writeRawToDevice(UsbSerialPort port, byte[] data, int timeout) throws IOException {
+        port.write(data, timeout);
+    }
+
+    private static int readFromDevice(UsbSerialPort port, byte[] buffer, int timeout) throws Exception {
+        DeviceSession session = deviceSessionForPort(port);
+        if (session == null || !session.ackState.isEnabled()) {
+            return port.read(buffer, timeout);
+        }
+        int limit = session.ackState.readLimit(buffer.length);
+        if (limit <= 0) {
+            throw new IOException("GBxCart RW ACK read window was not advanced");
+        }
+        byte[] chunk = new byte[limit];
+        int read = port.read(chunk, timeout);
+        if (read <= 0) return read;
+        System.arraycopy(chunk, 0, buffer, 0, read);
+        int sequence = session.ackState.recordRead(read);
+        if (sequence >= 0) {
+            writeRawToDevice(port, new byte[] {(byte) 0xFF, 0x06, (byte) sequence}, timeout);
+        }
+        return read;
+    }
+
+    private static byte[] readRawExact(UsbSerialPort port, int length, int timeout) throws IOException {
+        byte[] output = new byte[length];
+        int offset = 0;
+        long deadline = System.currentTimeMillis() + timeout;
+        while (offset < length) {
+            if (System.currentTimeMillis() >= deadline) {
+                throw new IOException("Timed out reading " + length + " raw GBxCart byte(s); received " + offset);
+            }
+            byte[] chunk = new byte[length - offset];
+            int read = port.read(chunk,
+                    Math.max(1, (int) (deadline - System.currentTimeMillis())));
+            if (read > 0) {
+                System.arraycopy(chunk, 0, output, offset, read);
+                offset += read;
+            }
+        }
+        return output;
+    }
+
+    private static void purgeRawInput(UsbSerialPort port) throws IOException {
+        try {
+            port.purgeHwBuffers(false, true);
+        } catch (UnsupportedOperationException ignored) {
+            byte[] discard = new byte[64];
+            long deadline = System.currentTimeMillis() + 50;
+            while (System.currentTimeMillis() < deadline && port.read(discard, 5) > 0) {
+                deadline = System.currentTimeMillis() + 5;
+            }
         }
     }
 
@@ -692,7 +866,7 @@ public class GBxCartCommands {
             diagnostic(Log.DEBUG, "ACK", "Waiting for 0x01 or 0x03 (timeout=" + TIMEOUT + "ms)", null);
             while (System.currentTimeMillis() < deadline) {
                 int remaining = Math.max(1, (int) (deadline - System.currentTimeMillis()));
-                int len = port.read(ack, remaining);
+                int len = readFromDevice(port, ack, remaining);
                 if (len > 0) {
                     received += len;
                     if (Log.isLoggable(TAG, Log.DEBUG)) {
@@ -739,8 +913,13 @@ public class GBxCartCommands {
 
     private static boolean setPowerState(boolean enabled, UsbSerialPort port) {
         String state = enabled ? "ON" : "OFF";
+        DeviceSession session = null;
+        boolean ackWasEnabled = false;
         try {
-            int firmwareVersion = requireDeviceSession(port).firmwareVersion;
+            session = requireDeviceSession(port);
+            ackWasEnabled = session.ackState.isEnabled();
+            if (ackWasEnabled) setGbxRwAckMode(port, session, false);
+            int firmwareVersion = session.firmwareVersion;
             boolean modern = firmwareVersion >= 12;
             int command = GBxCartConstants.DEVICE_CMD.get(modern
                     ? (enabled ? "CART_PWR_ON" : "CART_PWR_OFF")
@@ -758,6 +937,15 @@ public class GBxCartCommands {
         } catch (Exception e) {
             diagnostic(Log.ERROR, "Power", "Power " + state + " failed", e);
             return false;
+        } finally {
+            if (ackWasEnabled && session != null) {
+                try {
+                    setGbxRwAckMode(port, session, true);
+                } catch (IOException error) {
+                    session.ackState.setEnabled(false);
+                    diagnostic(Log.ERROR, "Firmware", "Could not restore GBxCart RW ACK transport after power change", error);
+                }
+            }
         }
     }
 
@@ -1584,7 +1772,8 @@ public class GBxCartCommands {
             }
             int remaining = length - offset;
             byte[] buffer = new byte[Math.min(remaining, 4096)];
-            int read = port.read(buffer, Math.max(1, (int) (deadline - System.currentTimeMillis())));
+            int read = readFromDevice(port, buffer,
+                    Math.max(1, (int) (deadline - System.currentTimeMillis())));
             if (read > 0) {
                 if (observedReadSizes != null) observedReadSizes.add(read);
                 if (Log.isLoggable(TAG, Log.DEBUG)) {
@@ -1596,10 +1785,16 @@ public class GBxCartCommands {
                 deadline = System.currentTimeMillis() + timeout;
             }
             if (System.currentTimeMillis() >= deadline) {
-                throw new IncompleteReadException("Timed out reading " + length
+                IncompleteReadException incomplete = new IncompleteReadException("Timed out reading " + length
                     + " bytes from GBxCart; received " + offset, Arrays.copyOf(output, offset),
                     observedReadSizes == null ? Collections.emptyList()
                         : new ArrayList<>(observedReadSizes));
+                try {
+                    recoverGbxRwAckTransport(port);
+                } catch (Exception recoveryError) {
+                    incomplete.addSuppressed(recoveryError);
+                }
+                throw incomplete;
             }
         }
         return output;
@@ -1619,12 +1814,24 @@ public class GBxCartCommands {
     private static void purgeInput(UsbSerialPort port) {
         try {
             diagnostic(Log.DEBUG, "USB", "Purging pending input bytes", null);
+            DeviceSession session = deviceSessionForPort(port);
+            if (session != null && session.ackState.isEnabled()) {
+                recoverGbxRwAckTransport(port);
+                return;
+            }
             port.purgeHwBuffers(true, false);
         } catch (UnsupportedOperationException e) {
             diagnostic(Log.DEBUG, "USB", "Input-buffer purge is unsupported by this serial driver", null);
         } catch (Exception e) {
             diagnostic(Log.WARN, "USB", "Could not purge input buffer", e);
         }
+    }
+
+    private static void recoverGbxRwAckTransport(UsbSerialPort port) throws Exception {
+        DeviceSession session = deviceSessionForPort(port);
+        if (session == null || !session.ackState.isEnabled()) return;
+        synchronizeCh34xReader(port);
+        setGbxRwAckMode(port, session, true);
     }
 
     static boolean isAllFF(byte[] frame) {
@@ -2209,20 +2416,8 @@ public class GBxCartCommands {
                         byte[] cmd = new byte[]{ (byte)(cmdInt & 0xFF) };
                         writeToDevice(port, cmd, TIMEOUT);
 
-                        int total = 0;
-                        byte[] buffer = new byte[transferSize];
-                        while (total < transferSize) {
-                            byte[] temp = new byte[transferSize - total];
-                            int n = port.read(temp, TIMEOUT);
-                            if (n <= 0) {
-                                throw new IOException("Timed out reading Photo! ROM bank " + bank
-                                        + ", chunk " + j + " (" + total + "/" + transferSize + " bytes)");
-                            }
-                            int copied = Math.min(n, temp.length);
-                            System.arraycopy(temp, 0, buffer, total, copied);
-                            total += copied;
-                        }
-                        output.write(buffer, 0, total);
+                        byte[] buffer = readExact(port, transferSize, TIMEOUT);
+                        output.write(buffer);
 
                         currentIteration++;
                         int progress = currentIteration * 100 / totalIterations;

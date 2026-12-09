@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.6 - 2026-12-09
+
+### Fixed
+- Implement GBxCart RW L16 ACK-window transport matching FlashGBX, including 64-byte receive acknowledgements, FF escaping, CH34x resynchronization, and safe raw-mode fallback when unsupported.
+
 ## 1.5.5 - 2026-12-09
 
 ### Fixed

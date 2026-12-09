@@ -1,0 +1,1 @@
+Implémentation du transport ACK GBxCart RW L16 par fenêtres de 64 octets utilisé par FlashGBX, avec récupération du cadrage et transitions d’alimentation sûres.

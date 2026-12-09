@@ -13,6 +13,26 @@ import java.lang.reflect.Proxy;
 
 public class ClockToggleCommandTest {
     @Test
+    public void gbxRwAckTransportEscapesEveryFFByte() {
+        assertArrayEquals(new byte[] {0x12, (byte) 0xFF, (byte) 0xFF, 0x34,
+                        (byte) 0xFF, (byte) 0xFF},
+                GBxCartCommands.escapeGbxRwAckPayload(
+                        new byte[] {0x12, (byte) 0xFF, 0x34, (byte) 0xFF}));
+    }
+
+    @Test
+    public void gbxRwAckWindowAdvancesEvery64ReceivedBytes() throws Exception {
+        GBxCartCommands.GbxRwAckState state = new GBxCartCommands.GbxRwAckState();
+        state.setEnabled(true);
+        assertEquals(64, state.readLimit(4096));
+        assertEquals(-1, state.recordRead(63));
+        assertEquals(1, state.readLimit(64));
+        assertEquals(0, state.recordRead(1));
+        assertEquals(64, state.readLimit(64));
+        assertEquals(1, state.recordRead(64));
+    }
+
+    @Test
     public void legacyFirmwareGetsAlternatingHighLowPulses() {
         assertArrayEquals(new byte[] {(byte) 0xa9, (byte) 0xaa, (byte) 0xa9, (byte) 0xaa},
                 GBxCartCommands.createLegacyClockToggleCommand(2));
