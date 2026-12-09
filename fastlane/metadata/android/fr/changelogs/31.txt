@@ -1,0 +1,1 @@
+Capture GBFlash alignée sur FlashGBX : déclenchement, horloge, registres, contraste et exposition automatique corrigés. Stabilisation des lectures GBxCart RW.

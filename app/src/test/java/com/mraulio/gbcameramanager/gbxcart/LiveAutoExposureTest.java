@@ -195,4 +195,12 @@ public class LiveAutoExposureTest {
         assertEquals(1_000, LiveAutoExposure.next(new LiveAutoExposure.Session(), 900,
                 dark, 0, LOW, 1_000));
     }
+
+    @Test
+    public void flashGbxExposureUsesTheReferenceWeightedFrameSamples() {
+        byte[] frame = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        assertEquals(3_072, LiveAutoExposure.nextFlashGbx(0x1000, frame));
+        java.util.Arrays.fill(frame, (byte) 0xFF);
+        assertEquals(0x1200, LiveAutoExposure.nextFlashGbx(0x1000, frame));
+    }
 }

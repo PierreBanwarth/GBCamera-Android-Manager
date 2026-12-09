@@ -61,6 +61,20 @@ public class ClockToggleCommandTest {
         }
 
         @Test
+        public void automaticCameraStartsWithFlashGbxReferenceRegisters() {
+                byte[] parameters = GBxCartCommands.initialAutomaticCameraSettings().toParameterRegisters();
+
+                assertArrayEquals(new byte[] {
+                        (byte) 0xE4, 0x10, 0x00, 0x03, (byte) 0xA0
+                }, parameters);
+                byte[] dither = GBxCartCommands.initialAutomaticCameraSettings()
+                        .createDitherPatternRegisters();
+                assertEquals(0x8C, dither[0] & 0xFF);
+                assertEquals(0x98, dither[1] & 0xFF);
+                assertEquals(0xAC, dither[2] & 0xFF);
+        }
+
+        @Test
         public void onlyGameBoyCameraCartridgeTypeIsAccepted() {
                 assertTrue(GBxCartCommands.isGameBoyCameraCartridgeType(0xFC));
                 assertFalse(GBxCartCommands.isGameBoyCameraCartridgeType(0x10));
@@ -79,7 +93,7 @@ public class ClockToggleCommandTest {
     }
 
     @Test
-    public void preservesTheKnownGbFlashV13aCaptureProfile() {
+    public void selectsGbFlashV13aAndUsesReferenceRegisterWrites() {
         assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY,
                 GBxCartCommands.resolveCameraClockProfile("GBFlash", 13, 0x1a86, 0x7523, null));
         assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY,
@@ -88,7 +102,7 @@ public class ClockToggleCommandTest {
         13, 0x1a86, 0x7523));
         assertEquals(GBxCartCommands.CameraClockProfile.UNSUPPORTED,
                 GBxCartCommands.resolveCameraClockProfile("GBxCart RW", 4, 0x1a86, 0x7523, null));
-        assertEquals(1, GBxCartCommands.cameraRegisterWriteChunkSize(
+        assertEquals(48, GBxCartCommands.cameraRegisterWriteChunkSize(
                 GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY, 48));
         assertEquals(48, GBxCartCommands.cameraRegisterWriteChunkSize(
                 GBxCartCommands.CameraClockProfile.GBXCART_RW_L16, 48));
@@ -113,7 +127,7 @@ public class ClockToggleCommandTest {
         assertEquals(GBxCartCommands.CameraClockProfile.GBXCART_RW_L16, gbxCart);
         assertEquals(GBxCartCommands.CameraClockProfile.GENERIC_LK_L16, generic);
         assertEquals(GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, gbxCart.serialBaudRate);
-        assertEquals(4096, gbxCart.sramReadChunkSize);
+        assertEquals(1024, gbxCart.sramReadChunkSize);
         assertEquals(1024, gameBub.sramReadChunkSize);
         assertEquals(0x2000, joeyJr.sramReadChunkSize);
         assertEquals(GBxCartConstants.LK_CDC_FAST_BAUDRATE, gameBub.serialBaudRate);
@@ -126,6 +140,9 @@ public class ClockToggleCommandTest {
             assertEquals(1, profile.clockFrequencyMhz);
             assertEquals(0, profile.clockTogglesPerPoll);
         }
+        assertEquals(0x03, GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY.triggerValue);
+        assertEquals(1, GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY.clockFrequencyMhz);
+        assertEquals(0, GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY.clockTogglesPerPoll);
     }
 
     @Test

@@ -1,0 +1,1 @@
+Align GBFlash live capture with FlashGBX: correct trigger, clocking, register values, contrast matrix and automatic exposure. Stabilize GBxCart RW frame reads.

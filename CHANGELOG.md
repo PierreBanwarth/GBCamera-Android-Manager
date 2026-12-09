@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.5.4 - 2026-12-09
+
+### Fixed
+- Match FlashGBX PocketCamera live view sequencing for GBFlash: trigger 0x03, exposure-derived 1 MHz clocking, grouped register writes, and the `E4 1000 03 A0` initial registers.
+- Use FlashGBX's low-light contrast matrix and ROM-derived automatic exposure for live capture.
+- Reduce GBxCart RW camera SRAM reads to 1 KiB commands to avoid incomplete CH34x transfers.
+
 ## 1.5.3 - 2026-12-08
 
 ### Fixed

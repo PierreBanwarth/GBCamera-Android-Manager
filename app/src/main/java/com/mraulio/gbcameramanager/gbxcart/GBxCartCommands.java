@@ -59,7 +59,6 @@ public class GBxCartCommands {
 
     private static final int TIMEOUT = 2000;
         private static final int CAMERA_TIMEOUT = 10000;
-        private static final int CAMERA_CLOCK_TOGGLES_PER_POLL = 35000;
         private static final int CAMERA_CLOCK_FREQUENCY_MHZ = 1;
             private static final int CAMERA_LIVE_FRAME_ADDRESS = 0xA100;
             public static final int CAMERA_LIVE_FRAME_SIZE = 16 * 14 * 16;
@@ -144,7 +143,7 @@ public class GBxCartCommands {
     }
 
     enum CameraClockProfile {
-        GBFLASH_V13A_LEGACY(0x01, 0, CAMERA_CLOCK_TOGGLES_PER_POLL,
+        GBFLASH_V13A_LEGACY(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0,
             GBxCartConstants.BAUDRATE, 64),
         GAME_BUB_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0,
             GBxCartConstants.LK_CDC_FAST_BAUDRATE, 1024),
@@ -152,7 +151,7 @@ public class GBxCartCommands {
             GBxCartConstants.LK_CDC_FAST_BAUDRATE, 0x2000),
         GBFLASH_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0, GBxCartConstants.BAUDRATE, 64),
         GBXCART_RW_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0,
-            GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, 4096),
+            GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, 1024),
         GENERIC_LK_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0, GBxCartConstants.BAUDRATE, 64),
         UNSUPPORTED(0, 0, 0, GBxCartConstants.BAUDRATE, 64);
 
@@ -1098,7 +1097,7 @@ public class GBxCartCommands {
 
     static int cameraRegisterWriteChunkSize(CameraClockProfile profile, int length) {
         if (length <= 0) throw new IllegalArgumentException("Camera register data must not be empty");
-        return profile == CameraClockProfile.GBFLASH_V13A_LEGACY ? 1 : length;
+        return length;
     }
 
     private static byte[] readSramWindow(int address, int length, UsbSerialPort port, Context context) throws Exception {
@@ -1702,31 +1701,20 @@ public class GBxCartCommands {
     }
 
     private static LiveCameraSettings adjustLiveCameraSettings(byte[] frame, LiveCameraSettings currentSettings,
-                                                               LiveAutoExposure.Session session, long captureIntervalUs) {
-        final int edgeOnlyThreshold = 20;
+                                                               LiveAutoExposure.Session session) {
         LiveAutoExposure.Measurement measurement = LiveAutoExposure.measure(frame);
         LiveCameraSettings constrained = currentSettings.constrain();
         int exposure = constrained.exposureMicroseconds >> 4;
-        int lowLimit = MIN_EXPOSURE_MICROSECONDS >> 4;
-        int highLimit = Math.min(MAX_EXPOSURE_MICROSECONDS, LiveAutoExposure.MAX_EXPOSURE_MICROSECONDS) >> 4;
-        int newExposure = LiveAutoExposure.next(session, exposure, measurement, captureIntervalUs, lowLimit, highLimit);
-        LiveCameraSettings adjusted = constrained.withExposure(newExposure << 4);
-        LiveCameraSettings banded = renderSettingsFromExposure(adjusted, session);
-        int absoluteError = Math.abs((int) Math.round(session.filteredMean) - LiveAutoExposure.TARGET);
-        return absoluteError > edgeOnlyThreshold ? banded : banded.withTwoDimensionalEdge();
+        session.filter(measurement);
+        int newExposure = LiveAutoExposure.nextFlashGbx(exposure, frame);
+        return constrained.withExposure(newExposure << 4)
+                .withExposureBand(0, 4)
+                .withTwoDimensionalEdge();
     }
 
-    private static LiveCameraSettings renderSettingsFromExposure(LiveCameraSettings settings,
-                                                                LiveAutoExposure.Session session) {
-        LiveCameraSettings constrained = settings.constrain();
-        int band = session.selectExposureBand(constrained.exposureMicroseconds);
-        switch (band) {
-            case 0: return constrained.withExposureBand(64, 0);
-            case 1: return constrained.withExposureBand(160, 0);
-            case 2: return constrained.withExposureBand(96, 4);
-            case 3: return constrained.withExposureBand(-192, 8);
-            default: return constrained.withExposureBand(-416, 10);
-        }
+    static LiveCameraSettings initialAutomaticCameraSettings() {
+        return new LiveCameraSettings(
+                0x10000, 4, 0, 0, true, 0, 3, 1, false, 8, 1, false);
     }
 
     private static int calculateTile(byte[] frame, int tileOffset) {
@@ -1950,7 +1938,6 @@ public class GBxCartCommands {
                 int fpsFrames = 0;
                 double fps = 0;
                 LiveAutoExposure.Session autoSession = null;
-                long previousCaptureTimeUs = -1;
                 byte[] previousFrame = null;
                 int consecutiveAllFFFrames = 0;
 
@@ -1960,9 +1947,8 @@ public class GBxCartCommands {
                     if (!automatic) {
                         settings = settingsController.getSettings().constrain();
                     } else if (autoSession == null) {
-                        // Start dark and climb quickly: a blown-out first frame tells nothing about the scene.
                         autoSession = new LiveAutoExposure.Session();
-                        settings = renderSettingsFromExposure(settings.withExposure(MIN_EXPOSURE_MICROSECONDS), autoSession);
+                        settings = initialAutomaticCameraSettings();
                     }
                         int captureNumber = frameCount + 1;
                         String captureRequestId = takePendingCaptureRequest();
@@ -2004,8 +1990,6 @@ public class GBxCartCommands {
                     }
                     long captureTimestampNanos = android.os.SystemClock.elapsedRealtimeNanos();
                     long captureTimeUs = captureTimestampNanos / 1000;
-                    long captureIntervalUs = previousCaptureTimeUs < 0 ? 0 : captureTimeUs - previousCaptureTimeUs;
-                    previousCaptureTimeUs = captureTimeUs;
                     previousParameters = settings.toParameterRegisters();
                     previousDither = settings.createDitherPatternRegisters();
                     frameCount++;
@@ -2026,7 +2010,7 @@ public class GBxCartCommands {
                     }
                     String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f capture FPS", fps);
                     if (automatic) {
-                        settings = adjustLiveCameraSettings(frame, settings, autoSession, captureIntervalUs).constrain();
+                        settings = adjustLiveCameraSettings(frame, settings, autoSession).constrain();
                         settingsController.onAutomaticSettings(settings);
                         status += String.format(Locale.ROOT, "\nAuto: %s · %s · clip %d%%",
                                 LiveExposureFormat.format(settings.exposureMicroseconds), getGainLabel(settings.gainIndex),

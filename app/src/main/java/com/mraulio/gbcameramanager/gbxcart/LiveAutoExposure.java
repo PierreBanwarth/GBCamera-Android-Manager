@@ -10,6 +10,13 @@ final class LiveAutoExposure {
     /** Auto never goes above this: longer exposures slow the frame rate and are not useful for live video. */
     static final int MAX_EXPOSURE_MICROSECONDS = 200_000;
     private static final int[] EXPOSURE_BAND_LIMITS = {768, 32_000, 282_000, 573_000};
+    private static final int[] FLASHGBX_EXPOSURE_SHIFTS = {
+            2, 3, 3, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
+            4, 4, 4, 5, 4, 5, 5, 5, 5, 5, 6, 5, 6, 6, 6, 7,
+            7, 8, 9, 16, 16, 16, 9, 8, 7, 7, 6, 6, 5, 6, 5, 5,
+            5, 5, 4, 5
+    };
+    private static final int FLASHGBX_BRIGHTNESS_DIVISOR = 84;
     private static final double ACQUIRE_DAMPING = 1.0;
     private static final double ACQUIRE_MAX_STEP = 2.0;
     private static final double TRACK_DAMPING = 0.75;
@@ -161,5 +168,39 @@ final class LiveAutoExposure {
         int mean = session.filter(measurement);
         return next(session, exposure, mean, measurement.brightClipped, measurement.darkClipped,
                 measurement.tiles, low, Math.min(high, session.maximumExposureUs(captureIntervalUs) >> 4));
+    }
+
+    static int nextFlashGbx(int exposure, byte[] frame) {
+        if (frame.length != GBxCartCommands.CAMERA_LIVE_FRAME_SIZE) {
+            throw new IllegalArgumentException("Invalid live camera frame size");
+        }
+        int total = 0;
+        int[][] samples = {
+                {0x220, 10, 0x103, 2},
+                {0x440, 6, 0x100, 1},
+        };
+        int[][] columns = {
+                {0, 22, 44, 50, 72, 94, 100, 122, 128, 150, 172, 178},
+                {0, 22, 44, 50, 72, 94, 100, 122},
+        };
+        for (int sample = 0; sample < samples.length; sample++) {
+            int start = samples[sample][0];
+            int rows = samples[sample][1];
+            int stride = samples[sample][2];
+            int weight = samples[sample][3];
+            for (int row = 0; row < rows; row++) {
+                for (int column : columns[sample]) {
+                    int offset = start + row * stride + column;
+                    total += weight * (Integer.bitCount(frame[offset] & 0xFF)
+                            + 2 * Integer.bitCount(frame[offset + 1] & 0xFF));
+                }
+            }
+        }
+        int level = Math.min(159, total / FLASHGBX_BRIGHTNESS_DIVISOR);
+        int shift = level < FLASHGBX_EXPOSURE_SHIFTS.length
+                ? FLASHGBX_EXPOSURE_SHIFTS[level] : level < 80 ? 4 : 3;
+        int step = exposure >> shift;
+        int next = level < 36 ? exposure - step : exposure + step;
+        return Math.max(0x10, Math.min(0xFFFF, next));
     }
 }
