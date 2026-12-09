@@ -100,6 +100,13 @@ public class ClockToggleCommandTest {
                 assertFalse(GBxCartCommands.isGameBoyCameraCartridgeType(0x10));
         }
 
+        @Test
+        public void extractsCameraTypeFromFullFlashGbxHeader() {
+                byte[] header = new byte[0x150];
+                header[0x147] = (byte) 0xFC;
+                assertEquals(0xFC, GBxCartCommands.cameraCartridgeType(header));
+        }
+
     @Test
     public void liveCameraRequiresL16AndAClkCapableGbxCartRevision() {
         assertTrue(GBxCartCommands.liveCameraCompatibilityIssue(15, 'L', "Game Bub",

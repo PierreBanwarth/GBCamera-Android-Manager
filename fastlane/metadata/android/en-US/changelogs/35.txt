@@ -1,0 +1,1 @@
+Fix GBxCart RW camera detection by reading the complete ROM header exactly as FlashGBX does.

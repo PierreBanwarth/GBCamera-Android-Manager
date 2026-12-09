@@ -1504,20 +1504,48 @@ public class GBxCartCommands {
     }
 
     private static int readGameBoyCameraCartridgeType(UsbSerialPort port, Context context) throws Exception {
-        if (!setFwVariable("TRANSFER_SIZE", 1, port, context)
-                || !setFwVariable("ADDRESS", 0x0147, port, context)
+        DeviceSession session = requireDeviceSession(port);
+        if (session.cameraClockProfile == CameraClockProfile.GBXCART_RW_L16) {
+            writeRomRegister(0, 0xFF, port, context);
+        }
+        byte[] header = readRomWindow(0, 0x150, port, context,
+                session.cameraClockProfile == CameraClockProfile.GBXCART_RW_L16
+                        ? 64 : 0x40);
+        int cartridgeType = cameraCartridgeType(header);
+        diagnostic(Log.INFO, "Camera", "Cartridge header at 0x0000 read; type at 0x0147=0x"
+                + String.format(Locale.ROOT, "%02X", cartridgeType), null);
+        return cartridgeType;
+    }
+
+    static int cameraCartridgeType(byte[] header) {
+        if (header == null || header.length <= 0x147) {
+            throw new IllegalArgumentException("Incomplete Game Boy ROM header");
+        }
+        return header[0x147] & 0xFF;
+    }
+
+    private static byte[] readRomWindow(int address, int length, UsbSerialPort port,
+                                        Context context, int transferSize) throws Exception {
+        if (!setFwVariable("TRANSFER_SIZE", Math.min(transferSize, length), port, context)
+                || !setFwVariable("ADDRESS", address, port, context)
                 || !setFwVariable("DMG_ACCESS_MODE", 1, port, context)
                 || !setFwVariable("DMG_READ_METHOD", 1, port, context)
                 || !setFwVariable("DMG_READ_CS_PULSE", 0, port, context)) {
             throw new IOException("Could not configure camera cartridge identification read");
         }
         purgeInput(port);
-        writeToDevice(port, new byte[] {(byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ") & 0xFF)}, TIMEOUT);
-        byte[] response = readExact(port, 1, TIMEOUT);
-        int cartridgeType = response[0] & 0xFF;
-        diagnostic(Log.INFO, "Camera", "Cartridge type at 0x0147=0x"
-                + String.format(Locale.ROOT, "%02X", cartridgeType), null);
-        return cartridgeType;
+        ByteArrayOutputStream output = new ByteArrayOutputStream(length);
+        for (int offset = 0; offset < length; offset += transferSize) {
+            int chunkLength = Math.min(transferSize, length - offset);
+            if (chunkLength != transferSize
+                    && !setFwVariable("TRANSFER_SIZE", chunkLength, port, context)) {
+                throw new IOException("Could not configure final camera header read");
+            }
+            writeToDevice(port, new byte[] {
+                    (byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ") & 0xFF)}, TIMEOUT);
+            output.write(readExact(port, chunkLength, TIMEOUT));
+        }
+        return output.toByteArray();
     }
 
     private static final class LiveCameraFirmwareState {

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.8 - 2026-12-09
+
+### Fixed
+- Match FlashGBX's GBxCart RW camera detection by reading the complete 0x150-byte ROM header and applying the reader bootleg workaround before checking type 0xFC.
+
 ## 1.5.7 - 2026-12-09
 
 ### Fixed
