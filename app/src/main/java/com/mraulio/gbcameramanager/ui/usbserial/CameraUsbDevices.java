@@ -1,7 +1,11 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
 import android.hardware.usb.UsbDevice;
+import android.content.Intent;
+
 import android.hardware.usb.UsbManager;
+
+import android.os.Build;
 
 import com.hoho.android.usbserial.driver.CdcAcmSerialDriver;
 import com.hoho.android.usbserial.driver.Ch34xSerialDriver;
@@ -89,5 +93,14 @@ public final class CameraUsbDevices {
             readerProbeTableExtended = true;
         }
         return new UsbSerialProber(probeTable).findAllDrivers(manager);
+    }
+
+    /** API 33+ typed getParcelableExtra; falls back to the deprecated untyped call below. */
+    public static UsbDevice getDeviceExtra(Intent intent, String name) {
+        if (intent == null) return null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return intent.getParcelableExtra(name, UsbDevice.class);
+        }
+        return intent.getParcelableExtra(name);
     }
 }

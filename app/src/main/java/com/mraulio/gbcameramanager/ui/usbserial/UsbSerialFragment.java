@@ -139,6 +139,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     String romName = "";
     int numImagesAdded;
     private static final String ACTION_USB_PERMISSION = "com.mraulio.gbcameramanager.USB_PERMISSION";
+    private static final int MAX_USB_PERMISSION_VISIBILITY_RETRIES = 20;
     private static final long PANORAMA_CALIBRATION_DURATION_MS = 3000L;
     boolean isRomExtracted;
     public static LinearLayout layoutCb;
@@ -238,6 +239,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private boolean usbReceiverRegistered = false;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean connectionAttemptInProgress = false;
+    private int usbPermissionVisibilityRetries;
     private boolean openCameraOnStart;
     private LiveCameraPreferences livePreferences;
     private boolean cameraWanted;
@@ -309,7 +311,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)
                     || UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
-                    UsbDevice detachedDevice = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+                    UsbDevice detachedDevice = CameraUsbDevices.getDeviceExtra(intent, UsbManager.EXTRA_DEVICE);
                     GBxCartCommands.forgetDeviceSessionsForDevice(detachedDevice);
                     if (isCurrentGbxDevice(detachedDevice)) {
                         closeCurrentUsbConnection();
@@ -339,12 +341,29 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 return;
             }
 
-            UsbDevice device = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            UsbDevice device = CameraUsbDevices.getDeviceExtra(intent, UsbManager.EXTRA_DEVICE);
             if (device == null || manager == null || !manager.hasPermission(device)) {
-                Log.w("UsbSerial", "USB permission callback arrived before permission became visible; retrying");
-                new Handler().postDelayed(this::onUsbPermissionReady, 250);
+                if (usbPermissionVisibilityRetries < MAX_USB_PERMISSION_VISIBILITY_RETRIES) {
+                    usbPermissionVisibilityRetries++;
+                    Log.w("UsbSerial", "USB permission callback arrived before permission became visible; retrying ("
+                            + usbPermissionVisibilityRetries + "/" + MAX_USB_PERMISSION_VISIBILITY_RETRIES + ")");
+                    mainHandler.postDelayed(this::onUsbPermissionReady, 250);
+                } else {
+                    usbPermissionVisibilityRetries = 0;
+                    usbPermissionRequestInFlight = false;
+                    DiagnosticSession.setUsbStatus("permission granted but not visible");
+                    DiagnosticSession.recordLog("USB", "Permission was granted but never became visible on the device; reconnect the reader");
+                    DiagnosticSession.setSerialStatus("not connected");
+                    updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
+                    if (cameraWanted) DiagnosticSession.setCameraStatus("waiting for reader reconnection");
+                    ui(() -> {
+                        tv.setText("USB permission granted but not applied. Unplug and reconnect the reader, then retry.");
+                        toast(requireContext(), "USB permission granted but not applied; reconnect the reader");
+                    });
+                }
                 return;
             }
+            usbPermissionVisibilityRetries = 0;
             usbPermissionRequestInFlight = false;
             onUsbPermissionReady();
         }
@@ -3188,6 +3207,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             return;
         }
         usbPermissionRequestInFlight = true;
+        usbPermissionVisibilityRetries = 0;
         DiagnosticSession.setUsbStatus("permission requested");
         DiagnosticSession.setSerialStatus("not connected");
         updateUsbConnectionStatus(UsbConnectionState.WAITING);

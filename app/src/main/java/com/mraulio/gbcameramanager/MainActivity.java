@@ -354,7 +354,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             openedFromFile = false;
             autoCameraOnLaunch = false;
         } else if (mOpenedFromUsb) {
-            UsbDevice device = getIntent().getParcelableExtra(UsbManager.EXTRA_DEVICE);
+            UsbDevice device = CameraUsbDevices.getDeviceExtra(getIntent(), UsbManager.EXTRA_DEVICE);
             if (CameraUsbDevices.isCandidate(device)) {
                 Bundle args = new Bundle();
                 args.putString("cameraUsbDeviceName", device.getDeviceName());
