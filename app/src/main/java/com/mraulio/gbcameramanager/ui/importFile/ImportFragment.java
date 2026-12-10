@@ -732,8 +732,10 @@ public class ImportFragment extends Fragment {
             }
             GbcFrame frameWithFrameGroupNames = hashFrames.get("gbcam01");
             frameGroupsNames.putAll(importedFrameGroupIdNames);
-            frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
-            frameDao.update(frameWithFrameGroupNames);
+            if (frameWithFrameGroupNames != null) {
+                frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
+                frameDao.update(frameWithFrameGroupNames);
+            }
             return null;
         }
 

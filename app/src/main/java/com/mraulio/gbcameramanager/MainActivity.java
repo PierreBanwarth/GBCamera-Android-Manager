@@ -170,8 +170,12 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         StaticValues.dateFilter = StaticValues.sharedPreferences.getLong("date_filter", System.currentTimeMillis());
 
         if (StaticValues.sortMode != null) {
-            StaticValues.sortModeEnum = StaticValues.SORT_MODE.valueOf(StaticValues.sortMode);
-            StaticValues.sortModeEnum = StaticValues.SORT_MODE.valueOf(StaticValues.sortMode);
+            try {
+                StaticValues.sortModeEnum = StaticValues.SORT_MODE.valueOf(StaticValues.sortMode);
+            } catch (IllegalArgumentException e) {
+                // Corrupted/legacy preference value: fall back instead of crashing at launch.
+                StaticValues.sortModeEnum = StaticValues.SORT_MODE.CREATION_DATE;
+            }
         }
         StaticValues.sortDescending = StaticValues.sharedPreferences.getBoolean("sort_descending", false);
         StaticValues.selectedTags = StaticValues.sharedPreferences.getString("selected_tags", "");
@@ -629,7 +633,10 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 for (GbcFrame gbcFrame : frames) {
                     Utils.hashFrames.put(gbcFrame.getFrameId(), gbcFrame);
                 }
-                Utils.frameGroupsNames = hashFrames.get("gbcam01").getFrameGroupsNames();
+                GbcFrame defaultFrame = hashFrames.get("gbcam01");
+                if (defaultFrame != null && defaultFrame.getFrameGroupsNames() != null) {
+                    Utils.frameGroupsNames = defaultFrame.getFrameGroupsNames();
+                }
                 Utils.framesList.addAll(frames);
                 //Now sort them by group and id
                 frameGroupSorting();

@@ -311,6 +311,7 @@ public class FramesFragment extends Fragment {
                                 Thread thread = new Thread(() -> {
                                     FrameDao frameDao = StaticValues.db.frameDao();
                                     GbcFrame frameWithFrameGroupNames = hashFrames.get("gbcam01");
+                                    if (frameWithFrameGroupNames == null) return;
                                     frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
                                     frameDao.update(frameWithFrameGroupNames);
 
@@ -593,8 +594,10 @@ public class FramesFragment extends Fragment {
                     }
                     frameGroupsNames.remove(deletedFrameGroupId);
                     GbcFrame frameWithFrameGroupNames = hashFrames.get("gbcam01");
-                    frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
-                    frameDao.update(frameWithFrameGroupNames);
+                    if (frameWithFrameGroupNames != null) {
+                        frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
+                        frameDao.update(frameWithFrameGroupNames);
+                    }
                 }
 
                 //Delete the frame from the list of frames
@@ -774,7 +777,9 @@ public class FramesFragment extends Fragment {
                 GbcFrame frameWithFrameGroupNames = hashFrames.get("gbcam01");
                 frameGroupsNames.put(frameId, editText.getText().toString());
 
-                new UpdateFrameAsyncTask(frameWithFrameGroupNames).execute();
+                if (frameWithFrameGroupNames != null) {
+                    new UpdateFrameAsyncTask(frameWithFrameGroupNames).execute();
+                }
                 reloadFrameGroupsSpinner(context);
 
             }

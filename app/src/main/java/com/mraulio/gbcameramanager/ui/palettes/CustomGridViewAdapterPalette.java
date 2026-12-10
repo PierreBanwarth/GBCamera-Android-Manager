@@ -172,8 +172,8 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
             }
         }
 
-        holder.imageItem.setImageBitmap(image.copy(image.getConfig(), false));
         if (image != null && !image.isRecycled()) {
+            holder.imageItem.setImageBitmap(image.copy(image.getConfig(), false));
             image.recycle();
         }
         return row;

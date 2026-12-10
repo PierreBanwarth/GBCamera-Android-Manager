@@ -512,8 +512,10 @@ public class FrameImportDialogClass {
                                 frameGroupsNames.remove(oldFrameGroupId);
                             }
 
-                            frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
-                            new UpdateFrameAsyncTask(frameWithFrameGroupNames).execute();
+                            if (frameWithFrameGroupNames != null) {
+                                frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
+                                new UpdateFrameAsyncTask(frameWithFrameGroupNames).execute();
+                            }
                         }
 
                         //Change also in this hashFrames there new frameId of the frame if it was changed

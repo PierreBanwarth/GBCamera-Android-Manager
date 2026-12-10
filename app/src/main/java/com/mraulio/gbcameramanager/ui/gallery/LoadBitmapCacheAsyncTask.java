@@ -7,6 +7,7 @@ import com.mraulio.gbcameramanager.db.ImageDataDao;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
@@ -43,6 +44,7 @@ public class LoadBitmapCacheAsyncTask extends AppTask<Void, Void, Result> {
 //                Get the image bytes from the database for the current gbcImage
             if (image == null) {
                 imageBytes = imageDataDao.getDataByImageId(imageHash);
+                if (imageBytes == null) continue; // no pixel data for this image
                 imageBytes = Utils.ensureGbcImageHasBlackBorder(imageBytes);
                 //Set the image bytes to the object
                 gbcImage.setImageBytes(imageBytes);
@@ -50,11 +52,13 @@ public class LoadBitmapCacheAsyncTask extends AppTask<Void, Void, Result> {
                     gbcImage.setFramePaletteId("bw");
                 }
                 //Create the image bitmap
+                GbcPalette palette = Utils.hashPalettes.get(gbcImage.getPaletteId());
+                if (palette == null) palette = Utils.hashPalettes.get("bw"); // palette was deleted after import
                 int height = Utils.getGbcImageHeight(imageBytes);//To get the real height of the image
                 ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);
                 GbcFrame gbcFrame = Utils.hashFrames.get(gbcImage.getFrameId());
 
-                image = imageCodec.decodeWithPalette(Utils.hashPalettes.get(gbcImage.getPaletteId()).getPaletteColorsInt(), imageBytes, gbcImage.isInvertPalette());//Add the bitmap to the cache
+                image = imageCodec.decodeWithPalette(palette.getPaletteColorsInt(), imageBytes, gbcImage.isInvertPalette());//Add the bitmap to the cache
                 Utils.imageBitmapCache.put(imageHash, image);
                 GalleryFragment.diskCache.put(imageHash, image);
                 //Do a frameChange to create the Bitmap of the image
