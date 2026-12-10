@@ -871,6 +871,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 setPicNRecPreviewImageNumber(PicNRecCommands.FIRST_IMAGE_SLOT + seekBar.getProgress(), true);
             }
         });
+        if (!usbReceiverRegistered) {
+            IntentFilter filter = new IntentFilter(ACTION_USB_PERMISSION);
+            filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+            filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+            ContextCompat.registerReceiver(requireContext(), usbPermissionReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+            usbReceiverRegistered = true;
+        }
         return view;
     }
 
@@ -1002,13 +1009,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public void onStart() {
         super.onStart();
         if (panoramaController != null) panoramaController.loadRecoverableSession();
-        if (!usbReceiverRegistered) {
-            IntentFilter filter = new IntentFilter(ACTION_USB_PERMISSION);
-            filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
-            filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
-            ContextCompat.registerReceiver(requireContext(), usbPermissionReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
-            usbReceiverRegistered = true;
-        }
     }
 
     @Override
@@ -1042,9 +1042,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public void onStop() {
         super.onStop();
         if (panoramaController != null) panoramaController.pause();
-        if (usbReceiverRegistered) {
-            requireContext().unregisterReceiver(usbPermissionReceiver);
-            usbReceiverRegistered = false;
+        // The USB receiver stays registered while stopped so ATTACHED/DETACHED
+        // are still handled; only the streaming IO manager is stopped here.
+        if (usbIoManager != null) {
+            usbIoManager.stop();
         }
         stopPicoGbSerialReceiving();
         if (!(cameraWanted && usbPermissionRequestInFlight
@@ -1056,6 +1057,17 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     @Override
     public void onDestroyView() {
         extractionGeneration++;
+        if (usbReceiverRegistered) {
+            try {
+                requireContext().unregisterReceiver(usbPermissionReceiver);
+            } catch (IllegalArgumentException ignored) {
+                // receiver was already unregistered
+            }
+            usbReceiverRegistered = false;
+        }
+        if (usbIoManager != null) {
+            usbIoManager.stop();
+        }
         GBxCartCommands.setDiagnosticListener(null);
         tvPanoramaStatus = null;
         tvPanoramaFrameCount = null;
@@ -3291,6 +3303,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     //For the Arduino Printer Emulator or Printing over arduino
     @Override
     public void onNewData(byte[] data) {
+        if (getActivity() == null || tv == null) return;
         if (picoGbSerialActive) {
             try {
                 List<byte[]> payloads = picoGbSerialStreamParser.feed(data);
