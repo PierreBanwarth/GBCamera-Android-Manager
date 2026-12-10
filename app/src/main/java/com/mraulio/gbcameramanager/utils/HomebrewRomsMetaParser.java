@@ -14,7 +14,6 @@ public class HomebrewRomsMetaParser {
         PHOTO
     }
 
-    private static SAVE_TYPE saveType;
 
     private static String getExposureTime(int exposureHigh, int exposureLow, boolean cpuFast) {
         float exposureTimeMultiplierHigh = 0.016f;
@@ -93,7 +92,7 @@ public class HomebrewRomsMetaParser {
         return (cpuFast & MASK_CPU_FAST) != 0;
     }
 
-    static void checkSaveType(byte[] thumb) {
+    static SAVE_TYPE checkSaveType(byte[] thumb) {
         int[] whiteLines = {
                 0xC8, 0xC9, 0xCA, 0xCB, 0xCC, 0xCD, 0xCE, 0xCF,
                 0xD8, 0xD9, 0xDA, 0xDB, 0xDC, 0xDD, 0xDE, 0xDF,
@@ -113,11 +112,11 @@ public class HomebrewRomsMetaParser {
             }
         }
         if (allZeros) {
-            saveType = SAVE_TYPE.ORIGINAL;
+            return SAVE_TYPE.ORIGINAL;
         } else if (anyNonFF) {
-            saveType = SAVE_TYPE.PHOTO;
+            return SAVE_TYPE.PHOTO;
         } else {
-            saveType = SAVE_TYPE.PXLR;
+            return SAVE_TYPE.PXLR;
         }
     }
 
@@ -125,8 +124,11 @@ public class HomebrewRomsMetaParser {
     public static LinkedHashMap<String, String> parseHomebrewRomMetadata(byte[] thumbnail) {
         LinkedHashMap<String, String> result = new LinkedHashMap<>();
         try {
+            if (thumbnail == null || thumbnail.length < 0x100) {
+                return new LinkedHashMap<>();
+            }
             HashMap<String, Integer> offsets = null;
-            checkSaveType(thumbnail);
+            SAVE_TYPE saveType = checkSaveType(thumbnail);
             boolean cpuFast = false;
 
             switch (saveType) {

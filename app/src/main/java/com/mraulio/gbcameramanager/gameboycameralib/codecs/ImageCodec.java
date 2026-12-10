@@ -25,14 +25,22 @@ public class ImageCodec implements Codec {
     @Override
     public Bitmap decode(byte[] data) {
         Bitmap image = Bitmap.createBitmap(imageWidth, imageHeight, Bitmap.Config.ARGB_8888);
-        IndexedPalette ip = new IndexedPalette(Utils.gbcPalettesList.get(paletteIndex).getPaletteColorsInt());
+        int[] paletteColors = null;
+        if (paletteIndex >= 0 && paletteIndex < Utils.gbcPalettesList.size()) {
+            paletteColors = Utils.gbcPalettesList.get(paletteIndex).getPaletteColorsInt();
+        }
+        if (paletteColors == null && Utils.hashPalettes.get("bw") != null) {
+            paletteColors = Utils.hashPalettes.get("bw").getPaletteColorsInt();
+        }
+        if (paletteColors == null) paletteColors = IndexedPalette.EVEN_DIST_PALETTE;
+        IndexedPalette ip = new IndexedPalette(paletteColors);
         Codec tileCodec = new TileCodec(ip);
         Canvas canvas = new Canvas(image);
         int xPos = 0;
         int yPos = 0;
         for (int i = 0; i < data.length; i += TileCodec.TILE_BYTES_LENGTH) {
             byte[] tileData = new byte[TileCodec.TILE_BYTES_LENGTH];
-            System.arraycopy(data, i, tileData, 0, TileCodec.TILE_BYTES_LENGTH);
+            System.arraycopy(data, i, tileData, 0, Math.min(TileCodec.TILE_BYTES_LENGTH, data.length - i));
             Bitmap tile = tileCodec.decode(tileData);
             canvas.drawBitmap(tile, xPos, yPos, null);
             xPos += TileCodec.TILE_WIDTH;
@@ -58,7 +66,7 @@ public class ImageCodec implements Codec {
         int yPos = 0;
         for (int i = 0; i < data.length; i += TileCodec.TILE_BYTES_LENGTH) {
             byte[] tileData = new byte[TileCodec.TILE_BYTES_LENGTH];
-            System.arraycopy(data, i, tileData, 0, TileCodec.TILE_BYTES_LENGTH);
+            System.arraycopy(data, i, tileData, 0, Math.min(TileCodec.TILE_BYTES_LENGTH, data.length - i));
             Bitmap tile = tileCodec.decodeWithPalette(imagePalette, tileData, invertImagePalette, false);
             canvas.drawBitmap(tile, xPos, yPos, null);
             xPos += TileCodec.TILE_WIDTH;

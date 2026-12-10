@@ -47,10 +47,19 @@ public class GbcPalette {
             return null;
         }
         String[] colors = paletteColors.split(",");
-        int[] intColors = new int[colors.length];
-        for (int i = 0; i < colors.length; i++) {
-            intColors[i] = Integer.parseInt(colors[i]);
+        java.util.List<Integer> parsed = new java.util.ArrayList<>();
+        for (String color : colors) {
+            String trimmed = color.trim();
+            if (trimmed.isEmpty()) continue;
+            try {
+                parsed.add(Integer.parseInt(trimmed));
+            } catch (NumberFormatException e) {
+                return null;
+            }
         }
+        if (parsed.isEmpty()) return null;
+        int[] intColors = new int[parsed.size()];
+        for (int i = 0; i < parsed.size(); i++) intColors[i] = parsed.get(i);
         return intColors;
     }
 
@@ -88,6 +97,9 @@ public class GbcPalette {
 
     public Bitmap paletteViewer() {
         int[] colors = this.getPaletteColorsInt();
+        if (colors == null || colors.length == 0) {
+            colors = com.mraulio.gbcameramanager.gameboycameralib.constants.IndexedPalette.EVEN_DIST_PALETTE;
+        }
         int size = 160;
         int half = size / 2;
         Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
