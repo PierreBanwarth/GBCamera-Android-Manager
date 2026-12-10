@@ -56,13 +56,18 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
         //IMPROVE THIS
         Collections.sort(listImagesIndexes);
         for (int index = listImagesIndexes.size(); index > 0; index--) {
-            int imageIndex = listImagesIndexes.get(index - 1);
-            String imageHash = GalleryFragment.filteredGbcImages.get(imageIndex).getHashCode();
-            GalleryFragment.filteredGbcImages.remove(imageIndex);
-            for (int i = 0; i < gbcImagesList.size(); i++) {
-                GbcImage gbcImage = gbcImagesList.get(i);
-                if (gbcImage.getHashCode().equals(imageHash)) {
-                    gbcImagesList.remove(i);
+            final int imageIndex = listImagesIndexes.get(index - 1);
+            final String imageHash;
+            synchronized (GalleryFragment.filteredGbcImages) {
+                imageHash = GalleryFragment.filteredGbcImages.get(imageIndex).getHashCode();
+                GalleryFragment.filteredGbcImages.remove(imageIndex);
+            }
+            synchronized (gbcImagesList) {
+                for (int i = 0; i < gbcImagesList.size(); i++) {
+                    GbcImage gbcImage = gbcImagesList.get(i);
+                    if (gbcImage.getHashCode().equals(imageHash)) {
+                        gbcImagesList.remove(i);
+                    }
                 }
             }
 

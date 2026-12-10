@@ -2238,75 +2238,97 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
             return;
         }
-        try {
-            byte[] frame = Utils.ensureGbcImageHasBlackBorder(Arrays.copyOf(sourceFrame, sourceFrame.length));
-            GbcImage gbcImage = new GbcImage();
-            gbcImage.setPaletteId(palette.id);
-            gbcImage.setImageBytes(frame);
-            String hashHex = Utils.bytesToHex(MessageDigest.getInstance("SHA-256").digest(frame));
-            if (gbxCartLiveCameraHashExists(hashHex, new ArrayList<>())) {
-                hashHex = createGbxCartLiveCameraDuplicateHash(hashHex, new ArrayList<>());
-                gbcImage.addTag(FILTER_DUPLICATED);
-            }
-            gbcImage.setHashCode(hashHex);
-            Context context = panoramaAppContext == null
-                    ? requireContext().getApplicationContext() : panoramaAppContext;
-            CaptureSessionManager.CaptureSession activeSession = CaptureSessionManager.active(context);
-            String basePhotoName = "GBxCart Live Camera " + System.currentTimeMillis();
-            gbcImage.setName(activeSession == null ? basePhotoName : activeSession.prefixFileName(basePhotoName));
-            if (activeSession != null) {
-                for (String tag : activeSession.getTags()) gbcImage.addTag(tag);
-            }
-            List<GbcImage> images = new ArrayList<>();
-            images.add(gbcImage);
-            List<Bitmap> bitmaps = new ArrayList<>();
-            ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, Utils.GB_CAMERA_IMAGE_HEIGHT);
-            bitmaps.add(imageCodec.decodeWithPalette(palette.getColors(), frame, false));
-            if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(false);
-            SaveImageAsyncTask saveTask = new SaveImageAsyncTask(images, bitmaps, context,
-                    null, 0, null, null, true) {
-                @Override
-                protected void onPostExecute(Void result) {
-                    super.onPostExecute(result);
-                    if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
-                    if (panoramaFrame != null) {
-                        panoramaPhotoSaving = false;
-                        if (panoramaController != null) panoramaController.onFrameSaved(panoramaFrame.getFrameId());
-                        toast(context, context.getString(R.string.panorama_frame_saved));
-                    } else {
-                        toast(context, context.getString(R.string.live_camera_photo_saved));
+        if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(false);
+        new AppTask<Void, Void, SaveImageAsyncTask>() {
+            @Override
+            protected SaveImageAsyncTask doInBackground(Void... params) {
+                try {
+                    byte[] frame = Utils.ensureGbcImageHasBlackBorder(Arrays.copyOf(sourceFrame, sourceFrame.length));
+                    GbcImage gbcImage = new GbcImage();
+                    gbcImage.setPaletteId(palette.id);
+                    gbcImage.setImageBytes(frame);
+                    String hashHex = Utils.bytesToHex(MessageDigest.getInstance("SHA-256").digest(frame));
+                    if (gbxCartLiveCameraHashExists(hashHex, new ArrayList<>())) {
+                        hashHex = createGbxCartLiveCameraDuplicateHash(hashHex, new ArrayList<>());
+                        gbcImage.addTag(FILTER_DUPLICATED);
                     }
-                    updatePanoramaControls();
-                }
+                    gbcImage.setHashCode(hashHex);
+                    Context appContext = getContext();
+                    final Context context = panoramaAppContext == null
+                            ? (appContext == null ? null : appContext.getApplicationContext()) : panoramaAppContext;
+                    if (context == null) throw new IOException("Fragment is not attached; cannot save the photo");
+                    CaptureSessionManager.CaptureSession activeSession = CaptureSessionManager.active(context);
+                    String basePhotoName = "GBxCart Live Camera " + System.currentTimeMillis();
+                    gbcImage.setName(activeSession == null ? basePhotoName : activeSession.prefixFileName(basePhotoName));
+                    if (activeSession != null) {
+                        for (String tag : activeSession.getTags()) gbcImage.addTag(tag);
+                    }
+                    List<GbcImage> images = new ArrayList<>();
+                    images.add(gbcImage);
+                    List<Bitmap> bitmaps = new ArrayList<>();
+                    ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, Utils.GB_CAMERA_IMAGE_HEIGHT);
+                    bitmaps.add(imageCodec.decodeWithPalette(palette.getColors(), frame, false));
+                    return new SaveImageAsyncTask(images, bitmaps, context,
+                            null, 0, null, null, true) {
 
-                @Override
-                protected void onError(Throwable error) {
-                    Log.e("UsbSerial", "Could not save live frame", error);
-                    if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
-                    if (panoramaFrame != null) {
-                        panoramaPhotoSaving = false;
-                        if (panoramaController != null) {
-                            panoramaController.onFrameSaveFailed(panoramaFrame.getFrameId(), error.getMessage());
+                        @Override
+                        protected void onPostExecute(Void result) {
+                            super.onPostExecute(result);
+                            if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
+                            if (panoramaFrame != null) {
+                                panoramaPhotoSaving = false;
+                                if (panoramaController != null) panoramaController.onFrameSaved(panoramaFrame.getFrameId());
+                                toast(context, context.getString(R.string.panorama_frame_saved));
+                            } else {
+                                toast(context, context.getString(R.string.live_camera_photo_saved));
+                            }
+                            updatePanoramaControls();
                         }
+
+                        @Override
+                        protected void onError(Throwable error) {
+                            Log.e("UsbSerial", "Could not save live frame", error);
+                            if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
+                            if (panoramaFrame != null) {
+                                panoramaPhotoSaving = false;
+                                if (panoramaController != null) {
+                                    panoramaController.onFrameSaveFailed(panoramaFrame.getFrameId(), error.getMessage());
+                                }
+                            }
+                            toast(context, context.getString(R.string.live_camera_photo_error, error.getMessage()));
+                            updatePanoramaControls();
+                        }
+                    };
+                } catch (Exception e) {
+                    throw new RuntimeException(e);
+                }
+            }
+
+            @Override
+            protected void onPostExecute(SaveImageAsyncTask saveTask) {
+                if (!isAdded() || saveTask == null) return;
+                if (panoramaFrame != null) {
+                    saveTask.linkToPanoramaFrame(panoramaFrame.getFrameId(), captureTimestampNanos);
+                }
+                saveTask.execute();
+            }
+
+            @Override
+            protected void onError(Throwable error) {
+                Log.e("UsbSerial", "Could not prepare GBxCart live frame", error);
+                if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
+                if (panoramaFrame != null) {
+                    panoramaPhotoSaving = false;
+                    if (panoramaController != null) {
+                        panoramaController.onFrameSaveFailed(panoramaFrame.getFrameId(), error.getMessage());
                     }
-                    toast(context, context.getString(R.string.live_camera_photo_error, error.getMessage()));
+                }
+                if (isAdded()) {
+                    toast(panoramaAppContext, "Could not save GBxCart live frame: " + error);
                     updatePanoramaControls();
                 }
-            };
-            if (panoramaFrame != null) {
-                saveTask.linkToPanoramaFrame(panoramaFrame.getFrameId(), captureTimestampNanos);
             }
-            saveTask.execute();
-        } catch (Exception e) {
-            if (panoramaFrame != null) {
-                panoramaPhotoSaving = false;
-                if (panoramaController != null) {
-                    panoramaController.onFrameSaveFailed(panoramaFrame.getFrameId(), e.getMessage());
-                }
-            }
-            toast(panoramaAppContext, "Could not save GBxCart live frame: " + e);
-            updatePanoramaControls();
-        }
+        }.execute();
     }
 
     private String createGbxCartLiveCameraDuplicateHash(String originalHash, List<GbcImage> pendingImages) {

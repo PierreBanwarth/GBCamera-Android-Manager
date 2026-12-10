@@ -203,7 +203,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     static SharedPreferences.Editor editor = StaticValues.sharedPreferences.edit();
     static HashSet<String> selectedFilterTags = new HashSet<>();
     static HashSet<String> hiddenFilterTags = new HashSet<>();
-    public static List<GbcImage> filteredGbcImages = new ArrayList<>();
+    public static List<GbcImage> filteredGbcImages = Collections.synchronizedList(new ArrayList<>());
     static boolean updatingFromChangeImage = false;
     static List<Integer> selectedImages = new ArrayList<>();
     static int itemsPerPage = StaticValues.imagesPage;
@@ -2002,7 +2002,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             protected void onPostExecute(GalleryData data) {
                 if (generation != galleryPreparationGeneration || activeGallery == null
                         || activeGallery.getView() == null) return;
-                Utils.gbcImagesList = data.images;
+                Utils.gbcImagesList = Collections.synchronizedList(data.images);
                 Utils.tagsHash.clear();
                 Utils.tagsHash.addAll(data.tags);
                 panoramaSessions = data.panoramaSessions;
@@ -2138,14 +2138,14 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
     //Method to update the gallery gridview
     public static void updateGridView() {
-        filteredGbcImages = new ArrayList<>();
+        filteredGbcImages = Collections.synchronizedList(new ArrayList<>());
         List<GbcImage> galleryPhotos = new ArrayList<>(Utils.gbcImagesList.size());
         for (GbcImage image : Utils.gbcImagesList) {
             if (!panoramaSourceMediaIds.contains(image.getHashCode())) galleryPhotos.add(image);
         }
 
         if (selectedFilterTags.isEmpty() && hiddenFilterTags.isEmpty() && !filterByDate) {
-            filteredGbcImages = galleryPhotos;
+            filteredGbcImages = Collections.synchronizedList(galleryPhotos);
         } else {
             for (GbcImage gbcImageToFilter : galleryPhotos) {
                 if (checkFilterPass(gbcImageToFilter)) {

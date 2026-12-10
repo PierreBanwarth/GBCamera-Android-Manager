@@ -655,9 +655,11 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             } else {
                 //First time add it to the database
                 StartCreation.addFrames(getBaseContext());
-                for (Map.Entry<String, GbcFrame> entry : Utils.hashFrames.entrySet()) {
-                    GbcFrame value = entry.getValue();
-                    frameDao.insert(value);//Saving frames to database
+                synchronized (Utils.hashFrames) {
+                    for (Map.Entry<String, GbcFrame> entry : Utils.hashFrames.entrySet()) {
+                        GbcFrame value = entry.getValue();
+                        frameDao.insert(value);//Saving frames to database
+                    }
                 }
             }
             //Fix the frames imageMargin

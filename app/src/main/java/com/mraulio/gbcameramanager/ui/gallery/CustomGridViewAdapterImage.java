@@ -127,11 +127,13 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
         }
         Boolean dup = false;
         if (checkDuplicate) {
-            for (GbcImage gbcImage : Utils.gbcImagesList) {
-                //Compare the hash value with the value of the new image hash
-                if (gbcImage.getHashCode().equals(hash)) {
-                    //If hash is equals means the image already exists
-                    dup = true;
+            synchronized (Utils.gbcImagesList) {
+                for (GbcImage gbcImage : Utils.gbcImagesList) {
+                    //Compare the hash value with the value of the new image hash
+                    if (gbcImage.getHashCode().equals(hash)) {
+                        //If hash is equals means the image already exists
+                        dup = true;
+                    }
                 }
             }
         }

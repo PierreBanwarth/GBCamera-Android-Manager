@@ -633,9 +633,11 @@ public class GalleryUtils {
 
                     ImageDao imageDao = db.imageDao();
 
-                    gbcImagesList = imageDao.getAll();
+                    gbcImagesList = Collections.synchronizedList(imageDao.getAll());
                     if (sortDescending) {
-                        Collections.reverse(gbcImagesList);
+                        synchronized (gbcImagesList) {
+                            Collections.reverse(gbcImagesList);
+                        }
                     }
                     galleryActivity.runOnUiThread(() -> {
                         updateGridView();

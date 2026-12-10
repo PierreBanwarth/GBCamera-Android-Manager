@@ -131,10 +131,12 @@ public class DuplicateDialog {
 
                     do {//Mostly needed for duplicates of duplicates
                         alreadyIncluded = false;
-                        for (GbcImage image : gbcImagesList) {
-                            if (image.getHashCode().equals(duplicatedHash)) {
-                                alreadyIncluded = true;
-                                break;
+                        synchronized (gbcImagesList) {
+                            for (GbcImage image : gbcImagesList) {
+                                if (image.getHashCode().equals(duplicatedHash)) {
+                                    alreadyIncluded = true;
+                                    break;
+                                }
                             }
                         }
                         for (GbcImage image : duplicatedImages) {

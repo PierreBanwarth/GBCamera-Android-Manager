@@ -619,6 +619,7 @@ public class FramesFragment extends Fragment {
             for (GbcFrame gbcFrame : gbcFramesList) {
                 listOfDeletedFramesIds.add(gbcFrame.getFrameId());
             }
+            synchronized (Utils.gbcImagesList) {
             for (int i = 0; i < Utils.gbcImagesList.size(); i++) {
                 GbcImage gbcImageToModify = Utils.gbcImagesList.get(i);
                 if (gbcImageToModify.getFrameId() != null && listOfDeletedFramesIds.contains(gbcImageToModify.getFrameId())) {
@@ -636,6 +637,7 @@ public class FramesFragment extends Fragment {
                     }
                     new UpdateImageAsyncTask(gbcImageToModify).execute();
                 }
+            }
             }
             if (putSpToCero) {
                 spFrameGroups.setSelection(0);//Select all frames list
