@@ -22,6 +22,11 @@
 - Reuse the shared Room instance in Samba sync with a single image_data query instead of N+1, and fail permanently (Result.failure) when the automatic backup lacks media permission instead of retrying forever.
 - Restore backup extras (sessions/settings/media) in independent blocks, skip malformed hex tokens in convertToByteArray, clamp the rotation index, and use String keys in ImageDao.
 - Implement TileCodec.decode (was a blank-bitmap stub) with palette fallback, zero-pad truncated tiles in ImageCodec, parse GbcPalette colors defensively, guard FileMetaParser against short .sav data, and remove the mutable static saveType in HomebrewRomsMetaParser.
+- Move cleartext config to res/xml/network_security_config.xml, give USB_DEVICE_ATTACHED its own intent-filter, drop the empty lib_name meta-data, and harden UncaughtExceptionHandler (try-with-resources log writer, crash dialog guarded, string resources).
+- DiskCache now hashes keys (SHA-256), evicts oldest entries past 64 MB (LRU by lastModified) and uses try-with-resources.
+- Cap PicoGbSerial StreamParser payloads at 8 MB and harden PrintOverArduino (5 s transfer timeout, endpoint guard, transfer result check, interruptible thread, UI-thread appends, string resources).
+- LoadingDialog tolerates dead activities (guarded show/dismiss/window) and updates its text without spawning a thread per call.
+- Move 19 hardcoded USB/live-camera UI strings to @string resources with format args.
 
 ## 1.5.8 - 2026-12-09
 
