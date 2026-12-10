@@ -155,12 +155,20 @@ final class GalleryTimeline {
         }
         List<SessionGroup> orderedGroups = new ArrayList<>(groups.values());
         for (SessionGroup group : orderedGroups) {
-            group.items.sort(Comparator.comparingLong((Item item) -> item.timestampMs).reversed());
+            Collections.sort(group.items, new Comparator<Item>() {
+                @Override
+                public int compare(Item left, Item right) {
+                    return Long.compare(right.timestampMs, left.timestampMs);
+                }
+            });
         }
-        orderedGroups.sort((left, right) -> {
-            int priorityDifference = Integer.compare(groupPriority(left), groupPriority(right));
-            return priorityDifference != 0 ? priorityDifference
-                : Long.compare(right.latestTimestamp, left.latestTimestamp);
+        Collections.sort(orderedGroups, new Comparator<SessionGroup>() {
+            @Override
+            public int compare(SessionGroup left, SessionGroup right) {
+                int priorityDifference = Integer.compare(groupPriority(left), groupPriority(right));
+                return priorityDifference != 0 ? priorityDifference
+                    : Long.compare(right.latestTimestamp, left.latestTimestamp);
+            }
         });
         List<Item> items = new ArrayList<>(photos.size() + videos.size() + orderedGroups.size() * 3);
         for (SessionGroup group : orderedGroups) {
@@ -266,7 +274,12 @@ final class GalleryTimeline {
         for (Item item : items) {
             if (item.image != null || item.isVideo() || item.isPanoramaImage()) media.add(item);
         }
-        media.sort(Comparator.comparingLong((Item item) -> item.timestampMs).reversed());
+        Collections.sort(media, new Comparator<Item>() {
+            @Override
+            public int compare(Item left, Item right) {
+                return Long.compare(right.timestampMs, left.timestampMs);
+            }
+        });
         return media;
     }
 

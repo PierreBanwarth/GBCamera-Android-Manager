@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static android.view.View.GONE;
 
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_DUPLICATED;
@@ -35,6 +37,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
 
+@UnstableApi
 public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
     private static final LruCache<String, Bitmap> rotatedImageCache = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
         @Override

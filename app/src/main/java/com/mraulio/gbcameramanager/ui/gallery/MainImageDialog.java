@@ -58,6 +58,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.widget.TooltipCompat;
+import androidx.media3.common.util.UnstableApi;
 
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
@@ -85,6 +86,7 @@ import java.util.List;
 
 import javax.xml.transform.Result;
 
+@UnstableApi
 public class MainImageDialog implements SerialInputOutputManager.Listener {
     static final Bitmap[] selectedImage = new Bitmap[1];
     static final FramesFragment.CustomGridViewAdapterFrames[] frameAdapter = new FramesFragment.CustomGridViewAdapterFrames[1];

@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.checkSorting;
 import static com.mraulio.gbcameramanager.utils.Utils.retrieveTags;
 
@@ -23,6 +25,7 @@ import com.mraulio.gbcameramanager.utils.Utils;
 import java.util.ArrayList;
 import java.util.List;
 
+@UnstableApi
 public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
     List<GbcImage> gbcImagesListToSave;
     List<Bitmap> bitmapList;

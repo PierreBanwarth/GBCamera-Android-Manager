@@ -134,8 +134,13 @@ public final class DiagnosticReportGenerator {
 
         Map<String, UsbDevice> connectedDevices = ((UsbManager) usbService).getDeviceList();
         List<UsbDevice> devices = new ArrayList<>(connectedDevices.values());
-        devices.sort(Comparator.comparingInt(UsbDevice::getVendorId)
-                .thenComparingInt(UsbDevice::getProductId));
+        Collections.sort(devices, new Comparator<UsbDevice>() {
+            @Override
+            public int compare(UsbDevice left, UsbDevice right) {
+                int byVendor = Integer.compare(left.getVendorId(), right.getVendorId());
+                return byVendor != 0 ? byVendor : Integer.compare(left.getProductId(), right.getProductId());
+            }
+        });
 
         List<DiagnosticReport.UsbDeviceInfo> result = new ArrayList<>(devices.size());
         for (UsbDevice device : devices) {

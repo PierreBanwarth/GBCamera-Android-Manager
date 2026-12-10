@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.gridView;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.loadDialog;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.showInfo;
@@ -20,6 +22,7 @@ import com.mraulio.gbcameramanager.utils.Utils;
 import java.util.ArrayList;
 import java.util.List;
 
+@UnstableApi
 public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
 
     static Bitmap loadBitmap(GbcImage gbcImage) {

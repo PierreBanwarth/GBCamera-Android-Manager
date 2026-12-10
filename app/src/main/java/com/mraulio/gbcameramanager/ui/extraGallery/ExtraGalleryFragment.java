@@ -28,6 +28,7 @@ import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.media3.common.util.UnstableApi;
 
 import android.os.Handler;
 import android.os.Looper;
@@ -79,6 +80,7 @@ import java.util.concurrent.Executors;
 
 import pl.droidsonroids.gif.GifDrawable;
 
+@UnstableApi
 public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSaved {
     HashMap<File, Bitmap> loadedFilesBitmap = new HashMap<>();
     public static ExtraGalleryFragment egf;

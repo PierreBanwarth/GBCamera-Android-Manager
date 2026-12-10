@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.importFile;
 
+import androidx.media3.common.util.UnstableApi;
+
 
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.paletteChanger;
 import static com.mraulio.gbcameramanager.ui.importFile.ImageConversionUtils.checkPaletteColors;
@@ -43,6 +45,7 @@ import java.security.NoSuchAlgorithmException;
 import java.util.LinkedHashMap;
 
 
+@UnstableApi
 public class TransformImage {
 
     Bitmap originalBitmap;

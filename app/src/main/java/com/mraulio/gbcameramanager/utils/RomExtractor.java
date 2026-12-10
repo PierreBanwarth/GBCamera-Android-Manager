@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.utils;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.hasPhotoRollMagic;
 
 import android.graphics.Bitmap;
@@ -19,6 +21,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 
+@UnstableApi
 public class RomExtractor {
 
     List<Bitmap> extractedImagesBitmaps = new ArrayList<>();

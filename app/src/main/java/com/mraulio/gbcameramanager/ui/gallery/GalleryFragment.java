@@ -97,6 +97,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.fragment.app.Fragment;
 import androidx.core.content.ContextCompat;
 import androidx.navigation.fragment.NavHostFragment;
+import androidx.media3.common.util.UnstableApi;
 
 import com.flask.colorpicker.ColorPickerView;
 import com.flask.colorpicker.builder.ColorPickerClickListener;
@@ -145,6 +146,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -157,6 +159,7 @@ import javax.xml.transform.Result;
 
 import pl.droidsonroids.gif.GifDrawable;
 
+@UnstableApi // uses GalleryMediaViewer, which is media3-unstable
 public class GalleryFragment extends Fragment implements SerialInputOutputManager.Listener {
     public static final String ARG_OPEN_LATEST_MEDIA = "openLatestMedia";
     private int liveVideoLoadGeneration;
@@ -299,7 +302,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 setEnabled(false);
             }
         };
-        requireActivity().getOnBackPressedDispatcher().addCallback(this, galleryViewerBackCallback);
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), galleryViewerBackCallback);
         activeCaptureSessionLabel = view.findViewById(R.id.tvActiveCaptureSession);
         updateCaptureSessionLabel(activeCaptureSessionLabel);
         loadDialog = new LoadingDialog(getContext(), null);
@@ -598,7 +601,11 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     @Override
                     protected void onPostExecute(Void ignored) {
                         if (item.isVideo()) liveVideos.remove(item.video);
-                        else panoramaSessions.removeIf(session -> session.getSessionId().equals(item.sessionId));
+                        else {
+                            for (Iterator<PanoramaSession> it = panoramaSessions.iterator(); it.hasNext(); ) {
+                                if (it.next().getSessionId().equals(item.sessionId)) it.remove();
+                            }
+                        }
                         if (isAdded() && getView() != null) updateGridView();
                         success.run();
                     }
@@ -2018,7 +2025,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         panoramaSourceMediaIds.add(frame.getMediaId());
                     }
                 }
-                panoramaSessions.removeIf(session -> isPanoramaDeleted(context, session.getSessionId()));
+                for (Iterator<PanoramaSession> it = panoramaSessions.iterator(); it.hasNext(); ) {
+                    if (isPanoramaDeleted(context, it.next().getSessionId())) it.remove();
+                }
                 selectedFilterTags = getSelectedTags();
                 hiddenFilterTags = getHiddenTags();
                 updateGridView();

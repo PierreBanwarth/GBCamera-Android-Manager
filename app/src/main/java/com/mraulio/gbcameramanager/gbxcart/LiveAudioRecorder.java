@@ -43,8 +43,13 @@ final class LiveAudioRecorder {
         int minBuffer = AudioRecord.getMinBufferSize(SAMPLE_RATE, AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT);
         if (minBuffer <= 0) throw new IOException("Microphone configuration is unsupported");
-        AudioRecord audio = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
-                AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuffer * 2, 8192));
+        AudioRecord audio;
+        try {
+            audio = new AudioRecord(MediaRecorder.AudioSource.MIC, SAMPLE_RATE,
+                    AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(minBuffer * 2, 8192));
+        } catch (SecurityException e) {
+            throw new IOException("RECORD_AUDIO permission not granted", e);
+        }
         MediaCodec codec = null;
         MediaMuxer muxer = null;
         boolean codecStarted = false;

@@ -66,6 +66,11 @@ android {
         buildConfig true
         viewBinding true
     }
+    lint {
+        // local.properties is machine-specific and never committed; untranslated
+        // strings fall back to the default locale until community translations land
+        disable 'MissingTranslation', 'PropertyEscape'
+    }
 }
 
 dependencies {

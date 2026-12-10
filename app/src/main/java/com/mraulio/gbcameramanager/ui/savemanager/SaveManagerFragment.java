@@ -16,6 +16,7 @@ import com.mraulio.gbcameramanager.utils.AppTask;
 import android.os.Bundle;
 
 import androidx.fragment.app.Fragment;
+import androidx.media3.common.util.UnstableApi;
 
 import android.view.LayoutInflater;
 import android.view.View;
@@ -56,6 +57,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 
+@UnstableApi
 public class SaveManagerFragment extends Fragment {
     private ListView listView;
     private GridView gridviewSaves;

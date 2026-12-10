@@ -76,7 +76,12 @@ public class DiskCache {
         long total = 0;
         for (File file : files) total += file.length();
         if (total <= MAX_CACHE_BYTES) return;
-        Arrays.sort(files, Comparator.comparingLong(File::lastModified));
+        Arrays.sort(files, new Comparator<File>() {
+            @Override
+            public int compare(File left, File right) {
+                return Long.compare(left.lastModified(), right.lastModified());
+            }
+        });
         for (File file : files) {
             if (total <= MAX_CACHE_BYTES) break;
             long length = file.length();

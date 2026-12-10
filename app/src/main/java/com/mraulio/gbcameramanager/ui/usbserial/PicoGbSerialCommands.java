@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
@@ -19,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+@UnstableApi
 public class PicoGbSerialCommands {
     public static final int DEFAULT_BAUD_RATE = 115200;
     public static final int PICO_VENDOR_ID = 0xCAFE;

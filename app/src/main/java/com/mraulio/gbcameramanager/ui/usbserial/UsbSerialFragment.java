@@ -42,6 +42,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.fragment.app.Fragment;
 import androidx.core.content.ContextCompat;
 import androidx.navigation.fragment.NavHostFragment;
+import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
@@ -120,6 +121,7 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -128,6 +130,7 @@ import java.util.Map;
 /**
  * By Mraulio
  */
+@UnstableApi
 public class UsbSerialFragment extends Fragment implements SerialInputOutputManager.Listener {
     public static File photoFolder;
     static File latestFile;
@@ -2519,7 +2522,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void refreshPicoGbSerialBuffer() {
-        picoGbSerialSelectedImages.removeIf(index -> index < 0 || index >= finalListImages.size());
+        for (Iterator<Integer> it = picoGbSerialSelectedImages.iterator(); it.hasNext(); ) {
+            int index = it.next();
+            if (index < 0 || index >= finalListImages.size()) it.remove();
+        }
         boolean hasSelection = !picoGbSerialSelectedImages.isEmpty();
         if (btnImportPicoGbSerialBuffer != null) {
             btnImportPicoGbSerialBuffer.setText(hasSelection ? R.string.pico_gb_serial_import_selected : R.string.pico_gb_serial_import_buffer);
@@ -3129,8 +3135,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             return "";
         }
         List<UsbDevice> sorted = new ArrayList<>(devices.values());
-        sorted.sort(Comparator.comparingInt(UsbDevice::getVendorId)
-                .thenComparingInt(UsbDevice::getProductId));
+        Collections.sort(sorted, new Comparator<UsbDevice>() {
+            @Override
+            public int compare(UsbDevice left, UsbDevice right) {
+                int byVendor = Integer.compare(left.getVendorId(), right.getVendorId());
+                return byVendor != 0 ? byVendor : Integer.compare(left.getProductId(), right.getProductId());
+            }
+        });
         StringBuilder summary = new StringBuilder();
         for (UsbDevice device : sorted) {
             boolean candidate = CameraUsbDevices.isCandidate(device.getVendorId(), device.getProductId());

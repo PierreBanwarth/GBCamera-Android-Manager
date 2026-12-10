@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.importFile;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.utils.StaticValues.db;
 import static com.mraulio.gbcameramanager.ui.frames.FramesFragment.customGridViewAdapterFrames;
 import static com.mraulio.gbcameramanager.ui.frames.FramesFragment.frameGroupIds;
@@ -55,6 +57,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 
+@UnstableApi
 public class FrameImportDialogClass {
 
     Bitmap frameBitmap;

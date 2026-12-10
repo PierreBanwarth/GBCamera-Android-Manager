@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gbstorage;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static android.view.View.GONE;
 import static android.view.View.VISIBLE;
 
@@ -35,6 +37,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 
+@UnstableApi
 public class RemoteImageDialog {
     private final Activity activity;
     private final Context context;

@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.hardware.usb.UsbDevice;
 import android.content.Intent;
 
@@ -15,6 +17,7 @@ import com.hoho.android.usbserial.driver.UsbSerialProber;
 
 import java.util.List;
 
+@UnstableApi
 public final class CameraUsbDevices {
     public static final int JOEY_JR_VENDOR_ID = 0x0483;
     public static final int JOEY_JR_PRODUCT_ID = 0x5740;

@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
@@ -20,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 
+@UnstableApi
 public class PicNRecCommands {
     public static final int DEFAULT_BAUD_RATE = 1000000;
     public static final int FIRST_IMAGE_SLOT = 1;

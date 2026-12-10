@@ -53,6 +53,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.room.Room;
+import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
@@ -81,6 +82,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+@UnstableApi
 public class MainActivity extends AppCompatActivity implements GoogleDriveSyncManager.AuthorizationHost {
 
     private AppBarConfiguration mAppBarConfiguration;

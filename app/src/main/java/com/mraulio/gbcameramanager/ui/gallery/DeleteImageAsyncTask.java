@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 
 import static com.mraulio.gbcameramanager.utils.StaticValues.lastSeenGalleryImage;
 import static com.mraulio.gbcameramanager.utils.StaticValues.showEditMenuButton;
@@ -22,6 +24,7 @@ import com.mraulio.gbcameramanager.utils.Utils;
 import java.util.Collections;
 import java.util.List;
 
+@UnstableApi
 public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
     //        private int imageIndex;
     private List<Integer> listImagesIndexes;

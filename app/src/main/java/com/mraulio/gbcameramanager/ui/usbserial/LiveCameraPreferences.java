@@ -1,10 +1,13 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.SharedPreferences;
 
 import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
 import com.mraulio.gbcameramanager.gbxcart.LiveEffect;
 
+@UnstableApi
 final class LiveCameraPreferences {
     private final SharedPreferences preferences;
 

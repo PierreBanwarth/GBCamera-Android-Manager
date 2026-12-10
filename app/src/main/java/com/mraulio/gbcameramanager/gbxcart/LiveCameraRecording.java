@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -24,6 +26,7 @@ import java.util.Locale;
 import java.util.Queue;
 import java.util.UUID;
 
+@UnstableApi
 public final class LiveCameraRecording {
     public static final String ACTION_VIDEO_SAVED = "com.mraulio.gbcameramanager.LIVE_VIDEO_SAVED";
     public interface Listener {

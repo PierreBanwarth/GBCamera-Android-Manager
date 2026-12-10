@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
 
@@ -17,6 +19,7 @@ import java.util.List;
 
 import javax.xml.transform.Result;
 
+@UnstableApi
 public class LoadBitmapCacheAsyncTask extends AppTask<Void, Void, Result> {
     private List<Integer> indexesToLoad;
     private AsyncTaskCompleteListener<Result> listener;

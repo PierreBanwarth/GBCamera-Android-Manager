@@ -22,6 +22,7 @@ import com.mraulio.gbcameramanager.utils.AppTask;
 import android.os.Bundle;
 
 import androidx.fragment.app.Fragment;
+import androidx.media3.common.util.UnstableApi;
 
 import android.view.LayoutInflater;
 import android.view.View;
@@ -73,6 +74,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.Deflater;
 
+@UnstableApi
 public class FramesFragment extends Fragment {
     static List<String> frameGroupList;
     public static Spinner spFrameGroups;

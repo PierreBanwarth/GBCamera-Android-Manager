@@ -35,6 +35,7 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
+import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.backup.AutomaticBackupScheduler;
@@ -49,6 +50,7 @@ import com.mraulio.gbcameramanager.utils.StaticValues;
 import java.util.ArrayList;
 import java.util.List;
 
+@UnstableApi
 public class SettingsFragment extends Fragment {
     SharedPreferences.Editor editor = StaticValues.sharedPreferences.edit();
     private boolean userSelect = false;

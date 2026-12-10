@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_FAVOURITE;
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_SUPER_FAVOURITE;
 
@@ -18,6 +20,7 @@ import com.mraulio.gbcameramanager.R;
 
 import java.util.List;
 
+@UnstableApi
 final class UnifiedGalleryAdapter extends BaseAdapter {
     private static final int SESSION_HEADER_ROW_HEIGHT_DP = 56;
     private static final int COLUMN_COUNT = 3;

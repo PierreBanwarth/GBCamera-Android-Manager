@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.utils.StaticValues.dateLocale;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.btnAddImages;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.btnDelSav;
@@ -51,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.zip.CRC32;
 
+@UnstableApi
 public class GBxCartCommands {
     //Class that contains the methods to communicate with the GBxCart
     //Translated from the code from Lesserkuma

@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.gameboycameralib.saveExtractor;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.gameboycameralib.constants.SaveImageConstants.*;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.magicHasTransportD7Set;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.paletteChanger;
@@ -40,6 +42,7 @@ import java.util.stream.Collectors;
 /**
  * Modified from https://github.com/KodeMunkie/gameboycameralib
  */
+@UnstableApi
 public class SaveImageExtractor implements Extractor {
 
     private static final String PNG_FORMAT = "png";
