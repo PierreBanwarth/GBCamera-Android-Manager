@@ -85,7 +85,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
     private AppBarConfiguration mAppBarConfiguration;
     private ActivityMainBinding binding;
-    private static NavigationView navigationView;
+    private NavigationView navigationView;
     Uri mUri;
     NavController mNavController;
     boolean mAnyImage = true;
@@ -236,6 +236,13 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         handleIncomingIntent(getIntent());
         autoCameraOnLaunch = savedInstanceState == null
                 && Intent.ACTION_MAIN.equals(getIntent().getAction());
+        if (savedInstanceState != null) {
+            mOpenedFromUsb = savedInstanceState.getBoolean("mOpenedFromUsb", mOpenedFromUsb);
+            openedFromFile = savedInstanceState.getBoolean("openedFromFile", openedFromFile);
+            autoCameraOnLaunch = savedInstanceState.getBoolean("autoCameraOnLaunch", autoCameraOnLaunch);
+            String savedUri = savedInstanceState.getString("mUri");
+            if (savedUri != null) mUri = Uri.parse(savedUri);
+        }
 
 
         binding = ActivityMainBinding.inflate(getLayoutInflater());
@@ -397,6 +404,22 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
             Utils.deleteImageCache(this);
         }
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putBoolean("mOpenedFromUsb", mOpenedFromUsb);
+        outState.putBoolean("openedFromFile", openedFromFile);
+        outState.putBoolean("autoCameraOnLaunch", autoCameraOnLaunch);
+        if (mUri != null) outState.putString("mUri", mUri.toString());
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (mLoadDialog != null) mLoadDialog.dismissDialog();
+        StaticValues.fab = null; // do not leak the destroyed activity through the static FAB
+        super.onDestroy();
     }
 
     @Override
@@ -750,7 +773,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 || super.onSupportNavigateUp();
     }
 
-    public static void updateNavigationView(int itemId, boolean visible) {
+    public void updateNavigationView(int itemId, boolean visible) {
         Menu menu = navigationView.getMenu();
         MenuItem menuItem = menu.findItem(itemId);
         if (menuItem != null) {

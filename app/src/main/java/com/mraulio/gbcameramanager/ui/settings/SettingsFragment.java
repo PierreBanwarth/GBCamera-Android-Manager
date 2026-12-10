@@ -1,6 +1,5 @@
 package com.mraulio.gbcameramanager.ui.settings;
 
-import static com.mraulio.gbcameramanager.MainActivity.updateNavigationView;
 import static com.mraulio.gbcameramanager.utils.StaticValues.exportSquare;
 import static com.mraulio.gbcameramanager.utils.StaticValues.sortPalettesByUsage;
 import static com.mraulio.gbcameramanager.utils.Utils.backupDatabase;
@@ -44,6 +43,7 @@ import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.samba.SambaConfigStore;
 import com.mraulio.gbcameramanager.samba.SambaSyncScheduler;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
+import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 
 import java.util.ArrayList;
@@ -260,7 +260,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.showExtraGallery = false;
                 }
                 editor.apply();
-                updateNavigationView(R.id.nav_extra_gallery, StaticValues.showExtraGallery);
+                ((MainActivity) requireActivity()).updateNavigationView(R.id.nav_extra_gallery, StaticValues.showExtraGallery);
             }
         });
 
@@ -276,7 +276,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.showGbStorage = false;
                 }
                 editor.apply();
-                updateNavigationView(R.id.nav_gbstorage, StaticValues.showGbStorage);
+                ((MainActivity) requireActivity()).updateNavigationView(R.id.nav_gbstorage, StaticValues.showGbStorage);
             }
         });
 
