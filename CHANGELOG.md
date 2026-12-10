@@ -17,6 +17,11 @@
 - Keep the USB attach/detach/permission receiver registered while the fragment is stopped so DETACHED is never missed, and stop the SerialInputOutputManager in onStop/onDestroyView.
 - Record the USB devices enumerated at detection-failure time into the diagnostic session and export them as `enumerated_usb_devices` in the report (report_version 6); the USB view now lists the devices seen (VID:PID) with a retry hint when no compatible reader is detected.
 - Release AudioRecord/MediaCodec/MediaMuxer/MediaExtractor handles even when stop() throws (nested try/finally); drop the oldest frame instead of failing when the live-video queue is full; make VideoEditExport.cancel() idempotent and safe before start.
+- Bound imported photo decode to 2048 px via inSampleSize (two-pass decode, streams closed) and evict the bitmap/disk caches in onTrimMemory on low memory.
+- Make the shared collections thread-safe (synchronized gbcImagesList/hashFrames/hashPalettes/filteredGbcImages with monitored iteration sites) and move live-photo hashing/decoding off the UI thread into an AppTask.
+- Reuse the shared Room instance in Samba sync with a single image_data query instead of N+1, and fail permanently (Result.failure) when the automatic backup lacks media permission instead of retrying forever.
+- Restore backup extras (sessions/settings/media) in independent blocks, skip malformed hex tokens in convertToByteArray, clamp the rotation index, and use String keys in ImageDao.
+- Implement TileCodec.decode (was a blank-bitmap stub) with palette fallback, zero-pad truncated tiles in ImageCodec, parse GbcPalette colors defensively, guard FileMetaParser against short .sav data, and remove the mutable static saveType in HomebrewRomsMetaParser.
 
 ## 1.5.8 - 2026-12-09
 
