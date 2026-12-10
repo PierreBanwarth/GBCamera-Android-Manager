@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Split the reader wire protocols into dedicated per-device classes (`gbxcart/ReaderProtocol` with `GbxCartRwProtocol`, `GBFlashProtocol`, `GameBubProtocol`, `JoeyJrProtocol`, `GenericLkProtocol`, resolved by `ReaderProtocols`), mirroring the hw_*.py variants of FlashGBX in `context/`; `GBxCartCommands` now delegates probe baud, CH34x sync, Joey Jr handshake, baud switch, GBxCart RW ACK transport, SRAM chunk sizes and live-camera compatibility to the resolved protocol, so every supported reader (GBFlash CDC/CH340, GBxCart RW, Game Bub, Joey Jr) works in live camera mode.
+- Align GBxCart RW ACK-transport negotiation with FlashGBX: only PCB 5/6 with LK firmware L16 (PCB 101 Mini stays raw), and Game Bub live camera also accepts the "E" firmware signature.
+
 ## 1.5.8 - 2026-12-09
 
 ### Fixed

@@ -74,7 +74,7 @@ public class LiveCameraTransferInstrumentedTest {
             assertEquals(16, session.firmwareVersion);
             assertEquals('L', session.firmwareSignature);
             assertEquals("GBxCart RW", session.deviceName);
-            assertEquals(GBxCartCommands.CameraClockProfile.GENERIC_LK_L16,
+            assertEquals(CameraClockProfile.GENERIC_LK_L16,
                     session.cameraClockProfile);
             assertEquals(null, GBxCartCommands.liveCameraCompatibilityIssue(port));
         } finally {
@@ -141,7 +141,7 @@ public class LiveCameraTransferInstrumentedTest {
     private static void registerSession(UsbSerialPort port, int firmwareVersion) {
         GBxCartCommands.rememberDeviceSession(port, new GBxCartCommands.DeviceSession(
                 firmwareVersion, 'L', 0, "Test reader", true, false,
-                GBxCartCommands.CameraClockProfile.GENERIC_LK_L16, null));
+                CameraClockProfile.GENERIC_LK_L16, null));
     }
 
     private static byte[] firmwareResponse(int version, char signature, int pcbVersion) {

@@ -7,6 +7,7 @@ public class GBxCartConstants {
     public static final int BAUDRATE = 1000000;
     public static final int LK_CDC_FAST_BAUDRATE = 2000000;
     public static final int GBXCART_RW_FAST_BAUDRATE = 1500000;
+    public static final int DEFAULT_CLOCK_FREQUENCY_MHZ = 1;
 
     public static HashMap<String, Integer> DEVICE_CMD = new HashMap<String, Integer>() {{
         put("NULL", 0x30);

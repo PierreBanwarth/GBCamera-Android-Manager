@@ -22,7 +22,6 @@ import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 import com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment;
-import com.mraulio.gbcameramanager.ui.usbserial.CameraUsbDevices;
 import com.mraulio.gbcameramanager.utils.Utils;
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -59,7 +58,6 @@ public class GBxCartCommands {
 
     private static final int TIMEOUT = 2000;
         private static final int CAMERA_TIMEOUT = 10000;
-        private static final int CAMERA_CLOCK_FREQUENCY_MHZ = 1;
             private static final int CAMERA_LIVE_FRAME_ADDRESS = 0xA100;
             public static final int CAMERA_LIVE_FRAME_SIZE = 16 * 14 * 16;
         public static final int CAMERA_LIVE_FRAME_WIDTH = 128;
@@ -125,6 +123,7 @@ public class GBxCartCommands {
         final String deviceName;
         final boolean powerControlSupport;
         final boolean bootloaderResetSupport;
+        final ReaderProtocol protocol;
         final CameraClockProfile cameraClockProfile;
         final String cameraCompatibilityIssue;
         final GbxRwAckState ackState = new GbxRwAckState();
@@ -132,89 +131,24 @@ public class GBxCartCommands {
         DeviceSession(int firmwareVersion, char firmwareSignature, int firmwarePcbVersion,
                       String deviceName, boolean powerControlSupport, boolean bootloaderResetSupport,
                       CameraClockProfile cameraClockProfile, String cameraCompatibilityIssue) {
+            this(firmwareVersion, firmwareSignature, firmwarePcbVersion, deviceName,
+                    powerControlSupport, bootloaderResetSupport,
+                    ReaderProtocols.generic(), cameraClockProfile, cameraCompatibilityIssue);
+        }
+
+        DeviceSession(int firmwareVersion, char firmwareSignature, int firmwarePcbVersion,
+                      String deviceName, boolean powerControlSupport, boolean bootloaderResetSupport,
+                      ReaderProtocol protocol, CameraClockProfile cameraClockProfile,
+                      String cameraCompatibilityIssue) {
             this.firmwareVersion = firmwareVersion;
             this.firmwareSignature = firmwareSignature;
             this.firmwarePcbVersion = firmwarePcbVersion;
             this.deviceName = deviceName;
             this.powerControlSupport = powerControlSupport;
             this.bootloaderResetSupport = bootloaderResetSupport;
+            this.protocol = protocol;
             this.cameraClockProfile = cameraClockProfile;
             this.cameraCompatibilityIssue = cameraCompatibilityIssue;
-        }
-    }
-
-    static final class GbxRwAckState {
-        static final int WINDOW_SIZE = 64;
-        private boolean supported;
-        private boolean enabled;
-        private int received;
-        private int sequence;
-
-        synchronized boolean isEnabled() {
-            return enabled;
-        }
-
-        synchronized int readLimit(int requested) {
-            return Math.min(requested, WINDOW_SIZE - received);
-        }
-
-        synchronized int recordRead(int length) throws IOException {
-            received += length;
-            if (received > WINDOW_SIZE) {
-                throw new IOException("GBxCart RW ACK read window exceeded");
-            }
-            if (received != WINDOW_SIZE) return -1;
-            int current = sequence;
-            received = 0;
-            sequence = (sequence + 1) & 0xFF;
-            return current;
-        }
-
-        synchronized void reset() {
-            received = 0;
-            sequence = 0;
-        }
-
-        synchronized void setSupported(boolean value) {
-            supported = value;
-        }
-
-        synchronized boolean isSupported() {
-            return supported;
-        }
-
-        synchronized void setEnabled(boolean value) {
-            enabled = value;
-            reset();
-        }
-    }
-
-    enum CameraClockProfile {
-        GBFLASH_V13A_LEGACY(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0,
-            GBxCartConstants.BAUDRATE, 64),
-        GAME_BUB_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0,
-            GBxCartConstants.LK_CDC_FAST_BAUDRATE, 1024),
-        JOEY_JR_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0,
-            GBxCartConstants.LK_CDC_FAST_BAUDRATE, 0x2000),
-        GBFLASH_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0, GBxCartConstants.BAUDRATE, 64),
-        GBXCART_RW_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0,
-            GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, 64),
-        GENERIC_LK_L16(0x03, CAMERA_CLOCK_FREQUENCY_MHZ, 0, GBxCartConstants.BAUDRATE, 64),
-        UNSUPPORTED(0, 0, 0, GBxCartConstants.BAUDRATE, 64);
-
-        final int triggerValue;
-        final int clockFrequencyMhz;
-        final int clockTogglesPerPoll;
-        final int serialBaudRate;
-        final int sramReadChunkSize;
-
-        CameraClockProfile(int triggerValue, int clockFrequencyMhz, int clockTogglesPerPoll,
-                           int serialBaudRate, int sramReadChunkSize) {
-            this.triggerValue = triggerValue;
-            this.clockFrequencyMhz = clockFrequencyMhz;
-            this.clockTogglesPerPoll = clockTogglesPerPoll;
-            this.serialBaudRate = serialBaudRate;
-            this.sramReadChunkSize = sramReadChunkSize;
         }
     }
 
@@ -440,10 +374,13 @@ public class GBxCartCommands {
             }
             android.hardware.usb.UsbDevice usbDevice = port.getDriver() == null
                 ? null : port.getDriver().getDevice();
-            int probeBaudRate = firmwareProbeBaudRate(usbDevice == null ? -1 : usbDevice.getVendorId(),
-                usbDevice == null ? -1 : usbDevice.getProductId());
+            int vendorId = usbDevice == null ? -1 : usbDevice.getVendorId();
+            int productId = usbDevice == null ? -1 : usbDevice.getProductId();
+            int probeBaudRate = firmwareProbeBaudRate(vendorId, productId);
             port.setParameters(probeBaudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-            prepareJoeyJr(port);
+            if (ReaderProtocols.forProbe(vendorId, productId).needsJoeyHandshake()) {
+                prepareJoeyJr(port);
+            }
             FirmwareProbeResult probe = queryFirmwarePayloadWithBaudFallback(port, probeBaudRate);
             FirmwareMetadata metadata = decodeFirmwareMetadata(probe.payload);
             DeviceSession session = configureDeviceSession(metadata, port);
@@ -462,7 +399,8 @@ public class GBxCartCommands {
                     + ", cameraSupport=" + (session.cameraCompatibilityIssue == null
                     ? "available" : session.cameraCompatibilityIssue)
                     + ", powerControl=" + session.powerControlSupport
-                    + ", bootloaderReset=" + metadata.bootloaderResetStatus, null);
+                    + ", bootloaderReset=" + metadata.bootloaderResetStatus
+                    + ", protocol=" + session.protocol.id(), null);
             return true;
         } catch (Exception e) {
             forgetDeviceSession(port);
@@ -472,9 +410,7 @@ public class GBxCartCommands {
     }
 
     static int firmwareProbeBaudRate(int vendorId, int productId) {
-        return CameraUsbDevices.isGameBub(vendorId, productId)
-                || CameraUsbDevices.isJoeyJr(vendorId, productId)
-                ? GBxCartConstants.LK_CDC_FAST_BAUDRATE : GBxCartConstants.BAUDRATE;
+        return ReaderProtocols.probeBaudRateFor(vendorId, productId);
     }
 
     private static FirmwareProbeResult queryFirmwarePayloadWithBaudFallback(UsbSerialPort port,
@@ -485,16 +421,17 @@ public class GBxCartCommands {
             return new FirmwareProbeResult(queryFirmwarePayloadAtCurrentBaud(port),
                     initialBaudRate);
         } catch (Exception normalBaudError) {
-            if (!isCh34xReader(port)) {
+            int fastBaudRate = fastProbeBaudRate(port);
+            if (fastBaudRate <= 0 || fastBaudRate == initialBaudRate) {
                 throw normalBaudError;
             }
-            diagnostic(Log.WARN, "Firmware", "Retrying firmware probe at 1.5 Mbaud", normalBaudError);
+            diagnostic(Log.WARN, "Firmware", "Retrying firmware probe at " + fastBaudRate + " baud", normalBaudError);
             try {
-                port.setParameters(GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, 8,
+                port.setParameters(fastBaudRate, 8,
                         UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
                 synchronizeCh34xReader(port);
                 return new FirmwareProbeResult(queryFirmwarePayloadAtCurrentBaud(port),
-                        GBxCartConstants.GBXCART_RW_FAST_BAUDRATE);
+                        fastBaudRate);
             } catch (Exception fastBaudError) {
                 try {
                     port.setParameters(GBxCartConstants.BAUDRATE, 8,
@@ -511,7 +448,14 @@ public class GBxCartCommands {
     private static boolean isCh34xReader(UsbSerialPort port) {
         android.hardware.usb.UsbDevice device = port == null || port.getDriver() == null
                 ? null : port.getDriver().getDevice();
-        return device != null && device.getVendorId() == 0x1A86 && device.getProductId() == 0x7523;
+        return device != null && ReaderProtocols.isCh34x(device.getVendorId(), device.getProductId());
+    }
+
+    private static int fastProbeBaudRate(UsbSerialPort port) {
+        android.hardware.usb.UsbDevice device = port == null || port.getDriver() == null
+                ? null : port.getDriver().getDevice();
+        if (device == null || !isCh34xReader(port)) return -1;
+        return ReaderProtocols.forProbe(device.getVendorId(), device.getProductId()).fastBaudRate();
     }
 
     private static void synchronizeCh34xReader(UsbSerialPort port) throws Exception {
@@ -621,36 +565,43 @@ public class GBxCartCommands {
         int vendorId = usbDevice == null ? -1 : usbDevice.getVendorId();
         int productId = usbDevice == null ? -1 : usbDevice.getProductId();
         String usbProduct = usbDevice == null ? null : usbDevice.getProductName();
-        CameraClockProfile profile = resolveCameraClockProfile(metadata.deviceName,
+        ReaderProtocol protocol = ReaderProtocols.resolve(vendorId, productId, usbProduct,
+                metadata.deviceName);
+        CameraClockProfile profile = protocol.clockProfile(metadata.deviceName,
                 metadata.pcbVersion, vendorId, productId, usbProduct);
-        String compatibilityIssue = liveCameraCompatibilityIssue(metadata.firmwareVersion,
+        String compatibilityIssue = protocol.liveCameraIssue(metadata.firmwareVersion,
                 metadata.signature, metadata.pcbVersion, profile);
         return new DeviceSession(metadata.firmwareVersion, metadata.signature, metadata.pcbVersion,
                 metadata.deviceName, metadata.powerControlSupport, metadata.bootloaderResetSupport,
-                profile, compatibilityIssue);
+                protocol, profile, compatibilityIssue);
     }
 
     private static void configureCameraSerialBaudRate(UsbSerialPort port, DeviceSession session,
                                                       int currentBaudRate) throws IOException {
-        if (session.cameraClockProfile.serialBaudRate <= currentBaudRate) {
+        int targetBaudRate = session.protocol.fastBaudRate();
+        int command = session.protocol.fastBaudSwitchCommand();
+        if (targetBaudRate <= 0 || targetBaudRate <= currentBaudRate) {
             return;
         }
-        int command = GBxCartConstants.DEVICE_CMD.get("OFW_USART_1_5M_SPEED");
-        writeToDevice(port, new byte[] {(byte) command}, TIMEOUT);
+        if (command >= 0) {
+            writeToDevice(port, new byte[] {(byte) command}, TIMEOUT);
+        }
         try {
-            port.setParameters(session.cameraClockProfile.serialBaudRate, 8,
+            port.setParameters(targetBaudRate, 8,
                     UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
         } catch (Exception e) {
-            throw new IOException("Could not switch GBxCart RW to 1.5 Mbaud", e);
+            throw new IOException("Could not switch " + session.deviceName + " to "
+                    + targetBaudRate + " baud", e);
         }
         diagnostic(Log.INFO, "Firmware", "Serial baud rate switched to "
-                + session.cameraClockProfile.serialBaudRate + " for " + session.deviceName, null);
+                + targetBaudRate + " for " + session.deviceName, null);
     }
 
     private static void configureGbxRwAckTransport(UsbSerialPort port, DeviceSession session)
             throws IOException {
-        if (session.cameraClockProfile != CameraClockProfile.GBXCART_RW_L16
-                || session.firmwareVersion < 16 || !isCh34xReader(port)) {
+        if (!isCh34xReader(port)
+                || !session.protocol.supportsAckTransport(session.firmwareVersion,
+                        session.firmwareSignature, session.firmwarePcbVersion)) {
             return;
         }
         try {
@@ -736,7 +687,7 @@ public class GBxCartCommands {
         if (device == null) {
             return;
         }
-        if (!CameraUsbDevices.isJoeyJr(device.getVendorId(), device.getProductId())) {
+        if (!ReaderProtocols.forProbe(device.getVendorId(), device.getProductId()).needsJoeyHandshake()) {
             return;
         }
 
@@ -775,9 +726,11 @@ public class GBxCartCommands {
             port.write(escapeGbxRwAckPayload(data), timeout);
             return;
         }
-        if (device != null
-                && CameraUsbDevices.isGameBub(device.getVendorId(), device.getProductId())
-                && data.length > 1 && data.length % 64 == 0) {
+        boolean splitAt64 = session != null
+                ? session.protocol.splitWritesAt64ByteBoundary()
+                : device != null && ReaderProtocols.forProbe(device.getVendorId(),
+                        device.getProductId()).splitWritesAt64ByteBoundary();
+        if (splitAt64 && data.length > 1 && data.length % 64 == 0) {
             port.write(Arrays.copyOf(data, data.length - 1), timeout);
             port.write(new byte[]{data[data.length - 1]}, timeout);
         } else {
@@ -1300,7 +1253,7 @@ public class GBxCartCommands {
                                          int cameraCaptureNumber, LiveCameraSettings cameraSettings,
                                          int cameraStatus, int statusReadCount, int clockToggles,
                                          int clockFrequencyMhz, long captureDurationMs) throws Exception {
-        int transferSize = Math.min(requireDeviceSession(port).cameraClockProfile.sramReadChunkSize, length);
+        int transferSize = Math.min(requireDeviceSession(port).protocol.sramReadChunkSize(), length);
         if (!setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)
             || !setFwVariable("DMG_ACCESS_MODE", 3, port, context)) {
             throw new IOException("Could not configure camera SRAM read mode");
@@ -1436,54 +1389,17 @@ public class GBxCartCommands {
     static String liveCameraCompatibilityIssue(int firmware, char signature, String name,
                                                int pcbVersion, int vendorId, int productId,
                                                String usbProduct) {
-        CameraClockProfile profile = resolveCameraClockProfile(name, pcbVersion, vendorId,
+        ReaderProtocol protocol = ReaderProtocols.resolve(vendorId, productId, usbProduct, name);
+        CameraClockProfile profile = protocol.clockProfile(name, pcbVersion, vendorId,
                 productId, usbProduct);
-        return liveCameraCompatibilityIssue(firmware, signature, pcbVersion, profile);
-    }
-
-    private static String liveCameraCompatibilityIssue(int firmware, char signature, int pcbVersion,
-                                                       CameraClockProfile profile) {
-        if (profile == CameraClockProfile.GBFLASH_V13A_LEGACY) {
-            return null;
-        }
-        if (profile == CameraClockProfile.UNSUPPORTED) {
-            return "This GBxCart RW board revision does not expose a connected CLK pin (PCB version "
-                    + pcbVersion + ")";
-        }
-        if (firmware < 16 || signature != 'L') {
-            return "Live camera requires LK firmware L16 or newer; detected "
-                    + (signature == 0 ? "unknown" : signature) + firmware;
-        }
-        return null;
+        return protocol.liveCameraIssue(firmware, signature, pcbVersion, profile);
     }
 
     static CameraClockProfile resolveCameraClockProfile(String name, int pcbVersion,
                                                         int vendorId, int productId,
                                                         String usbProduct) {
-        String identity = ((name == null ? "" : name) + " "
-                + (usbProduct == null ? "" : usbProduct)).toLowerCase(Locale.ROOT);
-        boolean identifiesGbFlash = identity.contains("gbflash");
-        boolean gbFlashUsbId = vendorId == CameraUsbDevices.GBFLASH_CDC_VENDOR_ID
-                && productId == CameraUsbDevices.GBFLASH_CDC_PRODUCT_ID;
-        boolean ch340UsbId = vendorId == 0x1A86 && productId == 0x7523;
-        if (identifiesGbFlash && (gbFlashUsbId || ch340UsbId)
-                && (pcbVersion == 13 || identity.contains("v1.3a") || identity.contains("v1.3 a"))) {
-            return CameraClockProfile.GBFLASH_V13A_LEGACY;
-        }
-        if (gbFlashUsbId || identifiesGbFlash && ch340UsbId) {
-            return CameraClockProfile.GBFLASH_L16;
-        }
-        if (CameraUsbDevices.isGameBub(vendorId, productId)) {
-            return CameraClockProfile.GAME_BUB_L16;
-        }
-        if (CameraUsbDevices.isJoeyJr(vendorId, productId)) {
-            return CameraClockProfile.JOEY_JR_L16;
-        }
-        if (ch340UsbId) {
-            return pcbVersion == 5 || pcbVersion == 6 || pcbVersion == 101
-                    ? CameraClockProfile.GBXCART_RW_L16 : CameraClockProfile.UNSUPPORTED;
-        }
-        return CameraClockProfile.GENERIC_LK_L16;
+        return ReaderProtocols.resolve(vendorId, productId, usbProduct, name)
+                .clockProfile(name, pcbVersion, vendorId, productId, usbProduct);
     }
 
     public static String liveCameraCompatibilityIssue(UsbSerialPort port) {
@@ -1505,12 +1421,11 @@ public class GBxCartCommands {
 
     private static int readGameBoyCameraCartridgeType(UsbSerialPort port, Context context) throws Exception {
         DeviceSession session = requireDeviceSession(port);
-        if (session.cameraClockProfile == CameraClockProfile.GBXCART_RW_L16) {
+        if (session.protocol.resetRomRegisterBeforeCartTypeRead()) {
             writeRomRegister(0, 0xFF, port, context);
         }
         byte[] header = readRomWindow(0, 0x150, port, context,
-                session.cameraClockProfile == CameraClockProfile.GBXCART_RW_L16
-                        ? 64 : 0x40);
+                session.protocol.cameraHeaderChunkSize());
         int cartridgeType = cameraCartridgeType(header);
         diagnostic(Log.INFO, "Camera", "Cartridge header at 0x0000 read; type at 0x0147=0x"
                 + String.format(Locale.ROOT, "%02X", cartridgeType), null);
