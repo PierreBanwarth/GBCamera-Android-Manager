@@ -10,8 +10,10 @@ import java.util.zip.CRC32;
 public final class DiagnosticSession {
     private static final int MAX_LOG_ENTRIES = 200;
     private static final int MAX_CAMERA_FRAMES = 5;
+    private static final int MAX_USB_DEVICES = 32;
     private static final ArrayDeque<String> LOGS = new ArrayDeque<>();
     private static final ArrayDeque<String> EXCEPTIONS = new ArrayDeque<>();
+    private static final ArrayDeque<String> USB_DEVICES = new ArrayDeque<>();
     private static final ArrayDeque<CameraFrameSnapshot> CAMERA_FRAMES = new ArrayDeque<>();
     private static ReaderFirmwareSnapshot readerFirmware;
 
@@ -76,6 +78,11 @@ public final class DiagnosticSession {
 
     public static synchronized void recordLog(String source, String message) {
         addBounded(LOGS, sanitize(source + ": " + message));
+    }
+
+    /** Records a USB device enumerated at detection time so the report keeps it even after unplug. */
+    public static synchronized void recordUsbDevice(String entry) {
+        addBounded(USB_DEVICES, sanitize(entry), MAX_USB_DEVICES);
     }
 
     public static synchronized void recordException(String source, Throwable error) {
@@ -150,12 +157,16 @@ public final class DiagnosticSession {
         return new Snapshot(usbStatus, serialStatus, cameraStatus, readerManufacturer, readerProduct,
                 readerChipset, readerVid, readerPid, cartridgeTitle,
                 cameraStage, new ArrayList<>(LOGS), new ArrayList<>(EXCEPTIONS),
-                readerFirmware, new ArrayList<>(CAMERA_FRAMES));
+                new ArrayList<>(USB_DEVICES), readerFirmware, new ArrayList<>(CAMERA_FRAMES));
     }
 
     private static void addBounded(ArrayDeque<String> target, String value) {
+        addBounded(target, value, MAX_LOG_ENTRIES);
+    }
+
+    private static void addBounded(ArrayDeque<String> target, String value, int maxEntries) {
         target.addLast(value);
-        while (target.size() > MAX_LOG_ENTRIES) target.removeFirst();
+        while (target.size() > maxEntries) target.removeFirst();
     }
 
     private static String sanitize(String value) {
@@ -179,6 +190,7 @@ public final class DiagnosticSession {
         public final String cameraStage;
         public final List<String> logs;
         public final List<String> exceptions;
+        public final List<String> usbDevices;
         public final ReaderFirmwareSnapshot readerFirmware;
         public final List<CameraFrameSnapshot> cameraFrames;
 
@@ -186,7 +198,7 @@ public final class DiagnosticSession {
                  String readerManufacturer, String readerProduct, String readerChipset,
                  String readerVid, String readerPid, String cartridgeTitle,
                  String cameraStage, List<String> logs, List<String> exceptions,
-                 ReaderFirmwareSnapshot readerFirmware,
+                 List<String> usbDevices, ReaderFirmwareSnapshot readerFirmware,
                  List<CameraFrameSnapshot> cameraFrames) {
             this.usbStatus = usbStatus;
             this.serialStatus = serialStatus;
@@ -200,6 +212,7 @@ public final class DiagnosticSession {
             this.cameraStage = cameraStage;
             this.logs = logs;
             this.exceptions = exceptions;
+            this.usbDevices = usbDevices;
             this.readerFirmware = readerFirmware;
             this.cameraFrames = cameraFrames;
         }

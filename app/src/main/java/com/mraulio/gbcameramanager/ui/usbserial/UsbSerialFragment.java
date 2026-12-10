@@ -117,6 +117,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -3093,25 +3094,39 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         statusDot.setBackground(dot);
     }
 
-    private static void logEnumeratedUsbDevices(UsbManager manager) {
+    private static String logEnumeratedUsbDevices(UsbManager manager) {
         if (manager == null) {
             DiagnosticSession.recordLog("USB", "UsbManager is null; cannot enumerate USB devices");
-            return;
+            DiagnosticSession.recordUsbDevice("UsbManager unavailable; enumeration impossible");
+            return "";
         }
         Map<String, UsbDevice> devices = manager.getDeviceList();
         if (devices.isEmpty()) {
             DiagnosticSession.recordLog("USB", "getDeviceList() is empty: no USB device enumerated by the system");
-            return;
+            DiagnosticSession.recordUsbDevice("none enumerated by the system");
+            return "";
         }
-        for (UsbDevice device : devices.values()) {
-            DiagnosticSession.recordLog("USB", String.format(Locale.US,
-                    "enumerated VID=0x%04X PID=0x%04X class=%d candidate=%b",
+        List<UsbDevice> sorted = new ArrayList<>(devices.values());
+        sorted.sort(Comparator.comparingInt(UsbDevice::getVendorId)
+                .thenComparingInt(UsbDevice::getProductId));
+        StringBuilder summary = new StringBuilder();
+        for (UsbDevice device : sorted) {
+            boolean candidate = CameraUsbDevices.isCandidate(device.getVendorId(), device.getProductId());
+            boolean permission = manager.hasPermission(device);
+            String entry = String.format(Locale.US,
+                    "VID=0x%04X PID=0x%04X class=%d candidate=%b permission=%b",
                     device.getVendorId(), device.getProductId(), device.getDeviceClass(),
-                    CameraUsbDevices.isCandidate(device.getVendorId(), device.getProductId())));
+                    candidate, permission);
+            DiagnosticSession.recordLog("USB", "enumerated " + entry);
+            DiagnosticSession.recordUsbDevice(entry);
+            if (summary.length() > 0) summary.append(", ");
+            summary.append(String.format(Locale.US, "0x%04X:0x%04X",
+                    device.getVendorId(), device.getProductId()));
             DiagnosticSession.updateUsb("present but not probed as a reader",
                     device.getManufacturerName(), device.getProductName(),
                     device.getVendorId(), device.getProductId(), null, false);
         }
+        return summary.toString();
     }
 
     private void connect() {
@@ -3124,8 +3139,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (availableDrivers.isEmpty()) {
             DiagnosticSession.setUsbStatus("no compatible reader detected");
             DiagnosticSession.setSerialStatus("not connected");
-            logEnumeratedUsbDevices(manager);
+            String enumerated = logEnumeratedUsbDevices(manager);
             updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
+            if (!enumerated.isEmpty()) {
+                DiagnosticSession.recordLog("USB", "No compatible reader among enumerated devices: " + enumerated);
+                ui(() -> tv.append("\n" + getString(R.string.usb_no_reader_enumerated, enumerated)));
+            } else {
+                ui(() -> tv.append("\n" + getString(R.string.usb_no_reader_none)));
+            }
             throw new IllegalStateException("No compatible GBFlash/GBxCart USB serial device found");
         }
         UsbSerialDriver driver = CameraUsbDevices.findCandidate(availableDrivers);

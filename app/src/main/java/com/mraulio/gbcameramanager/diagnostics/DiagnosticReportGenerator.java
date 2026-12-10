@@ -67,6 +67,7 @@ public final class DiagnosticReportGenerator {
             report.reader_firmware.active_baud_rate = snapshot.readerFirmware.activeBaudRate;
         }
         report.usb_devices = connectedUsbDevices(context);
+        report.enumerated_usb_devices = snapshot.usbDevices;
         report.cartridge = new DiagnosticReport.Cartridge();
         report.cartridge.title = snapshot.cartridgeTitle;
         report.connection = new DiagnosticReport.Connection();

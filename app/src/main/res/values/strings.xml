@@ -166,6 +166,8 @@
     <string name="usb_connection_connected">USB connected</string>
     <string name="usb_connection_waiting">USB detected</string>
     <string name="usb_connection_disconnected">USB disconnected</string>
+    <string name="usb_no_reader_enumerated">No compatible reader detected. USB devices seen: %1$s. Connect a GBxCart/GBFlash reader and retry.</string>
+    <string name="usb_no_reader_none">No compatible reader detected and no USB device enumerated. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="live_camera_permission_denied">USB permission denied. Tap Retry to try again.</string>
     <string name="live_camera_retrying">Connection lost: %1$s\nRetrying in 5 seconds.</string>
     <string name="live_camera_waiting_reader">Reader not detected. Reconnect it; retrying in 5 seconds.</string>
