@@ -269,4 +269,34 @@
     <string name="extra_paper">Papel</string>
     <string name="image_exists">La imagen ya existe</string>
 
+    <string name="ok">OK</string>
+    <string name="uncaught_error_title">Error</string>
+    <string name="uncaught_error_message">Se produjo un error inesperado.\nSe guardó un registro en /Download/GBCamera Manager.\n\nLa aplicación se cerrará ahora.</string>
+    <string name="print_no_endpoint">No se encontró un endpoint USB válido</string>
+    <string name="print_send_failed">Falló el envío USB (código %1$d)</string>
+    <string name="print_images_count">Imágenes a imprimir: %1$d</string>
+    <string name="print_needed_prints">IMPRESIONES NECESARIAS = %1$d</string>
+    <string name="usb_no_reader_enumerated">No se detectó ningún lector compatible. Dispositivos USB vistos: %1$s. Conecta un lector GBxCart/GBFlash y reintenta.</string>
+    <string name="usb_no_reader_none">No se detectó ningún lector compatible ni se enumeró ningún dispositivo USB. Conecta un lector GBxCart/GBFlash y reintenta.</string>
+    <string name="usb_permission_denied">Permiso USB denegado</string>
+    <string name="usb_permission_not_applied">Permiso USB concedido pero no aplicado. Desconecta y vuelve a conectar el lector y reintenta.</string>
+    <string name="usb_permission_denied_no_device">Permiso USB denegado: no hay dispositivo USB pendiente</string>
+    <string name="usb_waiting_permission">Esperando el permiso USB de Android...</string>
+    <string name="usb_opening">Abriendo USB: %1$s</string>
+    <string name="usb_probing_port">Sondeando puerto serie GBxCart %1$d/%2$d</string>
+    <string name="usb_ch34x_init">Usando inicialización compatible CH34x</string>
+    <string name="usb_init_failed">Falló la init USB para %1$s: %2$s</string>
+    <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_stop">Detener cámara en vivo</string>
+    <string name="live_camera_starting">Iniciando cámara en vivo GBxCart...</string>
+    <string name="live_camera_stopped">Cámara en vivo GBxCart detenida</string>
+    <string name="live_camera_exposure">Exposición: %1$s</string>
+    <string name="live_camera_gain">Ganancia: %1$s</string>
+    <string name="live_camera_voltage">Voltaje de salida: %1$d mV</string>
+    <string name="live_camera_contrast">Contraste: %1$d</string>
+    <string name="live_camera_frame_save_error">No se pudo guardar la foto en vivo de GBxCart: %1$s</string>
+    <string name="btn_add_error">Error en el botón Añadir
+%1$s</string>
+    <string name="gbflash_rom_diagnostic">Diagnóstico de ROM GBFlash</string>
+    <string name="error_restored_database">Error al cargar la base de datos restaurada</string>
 </resources>

@@ -268,4 +268,34 @@
     <string name="menu_fusion">Fusió</string>
     <string name="extra_paper">Paper</string>
     <string name="image_exists">La imatge ja existeix</string>
+    <string name="ok">OK</string>
+    <string name="uncaught_error_title">Error</string>
+    <string name="uncaught_error_message">S\'ha produït un error inesperat.\nS\'ha desat un registre a /Download/GBCamera Manager.\n\nL\'aplicació es tancarà ara.</string>
+    <string name="print_no_endpoint">No s\'ha trobat cap endpoint USB vàlid</string>
+    <string name="print_send_failed">L\'enviament USB ha fallat (codi %1$d)</string>
+    <string name="print_images_count">Imatges per imprimir: %1$d</string>
+    <string name="print_needed_prints">IMPRESSIONS NECESSÀRIES = %1$d</string>
+    <string name="usb_no_reader_enumerated">No s\'ha detectat cap lector compatible. Dispositius USB vistos: %1$s. Connecta un lector GBxCart/GBFlash i torna-ho a provar.</string>
+    <string name="usb_no_reader_none">No s\'ha detectat cap lector compatible ni s\'ha enumerat cap dispositiu USB. Connecta un lector GBxCart/GBFlash i torna-ho a provar.</string>
+    <string name="usb_permission_denied">Permís USB denegat</string>
+    <string name="usb_permission_not_applied">Permís USB concedit però no aplicat. Desconnecta i torna a connectar el lector i torna-ho a provar.</string>
+    <string name="usb_permission_denied_no_device">Permís USB denegat: no hi ha cap dispositiu USB pendent</string>
+    <string name="usb_waiting_permission">S\'està esperant el permís USB d\'Android...</string>
+    <string name="usb_opening">S\'està obrint l\'USB: %1$s</string>
+    <string name="usb_probing_port">S\'està sondant el port sèrie GBxCart %1$d/%2$d</string>
+    <string name="usb_ch34x_init">S\'està usant la inicialització compatible CH34x</string>
+    <string name="usb_init_failed">Ha fallat la init USB per a %1$s: %2$s</string>
+    <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_stop">Atura la càmera en directe</string>
+    <string name="live_camera_starting">S\'està iniciant la càmera en directe GBxCart...</string>
+    <string name="live_camera_stopped">Càmera en directe GBxCart aturada</string>
+    <string name="live_camera_exposure">Exposició: %1$s</string>
+    <string name="live_camera_gain">Guany: %1$s</string>
+    <string name="live_camera_voltage">Voltatge de sortida: %1$d mV</string>
+    <string name="live_camera_contrast">Contrast: %1$d</string>
+    <string name="live_camera_frame_save_error">No s\'ha pogut desar la foto en directe de GBxCart: %1$s</string>
+    <string name="btn_add_error">Error al botó Afegeix
+%1$s</string>
+    <string name="gbflash_rom_diagnostic">Diagnòstic de ROM GBFlash</string>
+    <string name="error_restored_database">Error en carregar la base de dades restaurada</string>
 </resources>
