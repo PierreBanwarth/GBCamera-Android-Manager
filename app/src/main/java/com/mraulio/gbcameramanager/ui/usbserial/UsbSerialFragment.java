@@ -232,10 +232,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private int picNRecReportedLastImageNumber = 0;
     private int picNRecEffectiveLastImageIndex = 0;
     private int picNRecPreviewImageNumber = PicNRecCommands.FIRST_IMAGE_SLOT;
-    private PendingUsbAction pendingUsbAction = PendingUsbAction.NONE;
-    private boolean usbPermissionRequestInFlight = false;
+    private volatile PendingUsbAction pendingUsbAction = PendingUsbAction.NONE;
+    private volatile boolean usbPermissionRequestInFlight = false;
     private UsbDevice pendingPermissionDevice;
     private boolean usbReceiverRegistered = false;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private boolean connectionAttemptInProgress = false;
     private boolean openCameraOnStart;
     private LiveCameraPreferences livePreferences;
     private boolean cameraWanted;
@@ -682,10 +684,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             extractedImagesBitmaps.clear();
             fullRomFileList.clear();
             fullRomFileBytes.clear();
-            if (!ensureGbxConnection(PendingUsbAction.FULL_ROM)) {
-                return;
-            }
-            fullRomDump();
+            ensureGbxConnection(PendingUsbAction.FULL_ROM, this::fullRomDump, () -> {});
         });
 
         btnGbxCartLiveCamera.setOnClickListener(v -> {
@@ -760,10 +759,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
         btnReadRomName.setOnClickListener(v -> {
             stopGbxCartLiveCamera(false);
-            if (!ensureGbxConnection(PendingUsbAction.READ_ROM_NAME)) {
-                return;
-            }
-            completeReadRomName();
+            ensureGbxConnection(PendingUsbAction.READ_ROM_NAME, this::completeReadRomName, () -> {});
         });
 
         btnReadRam.setOnClickListener(v -> {
@@ -775,10 +771,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             btnAddImages.setVisibility(View.GONE);
             extractedImagesList.clear();
             extractedImagesBitmaps.clear();
-            if (!ensureGbxConnection(PendingUsbAction.READ_RAM)) {
-                return;
-            }
-            completeRamDump();
+            ensureGbxConnection(PendingUsbAction.READ_RAM, this::completeRamDump, () -> {});
         });
 
         btnReadPicNRec.setOnClickListener(v -> {
@@ -1068,19 +1061,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 gbxMode();
                 break;
             case READ_ROM_NAME:
-                if (ensureGbxConnection(PendingUsbAction.READ_ROM_NAME)) {
-                    completeReadRomName();
-                }
+                ensureGbxConnection(PendingUsbAction.READ_ROM_NAME, this::completeReadRomName, () -> {});
                 break;
             case READ_RAM:
-                if (ensureGbxConnection(PendingUsbAction.READ_RAM)) {
-                    completeRamDump();
-                }
+                ensureGbxConnection(PendingUsbAction.READ_RAM, this::completeRamDump, () -> {});
                 break;
             case FULL_ROM:
-                if (ensureGbxConnection(PendingUsbAction.FULL_ROM)) {
-                    fullRomDump();
-                }
+                ensureGbxConnection(PendingUsbAction.FULL_ROM, this::fullRomDump, () -> {});
                 break;
             case GBX_LIVE_CAMERA:
                 startGbxCartLiveCamera();
@@ -1107,10 +1094,55 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
-    private boolean ensureGbxConnection(PendingUsbAction actionOnPermission) {
+    private void ui(Runnable action) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            if (isAdded()) action.run();
+        } else {
+            mainHandler.post(() -> {
+                if (isAdded()) action.run();
+            });
+        }
+    }
+
+    private void ensureGbxConnection(PendingUsbAction actionOnPermission, Runnable onSuccess, Runnable onFailure) {
+        if (connectionAttemptInProgress) {
+            Log.w("UsbSerial", "A reader connection attempt is already running; ignoring " + actionOnPermission);
+            return;
+        }
+        connectionAttemptInProgress = true;
         pendingUsbAction = actionOnPermission;
-        tv.setText("");
-        btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
+        ui(() -> {
+            tv.setText("");
+            btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
+        });
+        new AppTask<Void, Void, Boolean>() {
+            @Override
+            protected Boolean doInBackground(Void... params) {
+                return ensureGbxConnectionBlocking(actionOnPermission);
+            }
+
+            @Override
+            protected void onPostExecute(Boolean connected) {
+                connectionAttemptInProgress = false;
+                if (!isAdded()) return;
+                if (Boolean.TRUE.equals(connected)) {
+                    onSuccess.run();
+                } else {
+                    onFailure.run();
+                }
+            }
+
+            @Override
+            protected void onError(Throwable throwable) {
+                connectionAttemptInProgress = false;
+                DiagnosticSession.recordException("GBxCart connection", throwable);
+                DiagnosticSession.setSerialStatus("connection failed");
+                if (isAdded()) onFailure.run();
+            }
+        }.execute();
+    }
+
+    private boolean ensureGbxConnectionBlocking(PendingUsbAction actionOnPermission) {
         try {
             connect();
             UsbDevice device = pendingPermissionDevice;
@@ -1142,7 +1174,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     port.setRTS(true);
                     String probeMessage = "Probing GBxCart serial port " + (index + 1) + "/" + portsToProbe.size();
                     DiagnosticSession.recordLog("USB", probeMessage);
-                    tv.append("\n" + probeMessage);
+                    ui(() -> tv.append("\n" + probeMessage));
                     if (GBxCartCommands.readFirmwareInfo(port)) {
                         firmwareIdentified = true;
                         DiagnosticSession.recordLog("USB", "GBxCart firmware identified on serial port "
@@ -1153,7 +1185,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     throw e;
                 } catch (Exception e) {
                     DiagnosticSession.recordException("GBxCart serial port " + (index + 1), e);
-                    tv.append("\nSerial port " + (index + 1) + " probe failed: " + e.getMessage());
+                    final int failedIndex = index + 1;
+                    final String failureMessage = e.getMessage();
+                    ui(() -> tv.append("\nSerial port " + failedIndex + " probe failed: " + failureMessage));
                 }
                 if (port != null && port.isOpen()) {
                     try {
@@ -1195,18 +1229,21 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 handleUsbSecurityException(e);
                 return false;
             }
-            tv.append("\n" + e.getMessage());
+            ui(() -> tv.append("\n" + e.getMessage()));
             if (actionOnPermission == PendingUsbAction.GBX_LIVE_CAMERA && !usbPermissionRequestInFlight) {
                 pendingUsbAction = PendingUsbAction.NONE;
-                toast(requireContext(), getString(R.string.live_camera_connection_error, e.getMessage()));
+                String message = e.getMessage();
+                ui(() -> toast(requireContext(), getString(R.string.live_camera_connection_error, message)));
             }
             return false;
         } catch (Exception e) {
             DiagnosticSession.recordException("GBxCart connection", e);
             DiagnosticSession.setSerialStatus("connection failed");
             pendingUsbAction = PendingUsbAction.NONE;
-            tv.append("\nError in CONNECT\n" + e);
-            Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
+            ui(() -> {
+                tv.append("\nError in CONNECT\n" + e);
+                Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
+            });
             return false;
         }
     }
@@ -1400,10 +1437,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void gbxMode() {
         prepareGbxCameraMode();
-        if (!ensureGbxConnection(PendingUsbAction.GBX_MODE)) {
-            return;
-        }
-        completeReadRomName();
+        ensureGbxConnection(PendingUsbAction.GBX_MODE, this::completeReadRomName, () -> {});
     }
 
     private void prepareGbxCameraMode() {
@@ -1730,7 +1764,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 && !manager.getDeviceList().containsKey(pendingPermissionDevice.getDeviceName())) {
             pendingPermissionDevice = null;
         }
-        if (!ensureGbxConnection(PendingUsbAction.GBX_LIVE_CAMERA)) {
+        ensureGbxConnection(PendingUsbAction.GBX_LIVE_CAMERA, this::continueStartGbxCartLiveCamera, () -> {
             if (usbPermissionRequestInFlight) {
                 DiagnosticSession.setCameraStatus("waiting for USB permission");
                 DiagnosticSession.setCameraStage("usb_permission");
@@ -1739,8 +1773,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 DiagnosticSession.setCameraStatus("reader connection failed");
                 scheduleCameraRetry(tv.getText().toString());
             }
-            return;
-        }
+        });
+    }
+
+    private void continueStartGbxCartLiveCamera() {
         String paletteId = livePreferences.values().getString("palette", "bw");
         GbcPalette defaultPalette = Utils.hashPalettes.get(paletteId);
         if (defaultPalette == null) {
@@ -3048,7 +3084,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void connect() {
-        manager = (UsbManager) getActivity().getSystemService(Context.USB_SERVICE);
+        Context context = getContext();
+        if (context == null) {
+            throw new IllegalStateException("Fragment is not attached; cannot access USB service");
+        }
+        manager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
         List<UsbSerialDriver> availableDrivers = CameraUsbDevices.findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
             DiagnosticSession.setUsbStatus("no compatible reader detected");
@@ -3074,7 +3114,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             chipset, device.getVendorId(), device.getProductId(),
                 driver.getPorts().size());
         Log.i("UsbSerial", "Opening " + usbIdentity);
-        tv.append("\nOpening USB: " + usbIdentity);
+        ui(() -> tv.append("\nOpening USB: " + usbIdentity));
         if (!hasPermission) {
             requestUsbPermission(device);
             throw new IllegalStateException("USB permission requested. Try again after accepting it.");
@@ -3095,7 +3135,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             gbxCandidatePorts = Collections.singletonList(
                     new CompatibleCh34xSerialPort((Ch34xSerialDriver) driver, device, 0));
             Log.w("UsbSerial", "Using tolerant CH34x initialization for GBFlash-compatible hardware");
-            tv.append("\nUsing CH34x compatibility initialization");
+            ui(() -> tv.append("\nUsing CH34x compatibility initialization"));
         } else {
             gbxCandidatePorts = new ArrayList<>(driver.getPorts());
         }
@@ -3123,7 +3163,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     device.getVendorId(), device.getProductId(), chipset, false);
             updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
             Log.e("UsbSerial", "Failed to open " + usbIdentity, openFailure);
-            tv.append("\nUSB init failed for " + usbIdentity + ": " + openFailure);
+            final Exception failure = openFailure;
+            ui(() -> tv.append("\nUSB init failed for " + usbIdentity + ": " + failure));
             closeCurrentUsbConnection();
             throw new IllegalStateException("Could not open any USB serial port", openFailure);
         }
@@ -3136,6 +3177,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void requestUsbPermission(UsbDevice device) {
+        Context context = getContext();
+        if (context == null || manager == null) {
+            Log.w("UsbSerial", "Cannot request USB permission: fragment or UsbManager unavailable");
+            usbPermissionRequestInFlight = false;
+            return;
+        }
         if (usbPermissionRequestInFlight) {
             Log.d("UsbSerial", "USB permission request is already displayed for " + device.getDeviceName());
             return;
@@ -3151,12 +3198,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
         Intent permissionBroadcast = new Intent(ACTION_USB_PERMISSION)
                 .putExtra(UsbManager.EXTRA_DEVICE, device)
-                .setPackage(requireContext().getPackageName());
+                .setPackage(context.getPackageName());
         PendingIntent permissionIntent = PendingIntent.getBroadcast(
-                requireContext(), device.getDeviceId(), permissionBroadcast, flags);
+                context, device.getDeviceId(), permissionBroadcast, flags);
         Log.i("UsbSerial", "Requesting USB permission for " + device.getDeviceName()
                 + " (VID=" + device.getVendorId() + ", PID=" + device.getProductId() + ")");
-        tv.append("\nWaiting for Android USB permission...");
+        ui(() -> tv.append("\nWaiting for Android USB permission..."));
         manager.requestPermission(device, permissionIntent);
     }
 
@@ -3172,13 +3219,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private void handleUsbSecurityException(Throwable throwable) {
         Log.e("UsbSerial", "Android rejected USB access despite the previous permission check", throwable);
         if (pendingPermissionDevice == null) {
-            tv.setText("USB permission denied: no pending USB device");
-            toast(requireContext(), "USB device permission is required");
+            ui(() -> {
+                tv.setText("USB permission denied: no pending USB device");
+                toast(requireContext(), "USB device permission is required");
+            });
             return;
         }
         usbPermissionRequestInFlight = false;
         requestUsbPermission(pendingPermissionDevice);
-        tv.setText("Waiting for Android USB permission...");
+        ui(() -> tv.setText("Waiting for Android USB permission..."));
     }
 
     private void closeCurrentUsbConnection() {
