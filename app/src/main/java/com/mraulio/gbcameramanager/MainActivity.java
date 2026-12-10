@@ -726,7 +726,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             if (mLoadDialog != null && mLoadDialog.isShowing()) {
                 mLoadDialog.dismissDialog();
             }
-            toast(MainActivity.this, "Error loading restored database");
+            toast(MainActivity.this, getString(R.string.error_restored_database));
         }
     }
 

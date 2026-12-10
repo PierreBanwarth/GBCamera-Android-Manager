@@ -332,7 +332,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 DiagnosticSession.setSerialStatus("not connected");
                 updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
                 if (cameraWanted) DiagnosticSession.setCameraStatus("waiting for USB permission");
-                tv.setText("USB permission denied");
+                tv.setText(R.string.usb_permission_denied);
                 toast(requireContext(), "USB permission denied");
                 if (cameraWanted && getView() != null) {
                     cameraRetryHandler.removeCallbacks(cameraRetry);
@@ -358,7 +358,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
                     if (cameraWanted) DiagnosticSession.setCameraStatus("waiting for reader reconnection");
                     ui(() -> {
-                        tv.setText("USB permission granted but not applied. Unplug and reconnect the reader, then retry.");
+                        tv.setText(R.string.usb_permission_not_applied);
                         toast(requireContext(), "USB permission granted but not applied; reconnect the reader");
                     });
                 }
@@ -669,7 +669,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     toast(getContext(), getString(R.string.no_new_images));
                 }
             } catch (Exception e) {
-                tv.setText("Error en btn add\n" + e.toString());
+                tv.setText(getString(R.string.btn_add_error, e.toString()));
                 e.printStackTrace();
             }
         });
@@ -1204,7 +1204,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
                     port.setDTR(true);
                     port.setRTS(true);
-                    String probeMessage = "Probing GBxCart serial port " + (index + 1) + "/" + portsToProbe.size();
+                    String probeMessage = getString(R.string.usb_probing_port, index + 1, portsToProbe.size());
                     DiagnosticSession.recordLog("USB", probeMessage);
                     ui(() -> tv.append("\n" + probeMessage));
                     if (GBxCartCommands.readFirmwareInfo(port)) {
@@ -1832,12 +1832,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         layoutCb.setVisibility(View.GONE);
         setGbxCartLiveCameraLayout(true);
         startPhoneTorch();
-        btnGbxCartLiveCamera.setText("Stop Live Camera");
+        btnGbxCartLiveCamera.setText(R.string.live_camera_stop);
         lastGbxCartLiveCameraFrame = null;
         lastFramePalette = null;
         livePreviewDrawable = new LivePreviewDrawable();
         ivGbxCartLiveCameraPreview.setImageDrawable(livePreviewDrawable);
-        tvGbxCartLiveCameraStatus.setText("Starting GBxCart live camera...");
+        tvGbxCartLiveCameraStatus.setText(R.string.live_camera_starting);
         Context appContext = requireContext().getApplicationContext();
         LiveCameraRecording recording = new LiveCameraRecording(appContext, (source, location, error) -> {
             if (source == gbxCartLiveCameraRecording && getView() != null) {
@@ -1931,10 +1931,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 setGbxCartLiveCameraLayout(false);
                 btnRecordGbxCartLiveCamera.setEnabled(false);
                 if (btnGbxCartLiveCamera != null) {
-                    btnGbxCartLiveCamera.setText("GBxCart Live Camera");
+                    btnGbxCartLiveCamera.setText(R.string.live_camera_start);
                 }
                 if (tvGbxCartLiveCameraStatus != null) {
-                    tvGbxCartLiveCameraStatus.setText("GBxCart live camera stopped");
+                    tvGbxCartLiveCameraStatus.setText(R.string.live_camera_stopped);
                 }
                 DiagnosticSession.setCameraStatus("stopped");
                 if (!"failed".equals(DiagnosticSession.snapshot().cameraStatus)) {
@@ -1996,14 +1996,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             livePreviewDrawable = null;
         }
         if (btnGbxCartLiveCamera != null) {
-            btnGbxCartLiveCamera.setText("GBxCart Live Camera");
+            btnGbxCartLiveCamera.setText(R.string.live_camera_start);
         }
         if (btnRecordGbxCartLiveCamera != null) {
             btnRecordGbxCartLiveCamera.setEnabled(false);
         }
         setGbxCartLiveCameraLayout(false);
         if (updateStatus && tvGbxCartLiveCameraStatus != null) {
-            tvGbxCartLiveCameraStatus.setText("GBxCart live camera stopped");
+            tvGbxCartLiveCameraStatus.setText(R.string.live_camera_stopped);
         }
         if (updateStatus) DiagnosticSession.setCameraStatus("stopped");
     }
@@ -2189,10 +2189,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void updateGbxCartLiveCameraLabels(GBxCartCommands.LiveCameraSettings settings) {
         GBxCartCommands.LiveCameraSettings constrained = settings.constrain();
-        tvGbxCartLiveCameraExposure.setText("Exposure: " + LiveExposureFormat.format(constrained.exposureMicroseconds));
-        tvGbxCartLiveCameraGain.setText("Gain: " + GBxCartCommands.getGainLabel(constrained.gainIndex));
-        tvGbxCartLiveCameraVoltage.setText("Voltage out: " + constrained.voltageOutMillivolts + " mV");
-        tvGbxCartLiveCameraContrast.setText("Contrast: " + constrained.contrastLevel);
+        tvGbxCartLiveCameraExposure.setText(getString(R.string.live_camera_exposure, LiveExposureFormat.format(constrained.exposureMicroseconds)));
+        tvGbxCartLiveCameraGain.setText(getString(R.string.live_camera_gain, GBxCartCommands.getGainLabel(constrained.gainIndex)));
+        tvGbxCartLiveCameraVoltage.setText(getString(R.string.live_camera_voltage, constrained.voltageOutMillivolts));
+        tvGbxCartLiveCameraContrast.setText(getString(R.string.live_camera_contrast, constrained.contrastLevel));
     }
 
     private void setGbxCartLiveCameraAuto(boolean on) {
@@ -2324,7 +2324,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     }
                 }
                 if (isAdded()) {
-                    toast(panoramaAppContext, "Could not save GBxCart live frame: " + error);
+                    toast(panoramaAppContext, getString(R.string.live_camera_frame_save_error, String.valueOf(error)));
                     updatePanoramaControls();
                 }
             }
@@ -2854,7 +2854,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void completeReadRomName() {
-        tv.setText("GBFlash ROM diagnostic");
+        tv.setText(R.string.gbflash_rom_diagnostic);
         new AppTask<Void, String, String>() {
             @Override
             protected String doInBackground(Void... voids) {
@@ -3295,14 +3295,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         Log.e("UsbSerial", "Android rejected USB access despite the previous permission check", throwable);
         if (pendingPermissionDevice == null) {
             ui(() -> {
-                tv.setText("USB permission denied: no pending USB device");
+                tv.setText(R.string.usb_permission_denied_no_device);
                 toast(requireContext(), "USB device permission is required");
             });
             return;
         }
         usbPermissionRequestInFlight = false;
         requestUsbPermission(pendingPermissionDevice);
-        ui(() -> tv.setText("Waiting for Android USB permission..."));
+        ui(() -> tv.setText(R.string.usb_waiting_permission));
     }
 
     private void closeCurrentUsbConnection() {

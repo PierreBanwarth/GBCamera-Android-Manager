@@ -176,6 +176,27 @@ App will close now.</string>
     <string name="print_send_failed">USB send failed (code %1$d)</string>
     <string name="print_images_count">Images to print: %1$d</string>
     <string name="print_needed_prints">NEEDED PRINTS = %1$d</string>
+    <string name="usb_permission_denied">USB permission denied</string>
+    <string name="usb_permission_not_applied">USB permission granted but not applied. Unplug and reconnect the reader, then retry.</string>
+    <string name="usb_permission_denied_no_device">USB permission denied: no pending USB device</string>
+    <string name="usb_waiting_permission">Waiting for Android USB permission...</string>
+    <string name="usb_opening">Opening USB: %1$s</string>
+    <string name="usb_probing_port">Probing GBxCart serial port %1$d/%2$d</string>
+    <string name="usb_ch34x_init">Using CH34x compatibility initialization</string>
+    <string name="usb_init_failed">USB init failed for %1$s: %2$s</string>
+    <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_stop">Stop Live Camera</string>
+    <string name="live_camera_starting">Starting GBxCart live camera...</string>
+    <string name="live_camera_stopped">GBxCart live camera stopped</string>
+    <string name="live_camera_exposure">Exposure: %1$s</string>
+    <string name="live_camera_gain">Gain: %1$s</string>
+    <string name="live_camera_voltage">Voltage out: %1$d mV</string>
+    <string name="live_camera_contrast">Contrast: %1$d</string>
+    <string name="live_camera_frame_save_error">Could not save GBxCart live frame: %1$s</string>
+    <string name="btn_add_error">Error in Add button
+%1$s</string>
+    <string name="gbflash_rom_diagnostic">GBFlash ROM diagnostic</string>
+    <string name="error_restored_database">Error loading restored database</string>
     <string name="usb_no_reader_enumerated">No compatible reader detected. USB devices seen: %1$s. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="usb_no_reader_none">No compatible reader detected and no USB device enumerated. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="live_camera_permission_denied">USB permission denied. Tap Retry to try again.</string>
