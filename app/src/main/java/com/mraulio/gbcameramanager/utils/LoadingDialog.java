@@ -37,7 +37,7 @@ public class LoadingDialog {
         textView = new TextView(context);
         textView.setTextSize(20);
         textView.setPadding(0, 20, 0, 0);
-        textView.setTextColor(context.getResources().getColor(R.color.imageview_bg));
+        textView.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.imageview_bg));
 
         if (text != null) {
             textView.setText(text);
@@ -49,39 +49,42 @@ public class LoadingDialog {
         builder.setCancelable(false);
 
         dialog = builder.create();
-        dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        }
     }
 
     public void showDialog() {
-        if (dialog != null) {
-            dialog.show();
-        } else {
-            createDialog();
-            dialog.show();
+        try {
+            if (dialog == null) {
+                createDialog();
+            }
+            if (dialog != null && !dialog.isShowing()) {
+                dialog.show();
+            }
+        } catch (RuntimeException e) {
+            // WindowManager.BadTokenException / IllegalArgumentException when the activity is gone
+            android.util.Log.w("LoadingDialog", "Could not show loading dialog", e);
         }
     }
 
 
     public void dismissDialog() {
-        if (dialog != null) {
-            dialog.dismiss();
+        try {
+            if (dialog != null && dialog.isShowing()) {
+                dialog.dismiss();
+            }
+        } catch (RuntimeException e) {
+            android.util.Log.w("LoadingDialog", "Could not dismiss loading dialog", e);
         }
     }
 
     public void setLoadingDialogText(final String newText) {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                mHandler.post(new Runnable() {
-                    @Override
-                    public void run() {
-                        if (textView != null) {
-                            textView.setText(newText);
-                        }
-                    }
-                });
+        mHandler.post(() -> {
+            if (textView != null) {
+                textView.setText(newText);
             }
-        }).start();
+        });
     }
 
 
