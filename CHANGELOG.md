@@ -6,6 +6,13 @@
 - Split the reader wire protocols into dedicated per-device classes (`gbxcart/ReaderProtocol` with `GbxCartRwProtocol`, `GBFlashProtocol`, `GameBubProtocol`, `JoeyJrProtocol`, `GenericLkProtocol`, resolved by `ReaderProtocols`), mirroring the hw_*.py variants of FlashGBX in `context/`; `GBxCartCommands` now delegates probe baud, CH34x sync, Joey Jr handshake, baud switch, GBxCart RW ACK transport, SRAM chunk sizes and live-camera compatibility to the resolved protocol, so every supported reader (GBFlash CDC/CH340, GBxCart RW, Game Bub, Joey Jr) works in live camera mode.
 - Align GBxCart RW ACK-transport negotiation with FlashGBX: only PCB 5/6 with LK firmware L16 (PCB 101 Mini stays raw), and Game Bub live camera also accepts the "E" firmware signature.
 
+### Fixed
+- Detect CH9102F (0x1A86:0x55D4) readers by registering them with Ch34xSerialDriver, and auto-launch on USB attach for GBFlash CDC (0x16C0:0x27DD) and GameBub (0x1209:0xB010) via usb_device_filter.xml; the empty-driver branch of connect() now logs every enumerated USB device into the diagnostic report instead of failing silently.
+- Assign MainActivity's static UsbManager in onCreate and close the UsbDeviceConnection when port opening fails.
+- Bounds-check .sav parsing in SaveImageExtractor (truncated slots, 30-entry photo vector, full file reads, try-with-resources).
+- Stop USB/thread leaks in the gallery: connect() returns success and releases port/connection, onNewData guards detached views, onDestroyView closes the serial resources, and ExtraGallery reuses one thumbnail executor with a recycled-holder guard.
+- Guard startup crashes: corrupt sort preference falls back to CREATION_DATE, missing gbcam01 frame and deleted palettes no longer NPE.
+
 ## 1.5.8 - 2026-12-09
 
 ### Fixed
