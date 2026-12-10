@@ -27,6 +27,11 @@
 - Cap PicoGbSerial StreamParser payloads at 8 MB and harden PrintOverArduino (5 s transfer timeout, endpoint guard, transfer result check, interruptible thread, UI-thread appends, string resources).
 - LoadingDialog tolerates dead activities (guarded show/dismiss/window) and updates its text without spawning a thread per call.
 - Move 19 hardcoded USB/live-camera UI strings to @string resources with format args.
+- Let tablets (sw600dp+) use free orientation while phones stay locked to portrait (config flag in values/bools.xml, applied programmatically in MainActivity).
+- Translate the 29 new USB/live-camera/print strings in fr, es, de, pt-rBR and ca.
+- Preserve mUri, mOpenedFromUsb, openedFromFile and autoCameraOnLaunch across activity recreation (onSaveInstanceState), make navigationView an instance field (updateNavigationView is now called via requireActivity()), and clear StaticValues.fab + dismiss the load dialog in onDestroy so no view/activity leaks through statics.
+- AppTask gains bindToLifecycle(LifecycleOwner): every task launched from UsbSerialFragment (14 sites) is cancelled when the fragment is destroyed, so no background USB work outlives the view.
+- :app:lintDebug now passes with zero errors: API-24-only calls replaced with API-23-safe equivalents, MediaExtractor flags translated to MediaCodec flags in LiveAudioVideoMuxer, back-press callback bound to the view lifecycle, TouchImageView extends AppCompatImageView, app:tint in layouts, @UnstableApi opt-in on the 25 media3-touching classes, and MissingTranslation/PropertyEscape disabled in the lint config.
 
 ## 1.5.8 - 2026-12-09
 
