@@ -141,8 +141,12 @@ public final class LiveCameraRecording {
     private void offer(Session current, Frame frame) {
         if (current.failure != null) return;
         if (current.frames.size() >= FRAME_QUEUE_CAPACITY) {
-            fail(current, new IOException("Video encoder cannot keep up with camera capture"));
-            return;
+            Frame dropped = current.frames.poll();
+            if (dropped != null && dropped.bitmap != null && dropped.bitmap.isMutable()) {
+                // onFrame(Bitmap) stores a private copy when the source is mutable, so it is safe to recycle.
+                dropped.bitmap.recycle();
+            }
+            Log.w(TAG, "Video encoder cannot keep up; dropped the oldest queued frame");
         }
         current.frames.add(frame);
         notifyAll();

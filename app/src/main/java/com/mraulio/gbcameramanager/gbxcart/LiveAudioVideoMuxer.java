@@ -30,11 +30,20 @@ final class LiveAudioVideoMuxer {
                 throw new IOException("No microphone samples overlap the video");
             }
         } finally {
-            video.release();
-            audio.release();
-            if (muxer != null) {
-                if (started) muxer.stop();
-                muxer.release();
+            try {
+                video.release();
+            } finally {
+                try {
+                    audio.release();
+                } finally {
+                    if (muxer != null) {
+                        try {
+                            if (started) muxer.stop();
+                        } finally {
+                            muxer.release();
+                        }
+                    }
+                }
             }
         }
     }

@@ -153,15 +153,24 @@ final class LiveAudioRecorder {
             }
             if (!muxerStarted) throw new IOException("AAC encoder produced no audio track");
         } finally {
-            if (audio.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) audio.stop();
-            audio.release();
+            try {
+                if (audio.getRecordingState() == AudioRecord.RECORDSTATE_RECORDING) audio.stop();
+            } finally {
+                audio.release();
+            }
             if (codec != null) {
-                if (codecStarted) codec.stop();
-                codec.release();
+                try {
+                    if (codecStarted) codec.stop();
+                } finally {
+                    codec.release();
+                }
             }
             if (muxer != null) {
-                if (muxerStarted) muxer.stop();
-                muxer.release();
+                try {
+                    if (muxerStarted) muxer.stop();
+                } finally {
+                    muxer.release();
+                }
             }
         }
     }

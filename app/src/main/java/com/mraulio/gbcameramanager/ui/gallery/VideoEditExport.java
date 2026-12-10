@@ -42,7 +42,7 @@ final class VideoEditExport {
     private final Listener listener;
     private Transformer transformer;
     private File temporary;
-    private boolean publishing;
+    private volatile boolean publishing;
 
     VideoEditExport(Context context, Listener listener) {
         this.context = context.getApplicationContext();
@@ -53,6 +53,7 @@ final class VideoEditExport {
         if (startMs < 0 || endMs <= startMs || speed <= 0) {
             throw new IllegalArgumentException("Invalid video edit range or speed");
         }
+        cancel();
         temporary = File.createTempFile("gbcamera-edit-", ".mp4", context.getCacheDir());
         try {
             EditedMediaItem edited = buildEditedItem(uri, startMs, endMs, speed, removeAudio);
@@ -92,11 +93,12 @@ final class VideoEditExport {
     }
 
     void cancel() {
-        if (transformer != null) {
-            transformer.cancel();
-            transformer = null;
-            discardTemporary();
+        Transformer current = transformer;
+        transformer = null;
+        if (current != null) {
+            current.cancel();
         }
+        discardTemporary();
     }
 
     private void publish() {
