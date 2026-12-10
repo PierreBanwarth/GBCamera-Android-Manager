@@ -4,6 +4,7 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 
 import com.hoho.android.usbserial.driver.CdcAcmSerialDriver;
+import com.hoho.android.usbserial.driver.Ch34xSerialDriver;
 import com.hoho.android.usbserial.driver.ProbeTable;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
@@ -67,13 +68,26 @@ public final class CameraUsbDevices {
         return manager != null && findCandidate(findAllDrivers(manager)) != null;
     }
 
-    public static List<UsbSerialDriver> findAllDrivers(UsbManager manager) {
+    public static final int CH340_VENDOR_ID = 0x1A86;
+    public static final int CH340_PRODUCT_ID = 0x7523;
+    public static final int CH341A_PRODUCT_ID = 0x5523;
+    public static final int CH9102F_PRODUCT_ID = 0x55D4;
+
+    private static boolean readerProbeTableExtended;
+
+    public static synchronized List<UsbSerialDriver> findAllDrivers(UsbManager manager) {
         ProbeTable probeTable = UsbSerialProber.getDefaultProbeTable();
-        probeTable.addProduct(GAME_BUB_VENDOR_ID, GAME_BUB_PRODUCT_ID, CdcAcmSerialDriver.class);
-        probeTable.addProduct(GBFLASH_CDC_VENDOR_ID, GBFLASH_CDC_PRODUCT_ID, CdcAcmSerialDriver.class);
-        probeTable.addProduct(JOEY_JR_VENDOR_ID, JOEY_JR_PRODUCT_ID, CdcAcmSerialDriver.class);
-        probeTable.addProduct(PicoGbSerialCommands.PICO_VENDOR_ID,
-                PicoGbSerialCommands.PICO_PRODUCT_ID, CdcAcmSerialDriver.class);
+        if (!readerProbeTableExtended) {
+            probeTable.addProduct(GAME_BUB_VENDOR_ID, GAME_BUB_PRODUCT_ID, CdcAcmSerialDriver.class);
+            probeTable.addProduct(GBFLASH_CDC_VENDOR_ID, GBFLASH_CDC_PRODUCT_ID, CdcAcmSerialDriver.class);
+            probeTable.addProduct(JOEY_JR_VENDOR_ID, JOEY_JR_PRODUCT_ID, CdcAcmSerialDriver.class);
+            probeTable.addProduct(PicoGbSerialCommands.PICO_VENDOR_ID,
+                    PicoGbSerialCommands.PICO_PRODUCT_ID, CdcAcmSerialDriver.class);
+            // The library only self-probes CH340/CH341A (0x7523/0x5523); CH9102F (0x55D4)
+            // needs an explicit product entry or the reader is never detected.
+            probeTable.addProduct(CH340_VENDOR_ID, CH9102F_PRODUCT_ID, Ch34xSerialDriver.class);
+            readerProbeTableExtended = true;
+        }
         return new UsbSerialProber(probeTable).findAllDrivers(manager);
     }
 }
