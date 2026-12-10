@@ -392,6 +392,7 @@ public class PicoGbSerialCommands {
     }
 
     public static class StreamParser {
+        private static final int MAX_FRAME_PAYLOAD_BYTES = 8 * 1024 * 1024;
         private byte[] buffer = new byte[0];
 
         public List<byte[]> feed(byte[] data) {
@@ -419,7 +420,8 @@ public class PicoGbSerialCommands {
                 }
                 byte type = buffer[5];
                 long length = readUInt32(buffer, 8);
-                if (length > Integer.MAX_VALUE) {
+                if (length > MAX_FRAME_PAYLOAD_BYTES) {
+                    // Reject absurd frame sizes early so the buffer can never grow without bound.
                     buffer = Arrays.copyOfRange(buffer, 1, buffer.length);
                     continue;
                 }

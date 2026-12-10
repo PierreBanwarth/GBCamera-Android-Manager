@@ -9,6 +9,7 @@ import android.hardware.usb.UsbInterface;
 import android.widget.TextView;
 
 import com.mraulio.gbcameramanager.MainActivity;
+import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.utils.Utils;
 
@@ -31,7 +32,7 @@ public class PrintOverArduino {
     private final String START_CHECKSUM = "04 00 80 02";//First part of the checksum, next will be the data
 
     //DATA at the bottom of the Class
-    private final int TIMEOUT_SEND = 0;//0 so there is no TIMEOUT       120 working for INIT, PRINT, EMPTY
+    private final int TIMEOUT_SEND = 5000;//finite timeout so a stuck printer cannot hang the thread forever
     private final int TIMEOUT_READ = 100;
     public static int sleepTime = 0;
     public boolean banner = false;
@@ -116,7 +117,7 @@ public class PrintOverArduino {
                 tv.append("\nError en clear\n" + e.toString());
             }
         } else {
-            tv.append("\nImages to print: " + listImages.size());
+            appendLine(tv, tv.getContext().getString(R.string.print_images_count, listImages.size()));
             for (int k = 0; k < listImages.size(); k++) {
                 bytesTileData = listImages.get(k);
 
@@ -126,7 +127,7 @@ public class PrintOverArduino {
                 if (((bytesTileData.length / chunkSize) % 9) != 0) {
                     printsNeeded += 1;
                 }
-                tv.append("\nNEEDED PRINTS = " + printsNeeded+"\n");
+                appendLine(tv, tv.getContext().getString(R.string.print_needed_prints, printsNeeded));
                 for (int x = 0; x < printsNeeded; x++) {
                     listBytes.add(getCommandBytes(INIT));//listBytes.get(0)
                     byte[] splittedArray;
@@ -170,6 +171,11 @@ public class PrintOverArduino {
         return listOfLists;
     }
 
+    private static void appendLine(TextView textView, String message) {
+        if (textView == null) return;
+        textView.post(() -> textView.append("\n" + message));
+    }
+
     public void sendThreadDelay(UsbDeviceConnection connection, UsbDevice usbDevice, TextView textView, List<byte[]> listImages) {
         UsbEndpoint endpoint = null;
         for (int i = 0; i < usbDevice.getInterfaceCount(); i++) {
@@ -186,7 +192,8 @@ public class PrintOverArduino {
             }
         }
         if (endpoint == null) {
-            textView.append("Could not find a valid endpoint");
+            appendLine(textView, textView.getContext().getString(R.string.print_no_endpoint));
+            return;
         }
         UsbEndpoint finalEndpoint = endpoint;
         List<List<byte[]>> listOfBytes = createDataDelay(textView, listImages);
@@ -196,20 +203,28 @@ public class PrintOverArduino {
             public void run() {
                 for (List<byte[]> listBytes : listOfBytes) {
                     for (byte[] byteArray : listBytes) {
-                        // Enviar datos por USB
-                        connection.bulkTransfer(finalEndpoint, byteArray, byteArray.length, 0);
+                        if (Thread.currentThread().isInterrupted()) {
+                            Thread.currentThread().interrupt();
+                            return;
+                        }
+                        int sent = connection.bulkTransfer(finalEndpoint, byteArray, byteArray.length, TIMEOUT_SEND);
+                        if (sent < 0) {
+                            appendLine(textView, textView.getContext().getString(R.string.print_send_failed, sent));
+                            return;
+                        }
                         try {
                             Thread.sleep(sleepTime);
                         } catch (InterruptedException e) {
-                            e.printStackTrace();
-                            textView.append("\nError en sleep time");
+                            Thread.currentThread().interrupt();
+                            return;
                         }
                     }
-                    //Wait 14s between each print. Can play with this number
+                    //Wait 16s between each print. Can play with this number
                     try {
                         Thread.sleep(16000);
                     } catch (InterruptedException e) {
-                        e.printStackTrace();
+                        Thread.currentThread().interrupt();
+                        return;
                     }
                 }
             }

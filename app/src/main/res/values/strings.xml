@@ -172,6 +172,10 @@
 A log was saved to /Download/GBCamera Manager.
 
 App will close now.</string>
+    <string name="print_no_endpoint">Could not find a valid USB endpoint</string>
+    <string name="print_send_failed">USB send failed (code %1$d)</string>
+    <string name="print_images_count">Images to print: %1$d</string>
+    <string name="print_needed_prints">NEEDED PRINTS = %1$d</string>
     <string name="usb_no_reader_enumerated">No compatible reader detected. USB devices seen: %1$s. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="usb_no_reader_none">No compatible reader detected and no USB device enumerated. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="live_camera_permission_denied">USB permission denied. Tap Retry to try again.</string>
