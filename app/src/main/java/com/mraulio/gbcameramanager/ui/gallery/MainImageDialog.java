@@ -638,7 +638,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 @Override
                 public void onClick(View v) {
                     try {
-                        connect();
+                        if (!connect()) return;
                         usbIoManager.start();
                         port.setParameters(9600, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
 
@@ -772,7 +772,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         @Override
                         public void onClick(View v) {
                             try {
-                                connect();
+                                if (!connect()) return;
                                 port.setParameters(9600, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
                                 usbIoManager.start();
 
@@ -1399,15 +1399,19 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         }
     }
 
-    private void connect() {
+    private boolean connect() {
         manager = (UsbManager) activity.getSystemService(Context.USB_SERVICE);
         List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
-            return;
+            Toast.makeText(context, R.string.gbx_firmware_identification_failed, Toast.LENGTH_SHORT).show();
+            return false;
         }
         // Open a connection to the first available driver.
         UsbSerialDriver driver = availableDrivers.get(0);
         connection = manager.openDevice(driver.getDevice());
+        if (connection == null) {
+            return false;
+        }
 
         port = driver.getPorts().get(0); // Most devices have just one port (port 0)
         try {
@@ -1418,9 +1422,16 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         } catch (Exception e) {
             tv.append(e.toString());
             Toast.makeText(context, "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
+            try { if (port.isOpen()) port.close(); } catch (Exception ignored) {}
+            try { connection.close(); } catch (Exception ignored) {}
+            port = null;
+            connection = null;
+            usbIoManager = null;
+            return false;
         }
 
         usbIoManager = new SerialInputOutputManager(port, this);
+        return true;
     }
 
     private void reloadLayout(LinearLayout layoutSelected, ImageView imageView, CheckBox

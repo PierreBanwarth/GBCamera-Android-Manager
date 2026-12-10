@@ -1033,7 +1033,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         if (printBitmap != null) {
                             try {
 //                                imageView.setImageBitmap(Bitmap.createScaledBitmap(printBitmap, printBitmap.getWidth() * 5, printBitmap.getHeight() * 5, false));
-                                connect();
+                                if (!connect()) return;
                                 usbIoManager.start();
                                 port.setParameters(9600, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
 
@@ -2200,6 +2200,23 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             activeGallery = null;
             galleryLoadGeneration++;
         }
+        try {
+            if (usbIoManager != null) {
+                usbIoManager.stop();
+                usbIoManager = null;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (port != null && port.isOpen()) port.close();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (connection != null) connection.close();
+        } catch (Exception ignored) {
+        }
+        port = null;
+        connection = null;
         if (galleryMediaViewer != null) galleryMediaViewer.hideForGrid();
         if (galleryViewerBackCallback != null) galleryViewerBackCallback.setEnabled(false);
         galleryViewerBackCallback = null;
@@ -2210,15 +2227,19 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         super.onDestroyView();
     }
 
-    private void connect() {
+    private boolean connect() {
         manager = (UsbManager) getActivity().getSystemService(Context.USB_SERVICE);
         List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
-            return;
+            Toast.makeText(getContext(), R.string.gbx_firmware_identification_failed, Toast.LENGTH_SHORT).show();
+            return false;
         }
         // Open a connection to the first available driver.
         UsbSerialDriver driver = availableDrivers.get(0);
         connection = manager.openDevice(driver.getDevice());
+        if (connection == null) {
+            return false;
+        }
 
         port = driver.getPorts().get(0); // Most devices have just one port (port 0)
         try {
@@ -2229,9 +2250,16 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         } catch (Exception e) {
             tv.append(e.toString());
             Toast.makeText(getContext(), "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
+            try { if (port.isOpen()) port.close(); } catch (Exception ignored) {}
+            try { connection.close(); } catch (Exception ignored) {}
+            port = null;
+            connection = null;
+            usbIoManager = null;
+            return false;
         }
 
         usbIoManager = new SerialInputOutputManager(port, this);
+        return true;
     }
 
     public static void hideSelectionOptions(Activity activity) {
@@ -2286,8 +2314,10 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         hexString = String.format("%0" + (hexString.length() + hexString.length() % 2) + "X", new BigInteger(hexString, 16));
         hexString = hexString.replaceAll("..", "$0 ");//To separate with spaces every hex byte
         String finalHexString = hexString;
-        getActivity().runOnUiThread(() -> {
-            tvResponseBytes.append(finalHexString);
+        Activity activity = getActivity();
+        if (!isAdded() || activity == null || tvResponseBytes == null) return;
+        activity.runOnUiThread(() -> {
+            if (tvResponseBytes != null) tvResponseBytes.append(finalHexString);
         });
     }
 

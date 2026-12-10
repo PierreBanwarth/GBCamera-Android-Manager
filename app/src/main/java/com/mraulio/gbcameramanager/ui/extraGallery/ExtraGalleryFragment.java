@@ -102,6 +102,14 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
     }
 
     @Override
+    public void onDestroyView() {
+        if (imageAdapter != null) {
+            imageAdapter.shutdownThumbExecutor();
+        }
+        super.onDestroyView();
+    }
+
+    @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         StaticValues.currentFragment = StaticValues.CURRENT_FRAGMENT.EXTRA_GALLERY;
@@ -717,11 +725,17 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         private List<File> fileListPage;
         private List<File> fileListTotal;
         private HashSet<Integer> selectedFilesIndexes;
+        // Shared across all binds: creating one executor per bindView leaked a thread per cell.
+        private final ExecutorService thumbExecutor = Executors.newSingleThreadExecutor();
 
         public ImageAdapter(List<File> fileListPage, List<File> fileListTotal, HashSet<Integer> selectedFilesIndexes) {
             this.fileListPage = fileListPage;
             this.fileListTotal = fileListTotal;
             this.selectedFilesIndexes = selectedFilesIndexes;
+        }
+
+        void shutdownThumbExecutor() {
+            thumbExecutor.shutdown();
         }
 
         public class ViewHolder extends RecyclerView.ViewHolder {
@@ -788,8 +802,9 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                     e.printStackTrace();
                 }
             } else {
-                ExecutorService executor = Executors.newSingleThreadExecutor();
+                ExecutorService executor = thumbExecutor;
                 Handler handler = new Handler(Looper.getMainLooper());
+                final int bindPosition = position;
 
                 executor.execute(new Runnable() {
                     @Override
@@ -818,7 +833,11 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                         handler.post(new Runnable() {
                             @Override
                             public void run() {
-                                showInfo(showInfoExtra, file, itemView, width[0], height[0], holder.tvImageType, holder.tvImageSize, selectedFilesIndexes, position, fileListTotal);
+                                int currentPosition = holder.getAdapterPosition();
+                                if (currentPosition == RecyclerView.NO_POSITION || currentPosition != bindPosition) {
+                                    return; // cell was recycled while decoding
+                                }
+                                showInfo(showInfoExtra, file, itemView, width[0], height[0], holder.tvImageType, holder.tvImageSize, selectedFilesIndexes, bindPosition, fileListTotal);
                                 holder.imageView.setImageBitmap(bitmap[0]);
                                 holder.progressBar.setVisibility(GONE);
                                 holder.imageView.setVisibility(VISIBLE);
