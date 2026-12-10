@@ -791,6 +791,35 @@ public class ImportFragment extends Fragment {
             this::handleSelectedDocuments
     );
 
+    private static final int MAX_IMPORT_DECODE_DIMENSION = 2048;
+
+    /** Two-pass decode: reads the bounds first, then decodes with inSampleSize to bound memory. */
+    private Bitmap decodeSampledBitmap(Uri uri) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream input = requireContext().getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new IOException("Could not read image dimensions for " + uri);
+        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, MAX_IMPORT_DECODE_DIMENSION);
+        try (InputStream input = requireContext().getContentResolver().openInputStream(uri)) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input, null, options);
+            if (bitmap == null) throw new IOException("Could not decode image " + uri);
+            return bitmap;
+        }
+    }
+
+    private static int computeInSampleSize(int width, int height, int maxDimension) {
+        int sampleSize = 1;
+        while (width / (sampleSize * 2) >= maxDimension && height / (sampleSize * 2) >= maxDimension) {
+            sampleSize *= 2;
+        }
+        return sampleSize;
+    }
+
     private void handleSelectedDocuments(List<Uri> selectedUris) {
         if (selectedUris == null || selectedUris.isEmpty()) {
             return;
@@ -835,11 +864,7 @@ public class ImportFragment extends Fragment {
             fileType = FILE_TYPE.IMAGE;
             selectedFile = null;//Passing it as null to not get the name and modified date
             try {
-                InputStream inputStream = getContext().getContentResolver().openInputStream(selectedUri);
-
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inJustDecodeBounds = true;
-                Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
+                Bitmap bitmap = decodeSampledBitmap(selectedUri);
 
                 GbcImage gbcImage = new GbcImage();
                 bitmap = resizeImage(bitmap, gbcImage, true);
@@ -983,9 +1008,7 @@ public class ImportFragment extends Fragment {
 
                 boolean showTransformButton = true;
 
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inJustDecodeBounds = true;
-                importedBitmap = BitmapFactory.decodeStream(inputStream);
+                importedBitmap = decodeSampledBitmap(uri);
 
                 GbcImage gbcImage = new GbcImage();
                 Bitmap bitmap = resizeImage(importedBitmap, gbcImage, true);

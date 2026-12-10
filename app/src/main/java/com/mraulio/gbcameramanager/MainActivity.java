@@ -14,6 +14,7 @@ import static com.mraulio.gbcameramanager.utils.Utils.toast;
 
 import android.app.Activity;
 import android.app.PendingIntent;
+import android.content.ComponentCallbacks2;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -381,6 +382,17 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         handleIncomingIntent(intent);
         if (doneLoading && mNavController != null) {
             openingFromIntent(mNavController);
+        }
+    }
+
+    @Override
+    public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE) {
+            Utils.imageBitmapCache.evictAll();
+        }
+        if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
+            Utils.deleteImageCache(this);
         }
     }
 
