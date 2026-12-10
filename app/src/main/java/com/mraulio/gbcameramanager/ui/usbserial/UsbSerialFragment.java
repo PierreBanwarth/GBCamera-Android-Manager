@@ -122,6 +122,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * By Mraulio
@@ -3025,12 +3026,34 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         statusDot.setBackground(dot);
     }
 
+    private static void logEnumeratedUsbDevices(UsbManager manager) {
+        if (manager == null) {
+            DiagnosticSession.recordLog("USB", "UsbManager is null; cannot enumerate USB devices");
+            return;
+        }
+        Map<String, UsbDevice> devices = manager.getDeviceList();
+        if (devices.isEmpty()) {
+            DiagnosticSession.recordLog("USB", "getDeviceList() is empty: no USB device enumerated by the system");
+            return;
+        }
+        for (UsbDevice device : devices.values()) {
+            DiagnosticSession.recordLog("USB", String.format(Locale.US,
+                    "enumerated VID=0x%04X PID=0x%04X class=%d candidate=%b",
+                    device.getVendorId(), device.getProductId(), device.getDeviceClass(),
+                    CameraUsbDevices.isCandidate(device.getVendorId(), device.getProductId())));
+            DiagnosticSession.updateUsb("present but not probed as a reader",
+                    device.getManufacturerName(), device.getProductName(),
+                    device.getVendorId(), device.getProductId(), null, false);
+        }
+    }
+
     private void connect() {
         manager = (UsbManager) getActivity().getSystemService(Context.USB_SERVICE);
         List<UsbSerialDriver> availableDrivers = CameraUsbDevices.findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
             DiagnosticSession.setUsbStatus("no compatible reader detected");
             DiagnosticSession.setSerialStatus("not connected");
+            logEnumeratedUsbDevices(manager);
             updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
             throw new IllegalStateException("No compatible GBFlash/GBxCart USB serial device found");
         }
@@ -3077,6 +3100,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             gbxCandidatePorts = new ArrayList<>(driver.getPorts());
         }
         if (gbxCandidatePorts.isEmpty()) {
+            closeCurrentUsbConnection();
             throw new IllegalStateException("USB serial driver did not expose any ports");
         }
         Exception openFailure = null;
@@ -3100,6 +3124,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
             Log.e("UsbSerial", "Failed to open " + usbIdentity, openFailure);
             tv.append("\nUSB init failed for " + usbIdentity + ": " + openFailure);
+            closeCurrentUsbConnection();
             throw new IllegalStateException("Could not open any USB serial port", openFailure);
         }
         DiagnosticSession.updateUsb("connected", manufacturer, product, device.getVendorId(),

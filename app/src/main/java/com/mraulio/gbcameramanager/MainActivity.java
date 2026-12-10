@@ -130,6 +130,8 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        manager = (UsbManager) getSystemService(Context.USB_SERVICE);
+
         //Unhandled Exception Manager
         Thread.setDefaultUncaughtExceptionHandler(new UncaughtExceptionHandler(this));
 
