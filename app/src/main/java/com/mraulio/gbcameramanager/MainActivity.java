@@ -130,6 +130,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (getResources().getBoolean(R.bool.portrait_only)) {
+            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        }
 
         manager = (UsbManager) getSystemService(Context.USB_SERVICE);
 
