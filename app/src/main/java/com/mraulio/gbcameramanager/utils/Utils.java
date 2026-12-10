@@ -75,6 +75,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -302,13 +303,18 @@ public class Utils {
     }
 
     public static byte[] convertToByteArray(String data) {
+        if (data == null) return new byte[0];
         String[] byteStrings = data.split(" ");
         byte[] bytes = new byte[byteStrings.length];
-        for (int i = 0; i < byteStrings.length; i++) {
-            bytes[i] = (byte) ((Character.digit(byteStrings[i].charAt(0), 16) << 4)
-                    + Character.digit(byteStrings[i].charAt(1), 16));
+        int count = 0;
+        for (String token : byteStrings) {
+            if (token == null || token.length() < 2) continue;
+            int high = Character.digit(token.charAt(0), 16);
+            int low = Character.digit(token.charAt(1), 16);
+            if (high < 0 || low < 0) continue;
+            bytes[count++] = (byte) ((high << 4) + low);
         }
-        return bytes;
+        return count == bytes.length ? bytes : Arrays.copyOf(bytes, count);
     }
 
     public static void makeDirs() {
@@ -406,7 +412,7 @@ public class Utils {
 
     public static Bitmap rotateBitmap(Bitmap originalBitmap, GbcImage gbcImage) {
         Matrix matrix = new Matrix();
-        matrix.postRotate(ROTATION_VALUES[gbcImage.getRotation()]);
+        matrix.postRotate(ROTATION_VALUES[Math.floorMod(gbcImage.getRotation(), ROTATION_VALUES.length)]);
         Bitmap rotatedBitmap = Bitmap.createBitmap(originalBitmap, 0, 0, originalBitmap.getWidth(), originalBitmap.getHeight(), matrix, false);
         return rotatedBitmap;
     }
@@ -1077,22 +1083,22 @@ public class Utils {
                 while ((count = reader.read(buffer)) != -1) contents.write(buffer, 0, count);
                 CaptureSessionManager.restoreBackup(context, contents.toString());
             }
-            Uri settingsUri = backupExtraUri(context, entry, SETTINGS_BACKUP);
-            if (settingsUri != null) {
-                try (InputStream input = context.getContentResolver().openInputStream(settingsUri)) {
-                    if (input == null) throw new IOException("Unable to open settings backup");
-                    InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
-                    StringWriter contents = new StringWriter();
-                    char[] buffer = new char[4096];
-                    int count;
-                    while ((count = reader.read(buffer)) != -1) contents.write(buffer, 0, count);
-                    SettingsBackup.restore(context, contents.toString());
-                }
-                if (stagedMedia.isFile()) {
-                    try (InputStream input = new FileInputStream(stagedMedia)) {
-                        MediaBackup.restore(context, input);
-                    }
-                }
+        }
+        Uri settingsUri = backupExtraUri(context, entry, SETTINGS_BACKUP);
+        if (settingsUri != null) {
+            try (InputStream input = context.getContentResolver().openInputStream(settingsUri)) {
+                if (input == null) throw new IOException("Unable to open settings backup");
+                InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+                StringWriter contents = new StringWriter();
+                char[] buffer = new char[4096];
+                int count;
+                while ((count = reader.read(buffer)) != -1) contents.write(buffer, 0, count);
+                SettingsBackup.restore(context, contents.toString());
+            }
+        }
+        if (stagedMedia.isFile()) {
+            try (InputStream input = new FileInputStream(stagedMedia)) {
+                MediaBackup.restore(context, input);
             }
         }
     }
