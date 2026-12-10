@@ -815,7 +815,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 listDeletedBitmapsRedStroke.clear();
                 finalListImages.clear();
                 finalListBitmaps.clear();
-                new PicNRecCommands.ReadPicNRecAsyncTask(port, getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).execute();
+                new PicNRecCommands.ReadPicNRecAsyncTask(port, getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).bindToLifecycle(UsbSerialFragment.this).execute();
             } catch (Exception e) {
                 tv.setText(getString(R.string.picnrec_error) + e.toString());
                 Toast toast = Toast.makeText(getContext(), getString(R.string.picnrec_error) + e.toString(), Toast.LENGTH_LONG);
@@ -1109,7 +1109,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 break;
             case READ_PICNREC:
                 if (ensurePicNRecConnection(PendingUsbAction.READ_PICNREC)) {
-                    new PicNRecCommands.ReadPicNRecAsyncTask(port, getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).execute();
+                    new PicNRecCommands.ReadPicNRecAsyncTask(port, getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).bindToLifecycle(UsbSerialFragment.this).execute();
                 }
                 break;
             case CLEAR_PICNREC:
@@ -1171,7 +1171,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 DiagnosticSession.setSerialStatus("connection failed");
                 if (isAdded()) onFailure.run();
             }
-        }.execute();
+        }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private boolean ensureGbxConnectionBlocking(PendingUsbAction actionOnPermission) {
@@ -1942,7 +1942,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 }
             }
         }, recording);
-        gbxCartLiveCameraTask.execute();
+        gbxCartLiveCameraTask.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private void toggleGbxCartRecording() {
@@ -2310,7 +2310,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (panoramaFrame != null) {
                     saveTask.linkToPanoramaFrame(panoramaFrame.getFrameId(), captureTimestampNanos);
                 }
-                saveTask.execute();
+                saveTask.bindToLifecycle(UsbSerialFragment.this).execute();
             }
 
             @Override
@@ -2328,7 +2328,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     updatePanoramaControls();
                 }
             }
-        }.execute();
+        }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private String createGbxCartLiveCameraDuplicateHash(String originalHash, List<GbcImage> pendingImages) {
@@ -2465,7 +2465,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (saveDialog != null) {
             saveDialog.showDialog();
         }
-        new SaveImageAsyncTask(newGbcImages, newBitmaps, getContext(), quiet ? null : tv, 0, null, saveDialog, quiet).execute();
+        new SaveImageAsyncTask(newGbcImages, newBitmaps, getContext(), quiet ? null : tv, 0, null, saveDialog, quiet).bindToLifecycle(UsbSerialFragment.this).execute();
         if (clearImportedFromBuffer) {
             finalListImages.clear();
             finalListBitmaps.clear();
@@ -2598,7 +2598,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             public void onDeviceInfoError(Exception exception) {
                 tv.setText(getString(R.string.picnrec_error) + exception.toString());
             }
-        }).execute();
+        }).bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private boolean isPicNRecModeActive() {
@@ -2639,7 +2639,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     tv.setText(message);
                     Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
                 }
-            }).execute();
+            }).bindToLifecycle(UsbSerialFragment.this).execute();
         } catch (Exception e) {
             btnDelSav.setEnabled(true);
             String message = getString(R.string.picnrec_clear_failed) + e.toString();
@@ -2715,7 +2715,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 tvPicNRecPreviewStatus.setText(getString(R.string.picnrec_range_incomplete_slot) + " " + picNRecReportedLastImageNumber);
                 return;
             }
-            new PicNRecCommands.PreviewPicNRecAsyncTask(port, getContext(), picNRecPreviewImageNumber, ivPicNRecPreview, tvPicNRecPreviewStatus).execute();
+            new PicNRecCommands.PreviewPicNRecAsyncTask(port, getContext(), picNRecPreviewImageNumber, ivPicNRecPreview, tvPicNRecPreviewStatus).bindToLifecycle(UsbSerialFragment.this).execute();
         } catch (Exception e) {
             tvPicNRecPreviewStatus.setText(getString(R.string.picnrec_preview_failed) + e.toString());
         }
@@ -2933,7 +2933,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 btnFullRom.setVisibility(View.GONE);
                 isPhotoSave = false;
             }
-        }.execute();
+        }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private void fullRomDump() {
@@ -2966,7 +2966,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
             @Override
             protected void onPostExecute(Void unused) {
-                new GBxCartCommands.ReadPHOTORomAsyncTask(port, getContext(), tv, fullRomFileList, fullRomFileBytes).execute();
+                new GBxCartCommands.ReadPHOTORomAsyncTask(port, getContext(), tv, fullRomFileList, fullRomFileBytes).bindToLifecycle(UsbSerialFragment.this).execute();
             }
 
             @Override
@@ -2975,11 +2975,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 GBxCartCommands.powerOff(port, getContext());
                 tv.append("\nPHOTO! ROM: " + error.getMessage());
             }
-        }.execute();
+        }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private void completeRamDump() {
-        new GBxCartCommands.ReadRamAsyncTask(port, getContext(), tv, latestFile).execute();
+        new GBxCartCommands.ReadRamAsyncTask(port, getContext(), tv, latestFile).bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     //Refactor

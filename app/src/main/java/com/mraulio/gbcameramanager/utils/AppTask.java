@@ -4,6 +4,11 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleEventObserver;
+import androidx.lifecycle.LifecycleOwner;
+
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -16,6 +21,7 @@ public abstract class AppTask<Params, Progress, Result> {
 
     private final AtomicBoolean cancelled = new AtomicBoolean(false);
     private Future<?> future;
+    private LifecycleOwner boundLifecycleOwner;
 
     @SafeVarargs
     public final AppTask<Params, Progress, Result> execute(Params... params) {
@@ -40,6 +46,25 @@ public abstract class AppTask<Params, Progress, Result> {
                     onPostExecute(finalResult);
                 }
             });
+        });
+        return this;
+    }
+
+    /**
+     * Cancels this task when the given lifecycle owner is destroyed, so background
+     * work never outlives the fragment/activity that started it.
+     */
+    public final AppTask<Params, Progress, Result> bindToLifecycle(LifecycleOwner owner) {
+        if (owner == null || boundLifecycleOwner == owner) return this;
+        boundLifecycleOwner = owner;
+        owner.getLifecycle().addObserver(new LifecycleEventObserver() {
+            @Override
+            public void onStateChanged(@NonNull LifecycleOwner source, @NonNull Lifecycle.Event event) {
+                if (event == Lifecycle.Event.ON_DESTROY) {
+                    cancel(true);
+                    source.getLifecycle().removeObserver(this);
+                }
+            }
         });
         return this;
     }
