@@ -11,6 +11,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
 
+import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 
 import java.io.BufferedWriter;
@@ -36,22 +37,26 @@ public class UncaughtExceptionHandler implements Thread.UncaughtExceptionHandler
         new Handler(Looper.getMainLooper()).post(new Runnable() {
             @Override
             public void run() {
-                showErrorDialog(context, "There was an unexpected error.\nA log was saved to /Download/GBCamera Manager.\n\nApp will close now.");
+                showErrorDialog(context, context.getString(R.string.uncaught_error_message));
             }
         });
     }
 
     private void showErrorDialog(Context context, String message) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        builder.setTitle("Error");
-        builder.setMessage(message);
-        builder.setPositiveButton("OK", new DialogInterface.OnClickListener() {
-            public void onClick(DialogInterface dialog, int which) {
-                System.exit(2);
-            }
-        });
-        builder.setCancelable(false);
-        builder.show();
+        try {
+            AlertDialog.Builder builder = new AlertDialog.Builder(context);
+            builder.setTitle(R.string.uncaught_error_title);
+            builder.setMessage(message);
+            builder.setPositiveButton(R.string.ok, new DialogInterface.OnClickListener() {
+                public void onClick(DialogInterface dialog, int which) {
+                    System.exit(2);
+                }
+            });
+            builder.setCancelable(false);
+            builder.show();
+        } catch (RuntimeException e) {
+            Log.e("GBCamera Manager", "Could not show the crash dialog", e);
+        }
     }
 
     public static void logError(String message) {
@@ -60,7 +65,7 @@ public class UncaughtExceptionHandler implements Thread.UncaughtExceptionHandler
             SimpleDateFormat sdf = new SimpleDateFormat(dateLocale+" HH:mm:ss", Locale.getDefault());
             String date = sdf.format(nowDate);
 
-            BufferedWriter writer = new BufferedWriter(new FileWriter(MAIN_FOLDER + "/error_log.txt", true));
+            try (BufferedWriter writer = new BufferedWriter(new FileWriter(MAIN_FOLDER + "/error_log.txt", true))) {
             String deviceInfo = "********************************\n";
             deviceInfo += "Date: " + date + "\n";
             deviceInfo += "OS version: " + System.getProperty("os.version") + "\n";
@@ -73,7 +78,7 @@ public class UncaughtExceptionHandler implements Thread.UncaughtExceptionHandler
             writer.newLine();
             writer.write(message);
             writer.newLine();
-            writer.close();
+            }
         } catch (IOException e) {
             e.printStackTrace();
         }

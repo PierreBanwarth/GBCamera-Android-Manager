@@ -166,6 +166,12 @@
     <string name="usb_connection_connected">USB connected</string>
     <string name="usb_connection_waiting">USB detected</string>
     <string name="usb_connection_disconnected">USB disconnected</string>
+    <string name="ok">OK</string>
+    <string name="uncaught_error_title">Error</string>
+    <string name="uncaught_error_message">There was an unexpected error.
+A log was saved to /Download/GBCamera Manager.
+
+App will close now.</string>
     <string name="usb_no_reader_enumerated">No compatible reader detected. USB devices seen: %1$s. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="usb_no_reader_none">No compatible reader detected and no USB device enumerated. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="live_camera_permission_denied">USB permission denied. Tap Retry to try again.</string>
