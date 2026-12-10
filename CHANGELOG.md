@@ -12,6 +12,11 @@
 - Bounds-check .sav parsing in SaveImageExtractor (truncated slots, 30-entry photo vector, full file reads, try-with-resources).
 - Stop USB/thread leaks in the gallery: connect() returns success and releases port/connection, onNewData guards detached views, onDestroyView closes the serial resources, and ExtraGallery reuses one thumbnail executor with a recycled-holder guard.
 - Guard startup crashes: corrupt sort preference falls back to CREATION_DATE, missing gbcam01 frame and deleted palettes no longer NPE.
+- Run reader connect and firmware probing off the UI thread (AppTask) to avoid ANR; UI updates are posted back to the main thread and overlapping connection attempts are rejected.
+- Cap the USB permission-visibility retry loop at 20 attempts (5 s) instead of retrying forever, and use the API 33 typed getParcelableExtra for UsbDevice extras.
+- Keep the USB attach/detach/permission receiver registered while the fragment is stopped so DETACHED is never missed, and stop the SerialInputOutputManager in onStop/onDestroyView.
+- Record the USB devices enumerated at detection-failure time into the diagnostic session and export them as `enumerated_usb_devices` in the report (report_version 6); the USB view now lists the devices seen (VID:PID) with a retry hint when no compatible reader is detected.
+- Release AudioRecord/MediaCodec/MediaMuxer/MediaExtractor handles even when stop() throws (nested try/finally); drop the oldest frame instead of failing when the live-video queue is full; make VideoEditExport.cancel() idempotent and safe before start.
 
 ## 1.5.8 - 2026-12-09
 
