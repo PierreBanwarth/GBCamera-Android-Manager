@@ -23,6 +23,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -130,7 +131,11 @@ public final class GBFlashFirmwareUpdater {
     }
 
     private static Packet readPacket(UsbSerialPort port) throws IOException {
-        long deadline = System.currentTimeMillis() + READ_TIMEOUT_MS;
+        return readPacket(port, READ_TIMEOUT_MS);
+    }
+
+    private static Packet readPacket(UsbSerialPort port, int timeoutMs) throws IOException {
+        long deadline = System.currentTimeMillis() + timeoutMs;
         byte[] header = readFully(port, 11, deadline);
         ByteBuffer bb = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN);
         int intro = bb.getInt();
@@ -147,10 +152,16 @@ public final class GBFlashFirmwareUpdater {
     }
 
     private static UsbDevice findCh34xDevice(UsbManager manager) {
+        List<UsbDevice> devices = findCh34xDevices(manager);
+        return devices.isEmpty() ? null : devices.get(0);
+    }
+
+    private static List<UsbDevice> findCh34xDevices(UsbManager manager) {
+        List<UsbDevice> devices = new ArrayList<>();
         for (UsbDevice device : manager.getDeviceList().values()) {
-            if (ReaderProtocols.isCh34x(device.getVendorId(), device.getProductId())) return device;
+            if (ReaderProtocols.isCh34x(device.getVendorId(), device.getProductId())) devices.add(device);
         }
-        return null;
+        return devices;
     }
 
     private static boolean awaitPermission(Context context, UsbManager manager, UsbDevice device) throws InterruptedException {
@@ -238,39 +249,59 @@ public final class GBFlashFirmwareUpdater {
         Thread.sleep(250);
 
         safe.onProgress("Waiting for the bootloader...", -1);
-        UsbDevice device = null;
         long findDeadline = System.currentTimeMillis() + 10_000;
-        while (System.currentTimeMillis() < findDeadline) {
-            device = findCh34xDevice(manager);
-            if (device != null) break;
-            Thread.sleep(100);
+        List<UsbDevice> devices = new ArrayList<>();
+        while (System.currentTimeMillis() < findDeadline && devices.isEmpty()) {
+            devices = findCh34xDevices(manager);
+            if (devices.isEmpty()) Thread.sleep(100);
         }
-        if (device == null) throw new IOException("Bootloader device did not re-enumerate");
+        if (devices.isEmpty()) throw new IOException("Bootloader device did not re-enumerate");
 
-        UsbSerialPort port = openBootloaderPort(context, manager, device);
-        try {
-            byte[] query = packPacket(1, CMD_QUERY, new byte[0]);
-            Log.i(TAG, "Sending bootloader query (0x21)...");
-            Packet info = null;
-            long queryDeadline = System.currentTimeMillis() + 10_000;
-            while (System.currentTimeMillis() < queryDeadline) {
-                port.write(query, READ_TIMEOUT_MS);
-                Thread.sleep(100);
-                purge(port);
-                port.write(query, READ_TIMEOUT_MS);
+        byte[] query = packPacket(1, CMD_QUERY, new byte[0]);
+        Log.i(TAG, "Sending bootloader query (0x21)...");
+        Packet info = null;
+        UsbSerialPort port = null;
+        long queryDeadline = System.currentTimeMillis() + 15_000;
+        while (System.currentTimeMillis() < queryDeadline && info == null) {
+            for (UsbDevice device : devices) {
+                if (info != null) break;
+                if (System.currentTimeMillis() >= queryDeadline) break;
                 try {
-                    Packet response = readPacket(port);
-                    if (response.seq == 1 && response.command == CMD_QUERY
-                            && response.payload.length >= 9
-                            && response.payload[1] == 0x00 && response.payload[2] == 0x03) {
-                        info = response;
-                        break;
+                    if (port != null) {
+                        try { port.close(); } catch (Exception ignored) { }
+                        port = null;
                     }
-                } catch (IOException retry) {
-                    Thread.sleep(100);
+                    port = openBootloaderPort(context, manager, device);
+                    long attemptDeadline = System.currentTimeMillis() + 3_000;
+                    while (System.currentTimeMillis() < attemptDeadline && info == null) {
+                        port.write(query, READ_TIMEOUT_MS);
+                        Thread.sleep(100);
+                        purge(port);
+                        port.write(query, READ_TIMEOUT_MS);
+                        try {
+                            Packet response = readPacket(port, 800);
+                            if (response.seq == 1 && response.command == CMD_QUERY
+                                    && response.payload.length >= 9
+                                    && response.payload[1] == 0x00 && response.payload[2] == 0x03) {
+                                info = response;
+                            } else {
+                                Log.w(TAG, "Unexpected query response seq=" + response.seq
+                                        + " cmd=0x" + Integer.toHexString(response.command));
+                            }
+                        } catch (IOException retry) {
+                            Log.w(TAG, "Bootloader query retry on " + device.getDeviceName()
+                                    + ": " + retry.getMessage());
+                            Thread.sleep(100);
+                        }
+                    }
+                } catch (Exception e) {
+                    Log.w(TAG, "Bootloader port open failed on " + device.getDeviceName()
+                            + ": " + e.getMessage());
                 }
             }
-            if (info == null) throw new IOException("Bootloader did not answer the query");
+        }
+        if (info == null || port == null) throw new IOException("Bootloader did not answer the query");
+        try {
             int pageSize = ((info.payload[7] & 0xFF) << 8) | (info.payload[8] & 0xFF);
             if (pageSize <= 0) throw new IOException("Bootloader reported page size 0");
             Log.i(TAG, "Bootloader ready: pageSize=" + pageSize);

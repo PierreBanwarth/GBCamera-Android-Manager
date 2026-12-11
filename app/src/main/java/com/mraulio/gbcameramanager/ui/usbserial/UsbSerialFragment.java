@@ -1284,6 +1284,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             recordUsbSerialPortMappings(device, portsToProbe);
             boolean firmwareIdentified = false;
             for (int index = 0; index < portsToProbe.size(); index++) {
+                if (firmwareUpdateInProgress) {
+                    throw new IllegalStateException("Firmware update in progress; reader connection postponed");
+                }
                 UsbSerialPort candidate = portsToProbe.get(index);
                 try {
                     if (index > 0) {
@@ -3264,6 +3267,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void connect() {
+        if (firmwareUpdateInProgress) {
+            throw new IllegalStateException("Firmware update in progress; reader connection postponed");
+        }
         Context context = getContext();
         if (context == null) {
             throw new IllegalStateException("Fragment is not attached; cannot access USB service");
