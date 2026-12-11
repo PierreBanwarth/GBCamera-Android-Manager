@@ -38,6 +38,14 @@ final class GBFlashProtocol extends LkReaderProtocol {
     }
 
     @Override
+    public int fastBaudRate() {
+        // FlashGBX hw_GBFlash.Initialize connects at max_baud=2000000: the whole
+        // session (firmware query included) runs at 2 Mbaud. Cart reads at 1 Mbaud
+        // return zeros on this hardware.
+        return GBxCartConstants.LK_CDC_FAST_BAUDRATE;
+    }
+
+    @Override
     public int sramReadChunkSize() {
         return 64;
     }

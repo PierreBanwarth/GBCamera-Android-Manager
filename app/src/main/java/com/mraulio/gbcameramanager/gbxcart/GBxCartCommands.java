@@ -878,16 +878,48 @@ public class GBxCartCommands {
             if (ackWasEnabled) setGbxRwAckMode(port, session, false);
             int firmwareVersion = session.firmwareVersion;
             boolean modern = firmwareVersion >= 12;
-            int command = GBxCartConstants.DEVICE_CMD.get(modern
-                    ? (enabled ? "CART_PWR_ON" : "CART_PWR_OFF")
-                    : (enabled ? "OFW_CART_PWR_ON" : "OFW_CART_PWR_OFF"));
-            diagnostic(Log.INFO, "Power", "Power " + state + " (firmware=" + firmwareVersion + ")", null);
-            diagnostic(Log.DEBUG, "Power", "TX 0x" + String.format(Locale.ROOT, "%02X", command & 0xFF), null);
-            writeToDevice(port, new byte[]{(byte) command}, TIMEOUT);
-            if (modern) {
-                commandSucceeded = waitForAck(port);
-            } else {
+            if (modern && enabled) {
+                // Mirrors FlashGBX LK_Device.CartPowerOn: ask the firmware whether the
+                // cart is powered; only then (re)apply DMG mode and switch power on,
+                // and verify the power state afterwards.
+                diagnostic(Log.INFO, "Power", "Power ON (firmware=" + firmwareVersion + ")", null);
+                int query = GBxCartConstants.DEVICE_CMD.get("QUERY_CART_PWR");
+                diagnostic(Log.DEBUG, "Power", "TX 0x" + String.format(Locale.ROOT, "%02X", query & 0xFF), null);
+                writeToDevice(port, new byte[]{(byte) query}, TIMEOUT);
+                byte[] powerState = new byte[1];
+                int powerRead = readFromDevice(port, powerState, TIMEOUT);
+                if (powerRead == 1 && powerState[0] == 0) {
+                    diagnostic(Log.INFO, "Power", "Cart power was off; re-applying DMG mode and powering on", null);
+                    writeToDevice(port, new byte[]{(byte) (GBxCartConstants.DEVICE_CMD.get("SET_MODE_DMG") & 0xFF)}, TIMEOUT);
+                    if (!waitForAck(port)) {
+                        throw new IOException("GBxCart did not acknowledge SET_MODE_DMG during power-on");
+                    }
+                    int on = GBxCartConstants.DEVICE_CMD.get("CART_PWR_ON");
+                    diagnostic(Log.DEBUG, "Power", "TX 0x" + String.format(Locale.ROOT, "%02X", on & 0xFF), null);
+                    writeToDevice(port, new byte[]{(byte) on}, TIMEOUT);
+                    if (!waitForAck(port)) {
+                        throw new IOException("GBxCart did not acknowledge CART_PWR_ON");
+                    }
+                }
+                writeToDevice(port, new byte[]{(byte) query}, TIMEOUT);
+                powerRead = readFromDevice(port, powerState, TIMEOUT);
+                if (powerRead != 1 || powerState[0] != 1) {
+                    throw new IOException("Cartridge power did not come on (QUERY_CART_PWR="
+                            + (powerRead == 1 ? String.format(Locale.ROOT, "%02X", powerState[0] & 0xFF) : "no response") + ")");
+                }
                 commandSucceeded = true;
+            } else {
+                int command = GBxCartConstants.DEVICE_CMD.get(modern
+                        ? (enabled ? "CART_PWR_ON" : "CART_PWR_OFF")
+                        : (enabled ? "OFW_CART_PWR_ON" : "OFW_CART_PWR_OFF"));
+                diagnostic(Log.INFO, "Power", "Power " + state + " (firmware=" + firmwareVersion + ")", null);
+                diagnostic(Log.DEBUG, "Power", "TX 0x" + String.format(Locale.ROOT, "%02X", command & 0xFF), null);
+                writeToDevice(port, new byte[]{(byte) command}, TIMEOUT);
+                if (modern) {
+                    commandSucceeded = waitForAck(port);
+                } else {
+                    commandSucceeded = true;
+                }
             }
             if (firmwareVersion >= 2) {
                 delay(200);
@@ -1343,7 +1375,8 @@ public class GBxCartCommands {
             writeToDevice(port, createLegacyClockToggleCommand(count), CAMERA_TIMEOUT);
             return;
         }
-        byte[] command = createClockToggleCommand(firmwareVersion, count, frequencyMhz);
+        int effectiveFrequency = firmwareVersion >= 16 ? frequencyMhz : 0;
+        byte[] command = createClockToggleCommand(firmwareVersion, count, effectiveFrequency);
         writeToDevice(port, command, CAMERA_TIMEOUT);
         if (!waitForAck(port)) {
             throw new IOException("GBxCart did not acknowledge clock toggle");
@@ -1424,13 +1457,32 @@ public class GBxCartCommands {
 
     private static int readGameBoyCameraCartridgeType(UsbSerialPort port, Context context) throws Exception {
         DeviceSession session = requireDeviceSession(port);
+        if (session.firmwareVersion >= 15) {
+            int switchCommand = GBxCartConstants.DEVICE_CMD.get("GET_SWITCH_STATE");
+            writeToDevice(port, new byte[] {(byte) switchCommand}, TIMEOUT);
+            byte[] switchState = new byte[1];
+            int switchRead = readFromDevice(port, switchState, TIMEOUT);
+            diagnostic(Log.INFO, "Camera", "GET_SWITCH_STATE="
+                    + (switchRead == 1 ? String.format(Locale.ROOT, "%02X", switchState[0] & 0xFF) : "no response")
+                    + " (bit0=cart presence, bit1=mode switch)", null);
+        }
         if (session.protocol.resetRomRegisterBeforeCartTypeRead()) {
             writeRomRegister(0, 0xFF, port, context);
         }
-        byte[] header = readRomWindow(0, 0x150, port, context,
-                session.protocol.cameraHeaderChunkSize());
-        int cartridgeType = cameraCartridgeType(header);
-        diagnostic(Log.INFO, "Camera", "Cartridge header at 0x0000 read; type at 0x0147=0x"
+        // Single-byte read at 0x0147 (as in v1.5.3): multi-byte DMG_CART_READ bursts
+        // return zeros on some GBFlash CH340 firmware revisions.
+        if (!setFwVariable("TRANSFER_SIZE", 1, port, context)
+                || !setFwVariable("ADDRESS", 0x0147, port, context)
+                || !setFwVariable("DMG_ACCESS_MODE", 1, port, context)
+                || !setFwVariable("DMG_READ_METHOD", 1, port, context)
+                || !setFwVariable("DMG_READ_CS_PULSE", 0, port, context)) {
+            throw new IOException("Could not configure camera cartridge identification read");
+        }
+        purgeInput(port);
+        writeToDevice(port, new byte[] {(byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ") & 0xFF)}, TIMEOUT);
+        byte[] response = readExact(port, 1, TIMEOUT);
+        int cartridgeType = response[0] & 0xFF;
+        diagnostic(Log.INFO, "Camera", "Cartridge type at 0x0147=0x"
                 + String.format(Locale.ROOT, "%02X", cartridgeType), null);
         return cartridgeType;
     }
@@ -2062,10 +2114,8 @@ public class GBxCartCommands {
             DiagnosticSession.resetCameraFrames();
             try {
                 publishProgress(new LiveCameraProgress(null, null, "Preparing GBxCart live camera...", frameCount, settings));
-                DiagnosticSession.setCameraStage("power_off");
-                if (!powerOff(port, context)) {
-                    throw new IOException("Could not power off GBxCart before camera setup");
-                }
+                // FlashGBX never powers the cart off here; a power cycle can leave this
+                // hardware with a dead cart bus, so we only ensure power is on below.
                 DiagnosticSession.setCameraStage("configure_cart_mode");
                 if (!setCartType(port, context)) {
                     throw new IOException("Could not configure GBxCart DMG mode");
@@ -2075,6 +2125,18 @@ public class GBxCartCommands {
                 DiagnosticSession.setCameraStage("power_on");
                 if (!powerOn(port, context)) {
                     throw new IOException("Could not power on GBxCart for camera capture");
+                }
+                int cameraFirmwareVersion = requireDeviceSession(port).firmwareVersion;
+                // FlashGBX ReadHeader applies these AFTER CartPowerOn: a power cycle can
+                // reset voltage/mode/pull-up state, and a 5V cart read at the wrong
+                // voltage returns zeros on the bus.
+                if (cameraFirmwareVersion >= 8
+                        && !writeCommandWithAck("DISABLE_PULLUPS", port, "Camera")) {
+                    throw new IOException("GBxCart did not acknowledge DISABLE_PULLUPS");
+                }
+                if (!writeCommandWithAck("SET_MODE_DMG", port, "Camera")
+                        || !writeCommandWithAck("SET_VOLTAGE_5V", port, "Camera")) {
+                    throw new IOException("GBxCart did not acknowledge mode/voltage setup");
                 }
                 if (!writeCommandWithAck("DMG_MBC_RESET", port, "Camera")) {
                     throw new IOException("GBxCart did not acknowledge the DMG memory-bank reset");

@@ -67,7 +67,7 @@ public class ReaderProtocolsTest {
     public void gbFlashNeverNegotiatesAckTransportAndKeepsLegacyProfileOnPcb13() {
         ReaderProtocol cdc = ReaderProtocols.resolve(0x16C0, 0x27DD, null, "GBFlash");
         assertFalse(cdc.supportsAckTransport(16, 'L', 13));
-        assertEquals(-1, cdc.fastBaudRate());
+        assertEquals(GBxCartConstants.LK_CDC_FAST_BAUDRATE, cdc.fastBaudRate()); // hw_GBFlash runs at 2 Mbaud
         assertEquals(CameraClockProfile.GBFLASH_V13A_LEGACY,
                 cdc.clockProfile("GBFlash", 13, 0x16C0, 0x27DD, null));
         assertEquals(CameraClockProfile.GBFLASH_L16,
