@@ -1589,6 +1589,12 @@ public class GBxCartCommands {
         return session != null && session.protocol.id().startsWith("gbflash");
     }
 
+    /** Protocol id of the identified session, or null when the firmware was not identified. */
+    public static String deviceProtocolId(UsbSerialPort port) {
+        DeviceSession session = deviceSessionForPort(port);
+        return session == null ? null : session.protocol.id();
+    }
+
     private static DeviceSession requireDeviceSession(UsbSerialPort port) throws IOException {
         DeviceSession session = deviceSessionForPort(port);
         if (session == null) {

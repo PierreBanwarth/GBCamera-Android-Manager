@@ -146,6 +146,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private static final String ACTION_USB_PERMISSION = "com.mraulio.gbcameramanager.USB_PERMISSION";
     private static final String PREFS_USB_READER = "UsbReader";
     private static final String PREF_CAMERA_USB_DEVICE_NAME = "cameraUsbDeviceName";
+    private static final String PREF_LAST_READER_PROTOCOL = "lastReaderProtocol";
     private static final int MAX_USB_PERMISSION_VISIBILITY_RETRIES = 20;
     private static final long PANORAMA_CALIBRATION_DURATION_MS = 3000L;
     boolean isRomExtracted;
@@ -1146,16 +1147,27 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
+    private boolean isFirmwareUpdateAvailable() {
+        if (port != null && port.isOpen() && GBxCartCommands.isGbFlashPort(port)) return true;
+        // rescue path: the reader may be stuck in bootloader mode after an interrupted
+        // update, so the app-mode firmware query fails and no session exists; the button
+        // stays available when the last identified reader was a GBFlash and one is plugged in
+        Context context = getContext();
+        if (context == null || manager == null) return false;
+        String last = context.getSharedPreferences(PREFS_USB_READER, Context.MODE_PRIVATE)
+                .getString(PREF_LAST_READER_PROTOCOL, "");
+        return last.startsWith("gbflash")
+                && !CameraUsbDevices.findAllCandidates(CameraUsbDevices.findAllDrivers(manager)).isEmpty();
+    }
+
     private void updateFirmwareUpdateButtonVisibility() {
         if (btnFirmwareUpdate == null || !isAdded()) return;
-        btnFirmwareUpdate.setVisibility(
-                port != null && port.isOpen() && GBxCartCommands.isGbFlashPort(port)
-                        ? View.VISIBLE : View.GONE);
+        btnFirmwareUpdate.setVisibility(isFirmwareUpdateAvailable() ? View.VISIBLE : View.GONE);
     }
 
     private void confirmFirmwareUpdate() {
         Context context = getContext();
-        if (context == null || port == null || !port.isOpen() || !GBxCartCommands.isGbFlashPort(port)) {
+        if (context == null || !isFirmwareUpdateAvailable()) {
             Toast.makeText(context, R.string.firmware_update_not_gbflash, Toast.LENGTH_LONG).show();
             return;
         }
@@ -1227,7 +1239,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     updateFirmwareUpdateButtonVisibility();
                     onSuccess.run();
                 } else {
-                    if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
+                    updateFirmwareUpdateButtonVisibility();
                     onFailure.run();
                 }
             }
@@ -1237,7 +1249,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 connectionAttemptInProgress = false;
                 DiagnosticSession.recordException("GBxCart connection", throwable);
                 DiagnosticSession.setSerialStatus("connection failed");
-                if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
+                updateFirmwareUpdateButtonVisibility();
                 if (isAdded()) onFailure.run();
             }
         }.bindToLifecycle(UsbSerialFragment.this).execute();
@@ -1318,6 +1330,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             DiagnosticSession.setSerialStatus("connected; firmware identified");
             DiagnosticSession.recordLog("USB", "GBxCart firmware identified: "
                     + GBxCartCommands.deviceName(port));
+            String identifiedProtocolId = GBxCartCommands.deviceProtocolId(port);
+            if (identifiedProtocolId != null) {
+                requireContext().getSharedPreferences(PREFS_USB_READER, Context.MODE_PRIVATE)
+                        .edit().putString(PREF_LAST_READER_PROTOCOL, identifiedProtocolId).apply();
+            }
             pendingUsbAction = PendingUsbAction.NONE;
             return true;
         } catch (SecurityException e) {

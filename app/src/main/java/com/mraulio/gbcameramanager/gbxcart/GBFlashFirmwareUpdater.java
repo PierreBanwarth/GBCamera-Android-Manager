@@ -218,13 +218,18 @@ public final class GBFlashFirmwareUpdater {
             while (got == 0 && System.currentTimeMillis() < deadline) {
                 got = currentPort.read(ack, (int) Math.max(1, deadline - System.currentTimeMillis()));
             }
-            if (got != 1 || ack[0] != 0x01) {
-                throw new IOException("Reader did not acknowledge the bootloader reset");
-            }
-            try {
-                currentPort.write(new byte[] {0x01}, READ_TIMEOUT_MS);
-            } catch (IOException ignored) {
-                // the link drops as soon as the bootloader takes over
+            if (got == 1 && ack[0] == 0x01) {
+                try {
+                    currentPort.write(new byte[] {0x01}, READ_TIMEOUT_MS);
+                } catch (IOException ignored) {
+                    // the link drops as soon as the bootloader takes over
+                }
+                safe.onProgress("Bootloader mode entered", -1);
+            } else {
+                // an interrupted update can leave the reader in bootloader mode already:
+                // no ACK then, but the query below will confirm the bootloader is alive
+                Log.w(TAG, "No bootloader ACK; assuming the reader is already in bootloader mode");
+                safe.onProgress("Reader already in bootloader mode", -1);
             }
             currentPort.close();
         }
