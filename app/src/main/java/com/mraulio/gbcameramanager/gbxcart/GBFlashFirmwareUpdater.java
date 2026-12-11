@@ -12,6 +12,8 @@ import android.os.Looper;
 import android.app.PendingIntent;
 import android.util.Log;
 
+import androidx.media3.common.util.UnstableApi;
+
 import androidx.core.content.ContextCompat;
 
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
@@ -37,6 +39,7 @@ import java.util.concurrent.TimeUnit;
  * the page size, flash fw.bin page by page with 0x24 packets, then finalize with
  * 0x23 carrying the CRC16 of the whole image.
  */
+@UnstableApi
 public final class GBFlashFirmwareUpdater {
 
     private static final String TAG = "GBFlashFwUpdate";
@@ -195,18 +198,11 @@ public final class GBFlashFirmwareUpdater {
         if (!awaitPermission(context, manager, device)) {
             throw new IOException("USB permission for the bootloader was not granted");
         }
-        List<UsbSerialDriver> drivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
-        for (UsbSerialDriver driver : drivers) {
-            if (driver.getDevice().getDeviceId() != device.getDeviceId()) continue;
-            if (driver.getPorts().isEmpty()) continue;
-            UsbSerialPort port = driver.getPorts().get(0);
-            android.hardware.usb.UsbDeviceConnection connection = manager.openDevice(device);
-            if (connection == null) throw new IOException("Could not open bootloader device");
-            port.open(connection);
-            port.setParameters(BOOTLOADER_BAUD, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-            return port;
-        }
-        throw new IOException("No serial driver for the bootloader device");
+        // CH340 clones reject the stock init #1 (0xEC); the tolerant wrapper used by the
+        // rest of the app accepts it, the plain prober driver would throw here
+        UsbSerialPort port = com.mraulio.gbcameramanager.ui.usbserial.CameraUsbDevices.openCh34xPort(manager, device);
+        port.setParameters(BOOTLOADER_BAUD, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+        return port;
     }
 
     /**

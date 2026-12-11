@@ -13,6 +13,7 @@ import com.hoho.android.usbserial.driver.CdcAcmSerialDriver;
 import com.hoho.android.usbserial.driver.Ch34xSerialDriver;
 import com.hoho.android.usbserial.driver.ProbeTable;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
+import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 
 import java.util.ArrayList;
@@ -113,6 +114,26 @@ public final class CameraUsbDevices {
             readerProbeTableExtended = true;
         }
         return new UsbSerialProber(probeTable).findAllDrivers(manager);
+    }
+
+    /**
+     * Opens the CH340 port of {@code device} with the clone-tolerant initialization the app
+     * uses everywhere (CompatibleCh34xSerialPort accepts the 0xEC init #1 status of CH340
+     * clones). Needed by the GBFlash bootloader flasher, which cannot use the plain driver.
+     */
+    public static UsbSerialPort openCh34xPort(UsbManager manager, UsbDevice device) throws java.io.IOException {
+        for (UsbSerialDriver driver : findAllDrivers(manager)) {
+            if (!(driver instanceof Ch34xSerialDriver)
+                    || driver.getDevice().getDeviceId() != device.getDeviceId()) continue;
+            android.hardware.usb.UsbDeviceConnection connection = manager.openDevice(device);
+            if (connection == null) {
+                throw new java.io.IOException("Could not open " + device.getDeviceName());
+            }
+            UsbSerialPort port = new CompatibleCh34xSerialPort((Ch34xSerialDriver) driver, device, 0);
+            port.open(connection);
+            return port;
+        }
+        throw new java.io.IOException("No CH34x driver for " + device.getDeviceName());
     }
 
     /** API 33+ typed getParcelableExtra; falls back to the deprecated untyped call below. */
