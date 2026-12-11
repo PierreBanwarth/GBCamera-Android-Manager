@@ -646,6 +646,17 @@
                         android:layout_width="92dp"
                         android:layout_height="36dp"
                         android:contentDescription="@string/live_camera_edge" />
+                    <Button
+                        android:id="@+id/btnFirmwareUpdateLive"
+                        android:layout_width="wrap_content"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="8dp"
+                        android:backgroundTint="#B26A00"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/firmware_update_button"
+                        android:textColor="#FFFFFF"
+                        android:textSize="12sp"
+                        android:visibility="gone" />
                 </LinearLayout>
             </HorizontalScrollView>
 

@@ -185,6 +185,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     TextView tvMode;
     public static Button btnSave, btnReadRomName, btnReadRam, btnFullRom, btnPrintBanner, btnAddImages, btnDelSav, btnDecode, btnDelete, btnReadPicNRec;
     static Button btnFirmwareUpdate;
+    static Button btnFirmwareUpdateLive;
     Button btnGbxCartLiveCamera;
     Button btnSaveGbxCartLiveCameraFrame;
     Button btnRecordGbxCartLiveCamera;
@@ -499,6 +500,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnReadPicNRec = view.findViewById(R.id.btnReadPicNRec);
         btnFirmwareUpdate = view.findViewById(R.id.btnFirmwareUpdate);
         btnFirmwareUpdate.setOnClickListener(v -> confirmFirmwareUpdate());
+        btnFirmwareUpdateLive = view.findViewById(R.id.btnFirmwareUpdateLive);
+        btnFirmwareUpdateLive.setOnClickListener(v -> confirmFirmwareUpdate());
 
         btnPrintBanner = view.findViewById(R.id.btnPrintBanner);
         btnAddImages = view.findViewById(R.id.btnAddImages);
@@ -1162,8 +1165,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void updateFirmwareUpdateButtonVisibility() {
-        if (btnFirmwareUpdate == null || !isAdded()) return;
-        btnFirmwareUpdate.setVisibility(isFirmwareUpdateAvailable() ? View.VISIBLE : View.GONE);
+        if (!isAdded()) return;
+        int visibility = isFirmwareUpdateAvailable() ? View.VISIBLE : View.GONE;
+        if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(visibility);
+        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(visibility);
     }
 
     private void confirmFirmwareUpdate() {
@@ -1189,6 +1194,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             usbIoManager.stop();
         }
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
+        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
         new AppTask<Void, Void, Boolean>() {
             @Override
             protected Boolean doInBackground(Void... params) {
@@ -1558,6 +1564,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             rbGroup.setVisibility(View.GONE);
             btnPrintBanner.setVisibility(View.VISIBLE);
             if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
+            if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
             connect();
             port.setDTR(true);
             port.setRTS(true);
@@ -1588,7 +1595,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         spSaveType.setVisibility(View.VISIBLE);
         btnReadRomName.setVisibility(View.VISIBLE);
         btnGbxCartLiveCamera.setVisibility(View.VISIBLE);
-        btnFirmwareUpdate.setVisibility(View.GONE);
+        if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
+        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
     }
 
     private void picNRecMode() {
@@ -1606,6 +1614,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnReadRam.setVisibility(View.GONE);
         btnReadRomName.setVisibility(View.GONE);
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
+        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
         btnFullRom.setVisibility(View.GONE);
         btnGbxCartLiveCamera.setVisibility(View.GONE);
         spSaveType.setVisibility(View.GONE);
@@ -1632,6 +1641,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnReadRam.setVisibility(View.GONE);
         btnReadRomName.setVisibility(View.GONE);
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
+        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
         btnFullRom.setVisibility(View.GONE);
         btnGbxCartLiveCamera.setVisibility(View.GONE);
         btnReadPicNRec.setVisibility(View.GONE);
