@@ -171,6 +171,7 @@ public final class GBFlashFirmwareUpdater {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
             PendingIntent intent = PendingIntent.getBroadcast(context, device.getDeviceId(),
                     new Intent(FW_PERMISSION_ACTION).setPackage(context.getPackageName()), flags);
+            Log.i(TAG, "Requesting USB permission for the bootloader (dialog shown)");
             manager.requestPermission(device, intent);
             return latch.await(60, TimeUnit.SECONDS) && manager.hasPermission(device);
         } finally {
@@ -179,6 +180,7 @@ public final class GBFlashFirmwareUpdater {
     }
 
     private static UsbSerialPort openBootloaderPort(Context context, UsbManager manager, UsbDevice device) throws Exception {
+        Log.i(TAG, "Opening bootloader port on " + device.getDeviceName());
         if (!awaitPermission(context, manager, device)) {
             throw new IOException("USB permission for the bootloader was not granted");
         }
@@ -248,6 +250,7 @@ public final class GBFlashFirmwareUpdater {
         UsbSerialPort port = openBootloaderPort(context, manager, device);
         try {
             byte[] query = packPacket(1, CMD_QUERY, new byte[0]);
+            Log.i(TAG, "Sending bootloader query (0x21)...");
             Packet info = null;
             long queryDeadline = System.currentTimeMillis() + 10_000;
             while (System.currentTimeMillis() < queryDeadline) {
@@ -273,6 +276,8 @@ public final class GBFlashFirmwareUpdater {
             Log.i(TAG, "Bootloader ready: pageSize=" + pageSize);
 
             int numPackets = (firmware.length + pageSize - 1) / pageSize;
+            Log.i(TAG, "Query OK: programSize=" + (((info.payload[3] & 0xFF) << 8) | (info.payload[4] & 0xFF))
+                    + " pageSize=" + pageSize + " packets=" + numPackets);
             safe.onProgress("Flashing firmware (do not unplug the reader)...", 0);
             int seq = 2;
             int packetIndex = 1;

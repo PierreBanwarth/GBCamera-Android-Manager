@@ -248,6 +248,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private boolean usbReceiverRegistered = false;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private boolean connectionAttemptInProgress = false;
+    volatile boolean firmwareUpdateInProgress = false;
     private int usbPermissionVisibilityRetries;
     private boolean openCameraOnStart;
     private LiveCameraPreferences livePreferences;
@@ -1180,6 +1181,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void runFirmwareUpdate() {
+        firmwareUpdateInProgress = true;
+        stopGbxCartLiveCamera(false);
         final UsbSerialPort targetPort = port;
         final UsbManager usbManager = (UsbManager) requireContext().getSystemService(Context.USB_SERVICE);
         if (usbIoManager != null) {
@@ -1205,16 +1208,26 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
             @Override
             protected void onPostExecute(Boolean success) {
+                firmwareUpdateInProgress = false;
                 if (!isAdded()) return;
                 Toast.makeText(getContext(),
                         Boolean.TRUE.equals(success)
                                 ? R.string.firmware_update_success : R.string.firmware_update_failed,
                         Toast.LENGTH_LONG).show();
             }
+
+            @Override
+            protected void onError(Throwable throwable) {
+                firmwareUpdateInProgress = false;
+            }
         }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private void ensureGbxConnection(PendingUsbAction actionOnPermission, Runnable onSuccess, Runnable onFailure) {
+        if (firmwareUpdateInProgress) {
+            Log.w("UsbSerial", "Firmware update in progress; ignoring " + actionOnPermission);
+            return;
+        }
         if (connectionAttemptInProgress) {
             Log.w("UsbSerial", "A reader connection attempt is already running; ignoring " + actionOnPermission);
             return;
@@ -2099,6 +2112,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void scheduleCameraRetry(String reason) {
+        if (firmwareUpdateInProgress) return;
         if (!cameraWanted || !isResumed() || getView() == null) return;
         UsbManager usbManager = (UsbManager) requireContext().getSystemService(Context.USB_SERVICE);
         if (!CameraUsbDevices.hasCandidate(usbManager)) {
