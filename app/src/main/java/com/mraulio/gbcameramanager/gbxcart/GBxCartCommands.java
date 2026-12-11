@@ -1583,6 +1583,12 @@ public class GBxCartCommands {
         }
     }
 
+    /** True when this port runs the GBFlash firmware (bootloader update is possible). */
+    public static boolean isGbFlashPort(UsbSerialPort port) {
+        DeviceSession session = deviceSessionForPort(port);
+        return session != null && session.protocol.id().startsWith("gbflash");
+    }
+
     private static DeviceSession requireDeviceSession(UsbSerialPort port) throws IOException {
         DeviceSession session = deviceSessionForPort(port);
         if (session == null) {

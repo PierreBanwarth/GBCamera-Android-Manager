@@ -1,0 +1,368 @@
+package com.mraulio.gbcameramanager.gbxcart;
+
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.hardware.usb.UsbDevice;
+import android.hardware.usb.UsbManager;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.app.PendingIntent;
+import android.util.Log;
+
+import androidx.core.content.ContextCompat;
+
+import com.hoho.android.usbserial.driver.UsbSerialDriver;
+import com.hoho.android.usbserial.driver.UsbSerialPort;
+import com.hoho.android.usbserial.driver.UsbSerialProber;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * GBFlash bootloader firmware flasher, ported from the reference implementation
+ * (context/FlashGBX-master/FlashGBX/hw_GBFlash.py, class FirmwareUpdater).
+ *
+ * Flow: send BOOTLOADER_RESET (0xF1) on the app port, the device re-enumerates in
+ * bootloader mode (same CH340 VID:PID) at 2 Mbaud, answer the 0x21 query to learn
+ * the page size, flash fw.bin page by page with 0x24 packets, then finalize with
+ * 0x23 carrying the CRC16 of the whole image.
+ */
+public final class GBFlashFirmwareUpdater {
+
+    private static final String TAG = "GBFlashFwUpdate";
+    public static final String FIRMWARE_ASSET = "firmware/fw_GBFlash_L16.bin";
+
+    private static final int PACKET_INTRO = 0x48484A4A; // "HHJJ"
+    private static final int PACKET_OUTRO = 0x4A4A4848; // "JJHH"
+    private static final int CMD_QUERY = 0x21;
+    private static final int CMD_WRITE_PAGE = 0x24;
+    private static final int CMD_FINALIZE = 0x23;
+    private static final int BOOTLOADER_RESET = 0xF1;
+    private static final int BOOTLOADER_BAUD = 2000000;
+    private static final String FW_PERMISSION_ACTION = "com.mraulio.gbcameramanager.FIRMWARE_USB_PERMISSION";
+    private static final int READ_TIMEOUT_MS = 5000;
+    private static final int MAX_PAGE_RETRIES = 5;
+
+    private static final int[] CRC_TABLE = {
+            0x0000, 0xCC01, 0xD801, 0x1400, 0xF001, 0x3C00, 0x2800, 0xE401,
+            0xA001, 0x6C00, 0x7800, 0xB401, 0x5000, 0x9C01, 0x8801, 0x4400,
+    };
+
+    public interface ProgressListener {
+        void onProgress(String message, int percent);
+    }
+
+    private GBFlashFirmwareUpdater() {
+    }
+
+    /** Same CRC16 as the GBFlash bootloader (hw_GBFlash.FirmwareUpdater.CRC16). */
+    public static int crc16(byte[] data) {
+        int crc = 0xFFFF;
+        for (byte b : data) {
+            int ch = b & 0xFF;
+            crc = (CRC_TABLE[(ch ^ crc) & 0x0F] ^ (crc >> 4)) & 0xFFFF;
+            crc = (CRC_TABLE[((ch >> 4) ^ crc) & 0x0F] ^ (crc >> 4)) & 0xFFFF;
+        }
+        return crc;
+    }
+
+    /** Bootloader packet: >IBHHH intro/sender/seq/command/payload_len + payload + >I outro, padded to even. */
+    public static byte[] packPacket(int seqNo, int command, byte[] payload) {
+        ByteBuffer bb = ByteBuffer.allocate(11 + payload.length + 4 + 1).order(ByteOrder.BIG_ENDIAN);
+        bb.putInt(PACKET_INTRO);
+        bb.put((byte) 0); // sender
+        bb.putShort((short) seqNo);
+        bb.putShort((short) command);
+        bb.putShort((short) payload.length);
+        bb.put(payload);
+        bb.putInt(PACKET_OUTRO);
+        if (bb.position() % 2 == 1) bb.put((byte) 0);
+        byte[] out = new byte[bb.position()];
+        bb.flip();
+        bb.get(out);
+        return out;
+    }
+
+    public static byte[] loadFirmware(Context context) throws IOException {
+        try (InputStream in = context.getAssets().open(FIRMWARE_ASSET)) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int read;
+            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
+            return out.toByteArray();
+        }
+    }
+
+    private static final class Packet {
+        final int seq;
+        final int command;
+        final byte[] payload;
+
+        Packet(int seq, int command, byte[] payload) {
+            this.seq = seq;
+            this.command = command;
+            this.payload = payload;
+        }
+    }
+
+    private static byte[] readFully(UsbSerialPort port, int length, long deadline) throws IOException {
+        byte[] out = new byte[length];
+        int offset = 0;
+        while (offset < length) {
+            long remaining = deadline - System.currentTimeMillis();
+            if (remaining <= 0) throw new IOException("Bootloader read timeout");
+            byte[] chunk = new byte[length - offset];
+            int n = port.read(chunk, (int) Math.max(1, remaining));
+            if (n <= 0) continue;
+            System.arraycopy(chunk, 0, out, offset, n);
+            offset += n;
+        }
+        return out;
+    }
+
+    private static Packet readPacket(UsbSerialPort port) throws IOException {
+        long deadline = System.currentTimeMillis() + READ_TIMEOUT_MS;
+        byte[] header = readFully(port, 11, deadline);
+        ByteBuffer bb = ByteBuffer.wrap(header).order(ByteOrder.BIG_ENDIAN);
+        int intro = bb.getInt();
+        bb.get(); // sender
+        int seq = bb.getShort() & 0xFFFF;
+        int command = bb.getShort() & 0xFFFF;
+        int payloadLen = bb.getShort() & 0xFFFF;
+        if (intro != PACKET_INTRO) {
+            throw new IOException("Bad bootloader packet intro 0x" + Integer.toHexString(intro));
+        }
+        byte[] payload = payloadLen > 0 ? readFully(port, payloadLen, deadline) : new byte[0];
+        readFully(port, 4, deadline); // outro
+        return new Packet(seq, command, payload);
+    }
+
+    private static UsbDevice findCh34xDevice(UsbManager manager) {
+        for (UsbDevice device : manager.getDeviceList().values()) {
+            if (ReaderProtocols.isCh34x(device.getVendorId(), device.getProductId())) return device;
+        }
+        return null;
+    }
+
+    private static boolean awaitPermission(Context context, UsbManager manager, UsbDevice device) throws InterruptedException {
+        if (manager.hasPermission(device)) return true;
+        CountDownLatch latch = new CountDownLatch(1);
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context c, Intent intent) {
+                if (!FW_PERMISSION_ACTION.equals(intent.getAction())) return;
+                UsbDevice extra = intent.getParcelableExtra(UsbManager.EXTRA_DEVICE);
+                if (extra != null && extra.getDeviceId() == device.getDeviceId()) latch.countDown();
+            }
+        };
+        ContextCompat.registerReceiver(context, receiver, new IntentFilter(FW_PERMISSION_ACTION),
+                ContextCompat.RECEIVER_NOT_EXPORTED);
+        try {
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) flags |= PendingIntent.FLAG_MUTABLE;
+            PendingIntent intent = PendingIntent.getBroadcast(context, device.getDeviceId(),
+                    new Intent(FW_PERMISSION_ACTION).setPackage(context.getPackageName()), flags);
+            manager.requestPermission(device, intent);
+            return latch.await(60, TimeUnit.SECONDS) && manager.hasPermission(device);
+        } finally {
+            context.unregisterReceiver(receiver);
+        }
+    }
+
+    private static UsbSerialPort openBootloaderPort(Context context, UsbManager manager, UsbDevice device) throws Exception {
+        if (!awaitPermission(context, manager, device)) {
+            throw new IOException("USB permission for the bootloader was not granted");
+        }
+        List<UsbSerialDriver> drivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
+        for (UsbSerialDriver driver : drivers) {
+            if (driver.getDevice().getDeviceId() != device.getDeviceId()) continue;
+            if (driver.getPorts().isEmpty()) continue;
+            UsbSerialPort port = driver.getPorts().get(0);
+            android.hardware.usb.UsbDeviceConnection connection = manager.openDevice(device);
+            if (connection == null) throw new IOException("Could not open bootloader device");
+            port.open(connection);
+            port.setParameters(BOOTLOADER_BAUD, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+            return port;
+        }
+        throw new IOException("No serial driver for the bootloader device");
+    }
+
+    /**
+     * Flashes the bundled firmware onto the GBFlash attached to the phone.
+     * Must be called off the UI thread. Closes {@code currentPort} (the app session
+     * is dropped; the reader re-enumerates in bootloader mode and back).
+     */
+    public static void updateFirmware(Context context, UsbManager manager, UsbSerialPort currentPort,
+                                      byte[] firmware, ProgressListener listener) throws Exception {
+        Handler main = new Handler(Looper.getMainLooper());
+        ProgressListener safe = (message, percent) -> {
+            Log.i(TAG, message + (percent >= 0 ? " " + percent + "%" : ""));
+            main.post(() -> listener.onProgress(message, percent));
+        };
+
+        safe.onProgress("Requesting bootloader mode...", -1);
+        if (currentPort != null && currentPort.isOpen()) {
+            currentPort.write(new byte[] {(byte) BOOTLOADER_RESET}, READ_TIMEOUT_MS);
+            byte[] ack = new byte[1];
+            long deadline = System.currentTimeMillis() + READ_TIMEOUT_MS;
+            int got = 0;
+            while (got == 0 && System.currentTimeMillis() < deadline) {
+                got = currentPort.read(ack, (int) Math.max(1, deadline - System.currentTimeMillis()));
+            }
+            if (got != 1 || ack[0] != 0x01) {
+                throw new IOException("Reader did not acknowledge the bootloader reset");
+            }
+            try {
+                currentPort.write(new byte[] {0x01}, READ_TIMEOUT_MS);
+            } catch (IOException ignored) {
+                // the link drops as soon as the bootloader takes over
+            }
+            currentPort.close();
+        }
+        Thread.sleep(250);
+
+        safe.onProgress("Waiting for the bootloader...", -1);
+        UsbDevice device = null;
+        long findDeadline = System.currentTimeMillis() + 10_000;
+        while (System.currentTimeMillis() < findDeadline) {
+            device = findCh34xDevice(manager);
+            if (device != null) break;
+            Thread.sleep(100);
+        }
+        if (device == null) throw new IOException("Bootloader device did not re-enumerate");
+
+        UsbSerialPort port = openBootloaderPort(context, manager, device);
+        try {
+            byte[] query = packPacket(1, CMD_QUERY, new byte[0]);
+            Packet info = null;
+            long queryDeadline = System.currentTimeMillis() + 10_000;
+            while (System.currentTimeMillis() < queryDeadline) {
+                port.write(query, READ_TIMEOUT_MS);
+                Thread.sleep(100);
+                purge(port);
+                port.write(query, READ_TIMEOUT_MS);
+                try {
+                    Packet response = readPacket(port);
+                    if (response.seq == 1 && response.command == CMD_QUERY
+                            && response.payload.length >= 9
+                            && response.payload[1] == 0x00 && response.payload[2] == 0x03) {
+                        info = response;
+                        break;
+                    }
+                } catch (IOException retry) {
+                    Thread.sleep(100);
+                }
+            }
+            if (info == null) throw new IOException("Bootloader did not answer the query");
+            int pageSize = ((info.payload[7] & 0xFF) << 8) | (info.payload[8] & 0xFF);
+            if (pageSize <= 0) throw new IOException("Bootloader reported page size 0");
+            Log.i(TAG, "Bootloader ready: pageSize=" + pageSize);
+
+            int numPackets = (firmware.length + pageSize - 1) / pageSize;
+            safe.onProgress("Flashing firmware (do not unplug the reader)...", 0);
+            int seq = 2;
+            int packetIndex = 1;
+            int pos = 0;
+            while (pos < numPackets) {
+                int len = Math.min(pageSize, firmware.length - pos * pageSize);
+                byte[] chunk = new byte[len];
+                System.arraycopy(firmware, pos * pageSize, chunk, 0, len);
+                ByteBuffer payload = ByteBuffer.allocate(4 + len + 2).order(ByteOrder.BIG_ENDIAN);
+                payload.putShort((short) packetIndex);
+                payload.putShort((short) len);
+                payload.put(chunk);
+                payload.putShort((short) crc16(chunk));
+                port.write(packPacket(seq, CMD_WRITE_PAGE, payload.array()), READ_TIMEOUT_MS);
+                Packet response;
+                try {
+                    response = readPacket(port);
+                } catch (IOException e) {
+                    if (retryPage(port, seq, packetIndex, payload.array())) {
+                        pos++;
+                        seq++;
+                        packetIndex++;
+                        safe.onProgress("Flashing firmware (do not unplug the reader)...",
+                                packetIndex * 100 / numPackets);
+                        continue;
+                    }
+                    throw e;
+                }
+                boolean ok = response.seq == seq && response.command == CMD_WRITE_PAGE
+                        && response.payload.length >= 3
+                        && ((response.payload[0] & 0xFF) << 8 | (response.payload[1] & 0xFF)) == packetIndex
+                        && response.payload[2] == 0x01;
+                if (!ok) {
+                    if (retryPage(port, seq, packetIndex, payload.array())) {
+                        pos++;
+                        seq++;
+                        packetIndex++;
+                        safe.onProgress("Flashing firmware (do not unplug the reader)...",
+                                packetIndex * 100 / numPackets);
+                        continue;
+                    }
+                    throw new IOException("Bootloader rejected page " + packetIndex);
+                }
+                pos++;
+                seq++;
+                packetIndex++;
+                safe.onProgress("Flashing firmware (do not unplug the reader)...",
+                        packetIndex * 100 / numPackets);
+            }
+
+            int fwCrc = crc16(firmware);
+            ByteBuffer fin = ByteBuffer.allocate(4).order(ByteOrder.BIG_ENDIAN);
+            fin.putShort((short) fwCrc);
+            fin.putShort((short) (~fwCrc & 0xFFFF));
+            port.write(packPacket(seq, CMD_FINALIZE, fin.array()), READ_TIMEOUT_MS);
+            Packet done = readPacket(port);
+            if (done.seq != seq || done.command != CMD_FINALIZE
+                    || done.payload.length < 1 || done.payload[0] != 0x01) {
+                throw new IOException("Firmware finalize was not confirmed");
+            }
+            safe.onProgress("Firmware update complete", 100);
+            Thread.sleep(800);
+        } finally {
+            try {
+                port.close();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
+    private static boolean retryPage(UsbSerialPort port, int seq, int packetIndex, byte[] payload) throws IOException {
+        for (int attempt = 0; attempt < MAX_PAGE_RETRIES; attempt++) {
+            try {
+                Thread.sleep(1000);
+                port.write(packPacket(seq, CMD_WRITE_PAGE, payload), READ_TIMEOUT_MS);
+                Packet response = readPacket(port);
+                if (response.seq == seq && response.command == CMD_WRITE_PAGE
+                        && response.payload.length >= 3
+                        && ((response.payload[0] & 0xFF) << 8 | (response.payload[1] & 0xFF)) == packetIndex
+                        && response.payload[2] == 0x01) {
+                    return true;
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        return false;
+    }
+
+    private static void purge(UsbSerialPort port) {
+        try {
+            byte[] trash = new byte[512];
+            while (port.read(trash, 50) > 0) {
+                // drain
+            }
+        } catch (IOException ignored) {
+        }
+    }
+}

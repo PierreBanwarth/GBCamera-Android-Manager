@@ -148,6 +148,16 @@
                 android:textSize="15sp"
                 android:visibility="gone"></Button>
 
+            <Button
+                android:id="@+id/btnFirmwareUpdate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="5dp"
+                android:backgroundTint="#B26A00"
+                android:text="@string/firmware_update_button"
+                android:textSize="15sp"
+                android:visibility="gone"></Button>
+
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

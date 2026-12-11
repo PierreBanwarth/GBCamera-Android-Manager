@@ -688,4 +688,11 @@ App will close now.</string>
     <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
     <string name="usb_readers_detected">%1$d compatible reader(s) detected: %2$s</string>
     <string name="usb_reader_selected">USB reader selected: %1$s</string>
+    <string name="firmware_update_button">Update firmware</string>
+    <string name="firmware_update_confirm_title">Update reader firmware?</string>
+    <string name="firmware_update_confirm_message">This flashes the bundled GBFlash firmware (L16) onto the reader. Do not unplug the reader or close the app during the update. The USB permission dialog may appear.</string>
+    <string name="firmware_update_start">Update</string>
+    <string name="firmware_update_success">Firmware updated. Reconnect the live camera to use it.</string>
+    <string name="firmware_update_failed">Firmware update failed:</string>
+    <string name="firmware_update_not_gbflash">Firmware update is only available on a GBFlash reader.</string>
 </resources>

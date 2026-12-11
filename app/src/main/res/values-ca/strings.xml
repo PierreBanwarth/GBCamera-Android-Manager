@@ -307,4 +307,11 @@
     <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
     <string name="usb_readers_detected">%1$d lector(s) compatible(s) detectat(s): %2$s</string>
     <string name="usb_reader_selected">Lector USB seleccionat: %1$s</string>
+    <string name="firmware_update_button">Actualitza el firmware</string>
+    <string name="firmware_update_confirm_title">Vols actualitzar el firmware del lector?</string>
+    <string name="firmware_update_confirm_message">Es flaixarà el firmware GBFlash inclòs (L16) al lector. No desconnectis el lector ni tancis l\'aplicació durant l\'actualització. Pot aparèixer el diàleg de permís USB.</string>
+    <string name="firmware_update_start">Actualitza</string>
+    <string name="firmware_update_success">Firmware actualitzat. Torna a connectar la càmera en directe per utilitzar-la.</string>
+    <string name="firmware_update_failed">Ha fallat l\'actualització del firmware:</string>
+    <string name="firmware_update_not_gbflash">L\'actualització de firmware només està disponible en un lector GBFlash.</string>
 </resources>

@@ -307,4 +307,11 @@
     <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
     <string name="usb_readers_detected">%1$d kompatible(s) Lesegerät(e) erkannt: %2$s</string>
     <string name="usb_reader_selected">USB-Lesegerät ausgewählt: %1$s</string>
+    <string name="firmware_update_button">Firmware aktualisieren</string>
+    <string name="firmware_update_confirm_title">Reader-Firmware aktualisieren?</string>
+    <string name="firmware_update_confirm_message">Die gebündelte GBFlash-Firmware (L16) wird auf den Reader geflasht. Ziehen Sie den Reader während der Aktualisierung nicht ab und schließen Sie die App nicht. Der USB-Berechtigungsdialog kann erscheinen.</string>
+    <string name="firmware_update_start">Aktualisieren</string>
+    <string name="firmware_update_success">Firmware aktualisiert. Verbinden Sie die Live-Kamera erneut, um sie zu verwenden.</string>
+    <string name="firmware_update_failed">Firmware-Aktualisierung fehlgeschlagen:</string>
+    <string name="firmware_update_not_gbflash">Die Firmware-Aktualisierung ist nur mit einem GBFlash-Reader verfügbar.</string>
 </resources>

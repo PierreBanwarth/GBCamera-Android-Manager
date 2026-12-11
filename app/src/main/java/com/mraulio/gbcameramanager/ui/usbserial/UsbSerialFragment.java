@@ -93,6 +93,7 @@ import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.gameboycameralib.constants.IndexedPalette;
 import com.mraulio.gbcameramanager.gameboycameralib.saveExtractor.SaveImageExtractor;
 import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
+import com.mraulio.gbcameramanager.gbxcart.GBFlashFirmwareUpdater;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.gbxcart.LiveEffect;
 import com.mraulio.gbcameramanager.gbxcart.LiveExposureFormat;
@@ -182,6 +183,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     TextView tvMode;
     public static Button btnSave, btnReadRomName, btnReadRam, btnFullRom, btnPrintBanner, btnAddImages, btnDelSav, btnDecode, btnDelete, btnReadPicNRec;
+    static Button btnFirmwareUpdate;
     Button btnGbxCartLiveCamera;
     Button btnSaveGbxCartLiveCameraFrame;
     Button btnRecordGbxCartLiveCamera;
@@ -493,6 +495,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnReadRomName = view.findViewById(R.id.btnReadRom);
         btnReadRam = view.findViewById(R.id.btnReadRam);
         btnReadPicNRec = view.findViewById(R.id.btnReadPicNRec);
+        btnFirmwareUpdate = view.findViewById(R.id.btnFirmwareUpdate);
+        btnFirmwareUpdate.setOnClickListener(v -> confirmFirmwareUpdate());
 
         btnPrintBanner = view.findViewById(R.id.btnPrintBanner);
         btnAddImages = view.findViewById(R.id.btnAddImages);
@@ -1142,6 +1146,62 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
+    private void updateFirmwareUpdateButtonVisibility() {
+        if (btnFirmwareUpdate == null || !isAdded()) return;
+        btnFirmwareUpdate.setVisibility(
+                port != null && port.isOpen() && GBxCartCommands.isGbFlashPort(port)
+                        ? View.VISIBLE : View.GONE);
+    }
+
+    private void confirmFirmwareUpdate() {
+        Context context = getContext();
+        if (context == null || port == null || !port.isOpen() || !GBxCartCommands.isGbFlashPort(port)) {
+            Toast.makeText(context, R.string.firmware_update_not_gbflash, Toast.LENGTH_LONG).show();
+            return;
+        }
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.firmware_update_confirm_title)
+                .setMessage(R.string.firmware_update_confirm_message)
+                .setPositiveButton(R.string.firmware_update_start, (dialog, which) -> runFirmwareUpdate())
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
+    }
+
+    private void runFirmwareUpdate() {
+        final UsbSerialPort targetPort = port;
+        final UsbManager usbManager = (UsbManager) requireContext().getSystemService(Context.USB_SERVICE);
+        if (usbIoManager != null) {
+            usbIoManager.stop();
+        }
+        if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
+        new AppTask<Void, Void, Boolean>() {
+            @Override
+            protected Boolean doInBackground(Void... params) {
+                try {
+                    byte[] firmware = GBFlashFirmwareUpdater.loadFirmware(requireContext());
+                    GBFlashFirmwareUpdater.updateFirmware(requireContext(), usbManager, targetPort, firmware,
+                            (message, percent) -> ui(() -> tv.append("\n" + message
+                                    + (percent >= 0 ? " " + percent + "%" : ""))));
+                    return true;
+                } catch (Exception e) {
+                    DiagnosticSession.recordException("Firmware update", e);
+                    final String detail = e.getMessage() == null ? e.toString() : e.getMessage();
+                    ui(() -> tv.append("\n" + getString(R.string.firmware_update_failed) + " " + detail));
+                    return false;
+                }
+            }
+
+            @Override
+            protected void onPostExecute(Boolean success) {
+                if (!isAdded()) return;
+                Toast.makeText(getContext(),
+                        Boolean.TRUE.equals(success)
+                                ? R.string.firmware_update_success : R.string.firmware_update_failed,
+                        Toast.LENGTH_LONG).show();
+            }
+        }.bindToLifecycle(UsbSerialFragment.this).execute();
+    }
+
     private void ensureGbxConnection(PendingUsbAction actionOnPermission, Runnable onSuccess, Runnable onFailure) {
         if (connectionAttemptInProgress) {
             Log.w("UsbSerial", "A reader connection attempt is already running; ignoring " + actionOnPermission);
@@ -1164,8 +1224,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 connectionAttemptInProgress = false;
                 if (!isAdded()) return;
                 if (Boolean.TRUE.equals(connected)) {
+                    updateFirmwareUpdateButtonVisibility();
                     onSuccess.run();
                 } else {
+                    if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
                     onFailure.run();
                 }
             }
@@ -1175,6 +1237,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 connectionAttemptInProgress = false;
                 DiagnosticSession.recordException("GBxCart connection", throwable);
                 DiagnosticSession.setSerialStatus("connection failed");
+                if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
                 if (isAdded()) onFailure.run();
             }
         }.bindToLifecycle(UsbSerialFragment.this).execute();
@@ -1461,6 +1524,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             tvMode.setText(getString(R.string.print_mode));
             rbGroup.setVisibility(View.GONE);
             btnPrintBanner.setVisibility(View.VISIBLE);
+            if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
             connect();
             port.setDTR(true);
             port.setRTS(true);
@@ -1491,6 +1555,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         spSaveType.setVisibility(View.VISIBLE);
         btnReadRomName.setVisibility(View.VISIBLE);
         btnGbxCartLiveCamera.setVisibility(View.VISIBLE);
+        btnFirmwareUpdate.setVisibility(View.GONE);
     }
 
     private void picNRecMode() {
@@ -1507,6 +1572,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         layoutPicNRecControls.setVisibility(View.VISIBLE);
         btnReadRam.setVisibility(View.GONE);
         btnReadRomName.setVisibility(View.GONE);
+        if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
         btnFullRom.setVisibility(View.GONE);
         btnGbxCartLiveCamera.setVisibility(View.GONE);
         spSaveType.setVisibility(View.GONE);
@@ -1532,6 +1598,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         layoutPicoGbSerialControls.setVisibility(View.VISIBLE);
         btnReadRam.setVisibility(View.GONE);
         btnReadRomName.setVisibility(View.GONE);
+        if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
         btnFullRom.setVisibility(View.GONE);
         btnGbxCartLiveCamera.setVisibility(View.GONE);
         btnReadPicNRec.setVisibility(View.GONE);
