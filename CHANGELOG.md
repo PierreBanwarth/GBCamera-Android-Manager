@@ -31,6 +31,7 @@
 - Translate the 29 new USB/live-camera/print strings in fr, es, de, pt-rBR and ca.
 - Preserve mUri, mOpenedFromUsb, openedFromFile and autoCameraOnLaunch across activity recreation (onSaveInstanceState), make navigationView an instance field (updateNavigationView is now called via requireActivity()), and clear StaticValues.fab + dismiss the load dialog in onDestroy so no view/activity leaks through statics.
 - AppTask gains bindToLifecycle(LifecycleOwner): every task launched from UsbSerialFragment (14 sites) is cancelled when the fragment is destroyed, so no background USB work outlives the view.
+- Detect and list every compatible USB reader instead of silently taking the first one: CameraUsbDevices.findAllCandidates() enumerates all candidates, connect() prefers the reader remembered in SharedPreferences (new picker button next to the USB status dot lets the user choose among all enumerated serial devices and reconnects to the selected one), and multiple detections are logged to the diagnostics and the on-screen log.
 - :app:lintDebug now passes with zero errors: API-24-only calls replaced with API-23-safe equivalents, MediaExtractor flags translated to MediaCodec flags in LiveAudioVideoMuxer, back-press callback bound to the view lifecycle, TouchImageView extends AppCompatImageView, app:tint in layouts, @UnstableApi opt-in on the 25 media3-touching classes, and MissingTranslation/PropertyEscape disabled in the lint config.
 
 ## 1.5.8 - 2026-12-09
