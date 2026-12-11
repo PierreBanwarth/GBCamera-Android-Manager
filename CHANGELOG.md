@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- In-app GBFlash firmware update: when a GBFlash reader is connected, a "Update firmware" button flashes the bundled L16 firmware through the bootloader protocol ported from FlashGBX (`hw_GBFlash.FirmwareUpdater`): BOOTLOADER_RESET (0xF1) at 2 Mbaud, device re-enumeration, 0x21 query for the page size, page-by-page 0x24 writes with CRC16 and 1 s retry on mismatch, 0x23 finalize with the image CRC16; progress is shown in the USB log and a dedicated USB permission action is used so it never clashes with the camera permission flow. Firmware binary ships as `assets/firmware/fw_GBFlash_L16.bin` (39380 bytes, CRC16 0x3740); unit tests cover the CRC16 reference vector (0x4B37) and the packet framing. Strings translated in fr, es, de, pt-rBR, ca.
+
 ### Changed
 - Split the reader wire protocols into dedicated per-device classes (`gbxcart/ReaderProtocol` with `GbxCartRwProtocol`, `GBFlashProtocol`, `GameBubProtocol`, `JoeyJrProtocol`, `GenericLkProtocol`, resolved by `ReaderProtocols`), mirroring the hw_*.py variants of FlashGBX in `context/`; `GBxCartCommands` now delegates probe baud, CH34x sync, Joey Jr handshake, baud switch, GBxCart RW ACK transport, SRAM chunk sizes and live-camera compatibility to the resolved protocol, so every supported reader (GBFlash CDC/CH340, GBxCart RW, Game Bub, Joey Jr) works in live camera mode.
 - Align GBxCart RW ACK-transport negotiation with FlashGBX: only PCB 5/6 with LK firmware L16 (PCB 101 Mini stays raw), and Game Bub live camera also accepts the "E" firmware signature.
