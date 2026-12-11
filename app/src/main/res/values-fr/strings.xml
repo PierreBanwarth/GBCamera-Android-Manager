@@ -454,4 +454,13 @@
 %1$s</string>
     <string name="gbflash_rom_diagnostic">Diagnostic ROM GBFlash</string>
     <string name="error_restored_database">Erreur lors du chargement de la base restaurée</string>
+    <string name="usb_reader_picker_title">Sélectionner le lecteur USB</string>
+    <string name="usb_reader_type_camera">lecteur caméra</string>
+    <string name="usb_reader_type_other">autre périphérique USB série</string>
+    <string name="usb_reader_permission_ok">autorisation accordée</string>
+    <string name="usb_reader_permission_pending">autorisation requise</string>
+    <string name="usb_reader_current">actuel</string>
+    <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
+    <string name="usb_readers_detected">%1$d lecteur(s) compatible(s) détecté(s) : %2$s</string>
+    <string name="usb_reader_selected">Lecteur USB sélectionné : %1$s</string>
 </resources>

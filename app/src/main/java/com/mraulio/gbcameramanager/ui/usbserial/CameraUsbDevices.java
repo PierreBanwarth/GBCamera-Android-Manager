@@ -15,7 +15,9 @@ import com.hoho.android.usbserial.driver.ProbeTable;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @UnstableApi
 public final class CameraUsbDevices {
@@ -65,6 +67,21 @@ public final class CameraUsbDevices {
             }
         }
         return null;
+    }
+
+    public static List<UsbSerialDriver> findAllCandidates(List<UsbSerialDriver> drivers) {
+        List<UsbSerialDriver> candidates = new ArrayList<>();
+        for (UsbSerialDriver driver : drivers) {
+            if (isCandidate(driver.getDevice())) candidates.add(driver);
+        }
+        return candidates;
+    }
+
+    public static String describe(UsbSerialDriver driver) {
+        UsbDevice device = driver.getDevice();
+        return String.format(Locale.US, "%s VID=%04X PID=%04X %s",
+                driver.getClass().getSimpleName(), device.getVendorId(), device.getProductId(),
+                device.getDeviceName());
     }
 
     public static boolean shouldAutoOpen(boolean freshLauncher, boolean showingGallery) {

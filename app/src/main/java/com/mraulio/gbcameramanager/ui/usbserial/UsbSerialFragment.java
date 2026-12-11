@@ -143,6 +143,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     String romName = "";
     int numImagesAdded;
     private static final String ACTION_USB_PERMISSION = "com.mraulio.gbcameramanager.USB_PERMISSION";
+    private static final String PREFS_USB_READER = "UsbReader";
+    private static final String PREF_CAMERA_USB_DEVICE_NAME = "cameraUsbDeviceName";
     private static final int MAX_USB_PERMISSION_VISIBILITY_RETRIES = 20;
     private static final long PANORAMA_CALIBRATION_DURATION_MS = 3000L;
     boolean isRomExtracted;
@@ -398,6 +400,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         view.findViewById(R.id.btnLiveCameraDiagnosticReport)
             .setOnClickListener(v -> DiagnosticReportReview.show(requireContext()));
         view.findViewById(R.id.btnLiveCameraCopyJournal).setOnClickListener(v -> copyGbxDiagnostics());
+        view.findViewById(R.id.btnUsbReaderPicker).setOnClickListener(v -> showUsbReaderPicker());
         btnLiveCameraCopyDiagnostics.setOnClickListener(v -> copyGbxDiagnostics());
         GBxCartCommands.setDiagnosticListener(message -> tv.post(() -> {
             tv.append("\n" + message);
@@ -3182,7 +3185,27 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
             throw new IllegalStateException("No compatible GBFlash/GBxCart USB serial device found");
         }
-        UsbSerialDriver driver = CameraUsbDevices.findCandidate(availableDrivers);
+        List<UsbSerialDriver> candidates = CameraUsbDevices.findAllCandidates(availableDrivers);
+        UsbSerialDriver driver = null;
+        if (!candidates.isEmpty()) {
+            String remembered = rememberedCameraDeviceName(context);
+            driver = CameraUsbDevices.findCandidate(candidates, remembered);
+            if (driver == null) {
+                driver = candidates.get(0);
+            }
+            if (candidates.size() > 1) {
+                StringBuilder all = new StringBuilder();
+                for (UsbSerialDriver candidate : candidates) {
+                    if (all.length() > 0) all.append(", ");
+                    all.append(CameraUsbDevices.describe(candidate));
+                }
+                DiagnosticSession.recordLog("USB", candidates.size()
+                        + " compatible readers detected: " + all);
+                final int count = candidates.size();
+                final String summary = all.toString();
+                ui(() -> tv.append("\n" + getString(R.string.usb_readers_detected, count, summary)));
+            }
+        }
         if (driver == null) {
             driver = availableDrivers.get(0);
         }
@@ -3259,6 +3282,61 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
         //USE IN ARDUINO MODE ONLY
         usbIoManager = new SerialInputOutputManager(port, this);
+    }
+
+    private String rememberedCameraDeviceName(Context context) {
+        return context.getSharedPreferences(PREFS_USB_READER, Context.MODE_PRIVATE)
+                .getString(PREF_CAMERA_USB_DEVICE_NAME, null);
+    }
+
+    private void showUsbReaderPicker() {
+        Context context = getContext();
+        if (context == null || manager == null || !isAdded()) return;
+        List<UsbSerialDriver> drivers = CameraUsbDevices.findAllDrivers(manager);
+        if (drivers.isEmpty()) {
+            toast(context, getString(R.string.usb_no_reader_none));
+            return;
+        }
+        List<UsbSerialDriver> candidates = CameraUsbDevices.findAllCandidates(drivers);
+        final List<UsbSerialDriver> ordered = new ArrayList<>(candidates);
+        for (UsbSerialDriver driver : drivers) {
+            if (!ordered.contains(driver)) ordered.add(driver);
+        }
+        String remembered = rememberedCameraDeviceName(context);
+        String[] items = new String[ordered.size()];
+        for (int i = 0; i < ordered.size(); i++) {
+            UsbDevice device = ordered.get(i).getDevice();
+            String type = CameraUsbDevices.isCandidate(device)
+                    ? getString(R.string.usb_reader_type_camera)
+                    : getString(R.string.usb_reader_type_other);
+            String permission = manager.hasPermission(device)
+                    ? getString(R.string.usb_reader_permission_ok)
+                    : getString(R.string.usb_reader_permission_pending);
+            String current = remembered != null && remembered.equals(device.getDeviceName())
+                    ? " " + getString(R.string.usb_reader_current) : "";
+            items[i] = getString(R.string.usb_reader_item,
+                    CameraUsbDevices.describe(ordered.get(i)), type, permission, current);
+        }
+        new AlertDialog.Builder(context)
+                .setTitle(R.string.usb_reader_picker_title)
+                .setItems(items, (dialog, which) -> {
+                    UsbSerialDriver chosen = ordered.get(which);
+                    UsbDevice chosenDevice = chosen.getDevice();
+                    context.getSharedPreferences(PREFS_USB_READER, Context.MODE_PRIVATE)
+                            .edit()
+                            .putString(PREF_CAMERA_USB_DEVICE_NAME, chosenDevice.getDeviceName())
+                            .apply();
+                    DiagnosticSession.recordLog("USB", "Reader selected: " + CameraUsbDevices.describe(chosen));
+                    toast(context, getString(R.string.usb_reader_selected, items[which]));
+                    if (pendingPermissionDevice != null
+                            && !chosenDevice.getDeviceName().equals(pendingPermissionDevice.getDeviceName())) {
+                        // a different reader was chosen: drop the current connection and reconnect
+                        closeCurrentUsbConnection();
+                        ensureGbxConnection(PendingUsbAction.NONE, () -> {}, () -> {});
+                    }
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     private void requestUsbPermission(UsbDevice device) {

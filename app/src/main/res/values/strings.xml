@@ -679,4 +679,13 @@ App will close now.</string>
     <string name="image_exists">Image already exists</string>
 
 
+    <string name="usb_reader_picker_title">Select USB reader</string>
+    <string name="usb_reader_type_camera">camera reader</string>
+    <string name="usb_reader_type_other">other USB serial device</string>
+    <string name="usb_reader_permission_ok">permission granted</string>
+    <string name="usb_reader_permission_pending">permission needed</string>
+    <string name="usb_reader_current">current</string>
+    <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
+    <string name="usb_readers_detected">%1$d compatible reader(s) detected: %2$s</string>
+    <string name="usb_reader_selected">USB reader selected: %1$s</string>
 </resources>
