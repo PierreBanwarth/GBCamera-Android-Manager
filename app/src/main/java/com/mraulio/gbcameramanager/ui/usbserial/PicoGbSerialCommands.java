@@ -1,14 +1,17 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import android.view.View;
 
-import com.hoho.android.usbserial.driver.UsbSerialPort;
+import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
 import com.mraulio.gbcameramanager.utils.Utils;
 
@@ -19,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+@UnstableApi
 public class PicoGbSerialCommands {
     public static final int DEFAULT_BAUD_RATE = 115200;
     public static final int PICO_VENDOR_ID = 0xCAFE;
@@ -52,7 +56,7 @@ public class PicoGbSerialCommands {
         Arrays.fill(BLACK_TILE, (byte) 0xFF);
     }
 
-    public static void flushInput(UsbSerialPort port) {
+    public static void flushInput(SerialLink port) {
         byte[] buffer = new byte[256];
         long deadline = System.currentTimeMillis() + 300;
         while (System.currentTimeMillis() < deadline) {
@@ -65,7 +69,7 @@ public class PicoGbSerialCommands {
         }
     }
 
-    public static DeviceStatus readStatus(UsbSerialPort port) throws Exception {
+    public static DeviceStatus readStatus(SerialLink port) throws Exception {
         Frame frame = sendCommandForFrame(port, "STATUS", FRAME_STATUS);
         if (frame.payload.length < 16) throw new IllegalStateException("Status frame is too short");
         return new DeviceStatus(
@@ -77,11 +81,11 @@ public class PicoGbSerialCommands {
                 frame.payload[14] != 0);
     }
 
-    private static void clearDevice(UsbSerialPort port) throws Exception {
+    private static void clearDevice(SerialLink port) throws Exception {
         sendCommandForFrame(port, "CLEAR", FRAME_ACK);
     }
 
-    private static Frame getNextFrame(UsbSerialPort port) throws Exception {
+    private static Frame getNextFrame(SerialLink port) throws Exception {
         port.write("GET_NEXT\n".getBytes(StandardCharsets.US_ASCII), COMMAND_TIMEOUT_MS);
         while (true) {
             Frame frame = readFrame(port, COMMAND_TIMEOUT_MS);
@@ -91,7 +95,7 @@ public class PicoGbSerialCommands {
         }
     }
 
-    private static Frame sendCommandForFrame(UsbSerialPort port, String command, byte expectedType) throws Exception {
+    private static Frame sendCommandForFrame(SerialLink port, String command, byte expectedType) throws Exception {
         port.write((command + "\n").getBytes(StandardCharsets.US_ASCII), COMMAND_TIMEOUT_MS);
         while (true) {
             Frame frame = readFrame(port, COMMAND_TIMEOUT_MS);
@@ -101,17 +105,17 @@ public class PicoGbSerialCommands {
         }
     }
 
-    private static Frame tryReadFrame(UsbSerialPort port, int timeoutMs) throws Exception {
+    private static Frame tryReadFrame(SerialLink port, int timeoutMs) throws Exception {
         if (!tryReadMagic(port, timeoutMs)) return null;
         return readFrameAfterMagic(port, timeoutMs);
     }
 
-    private static Frame readFrame(UsbSerialPort port, int timeoutMs) throws Exception {
+    private static Frame readFrame(SerialLink port, int timeoutMs) throws Exception {
         if (!tryReadMagic(port, timeoutMs)) throw new IllegalStateException("Timed out waiting for Pico GB Serial frame");
         return readFrameAfterMagic(port, timeoutMs);
     }
 
-    private static Frame readFrameAfterMagic(UsbSerialPort port, int timeoutMs) throws Exception {
+    private static Frame readFrameAfterMagic(SerialLink port, int timeoutMs) throws Exception {
         byte[] headerRest = readExactly(port, FRAME_HEADER_LENGTH - MAGIC.length, timeoutMs);
         if (headerRest[0] != FRAME_VERSION) {
             throw new IllegalStateException("Unsupported Pico GB Serial frame version " + headerRest[0]);
@@ -130,7 +134,7 @@ public class PicoGbSerialCommands {
         return new Frame(type, flags, payload);
     }
 
-    private static boolean tryReadMagic(UsbSerialPort port, int timeoutMs) throws Exception {
+    private static boolean tryReadMagic(SerialLink port, int timeoutMs) throws Exception {
         int matched = 0;
         long deadline = System.currentTimeMillis() + timeoutMs;
         while (matched < MAGIC.length) {
@@ -144,7 +148,7 @@ public class PicoGbSerialCommands {
         return true;
     }
 
-    private static byte[] readExactly(UsbSerialPort port, int length, int timeoutMs) throws Exception {
+    private static byte[] readExactly(SerialLink port, int length, int timeoutMs) throws Exception {
         byte[] output = new byte[length];
         int offset = 0;
         long deadline = System.currentTimeMillis() + timeoutMs;
@@ -283,7 +287,15 @@ public class PicoGbSerialCommands {
         gbcImage.setHashCode(hashHex);
         gbcImage.setName("pico-gb-serial-" + captureNumber + "-" + (images.size() + 1));
         ImageCodec imageCodec = new ImageCodec(160, height);
-        Bitmap bitmap = imageCodec.decodeWithPalette(Utils.hashPalettes.get(gbcImage.getPaletteId()).getPaletteColorsInt(), imageBytes, false);
+        GbcPalette palette = Utils.hashPalettes.get(gbcImage.getPaletteId());
+        if (palette == null) {
+            palette = Utils.hashPalettes.get("bw");
+        }
+        if (palette == null) {
+            // Palette map not populated yet: drop this capture instead of crashing the decode loop
+            return;
+        }
+        Bitmap bitmap = imageCodec.decodeWithPalette(palette.getPaletteColorsInt(), imageBytes, false);
         images.add(gbcImage);
         bitmaps.add(bitmap);
     }
@@ -392,6 +404,7 @@ public class PicoGbSerialCommands {
     }
 
     public static class StreamParser {
+        private static final int MAX_FRAME_PAYLOAD_BYTES = 8 * 1024 * 1024;
         private byte[] buffer = new byte[0];
 
         public List<byte[]> feed(byte[] data) {
@@ -419,7 +432,8 @@ public class PicoGbSerialCommands {
                 }
                 byte type = buffer[5];
                 long length = readUInt32(buffer, 8);
-                if (length > Integer.MAX_VALUE) {
+                if (length > MAX_FRAME_PAYLOAD_BYTES) {
+                    // Reject absurd frame sizes early so the buffer can never grow without bound.
                     buffer = Arrays.copyOfRange(buffer, 1, buffer.length);
                     continue;
                 }
@@ -514,12 +528,12 @@ public class PicoGbSerialCommands {
     }
 
     public static class ReceivePicoGbSerialAsyncTask extends AppTask<Void, Object, Exception> {
-        private final UsbSerialPort port;
+        private final SerialLink port;
         private final Context context;
         private final ReceiveListener listener;
         private int captureCount = 0;
 
-        public ReceivePicoGbSerialAsyncTask(UsbSerialPort port, Context context, ReceiveListener listener) {
+        public ReceivePicoGbSerialAsyncTask(SerialLink port, Context context, ReceiveListener listener) {
             this.port = port;
             this.context = context;
             this.listener = listener;

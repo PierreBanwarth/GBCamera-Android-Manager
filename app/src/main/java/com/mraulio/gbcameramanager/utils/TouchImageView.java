@@ -1,5 +1,6 @@
 package com.mraulio.gbcameramanager.utils;
 
+import androidx.appcompat.widget.AppCompatImageView;
 import android.annotation.TargetApi;
 import android.content.Context;
 import android.content.res.Configuration;
@@ -22,7 +23,6 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.animation.AccelerateDecelerateInterpolator;
-import android.widget.ImageView;
 import android.widget.OverScroller;
 import android.widget.Scroller;
 
@@ -31,7 +31,7 @@ import android.widget.Scroller;
  * https://gist.githubusercontent.com/myinnos/e14b750be9503a2b2611f5a5a74a9e6c/raw/7210755ef19bc40509f4e402b9bf697e97d55377/TouchImageView.java
  */
 
-public class TouchImageView extends ImageView {
+public class TouchImageView extends AppCompatImageView {
 
     private static final String DEBUG = "DEBUG";
 

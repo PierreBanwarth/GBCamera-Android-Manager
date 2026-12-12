@@ -58,6 +58,7 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.appcompat.widget.TooltipCompat;
+import androidx.media3.common.util.UnstableApi;
 
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
@@ -85,6 +86,7 @@ import java.util.List;
 
 import javax.xml.transform.Result;
 
+@UnstableApi
 public class MainImageDialog implements SerialInputOutputManager.Listener {
     static final Bitmap[] selectedImage = new Bitmap[1];
     static final FramesFragment.CustomGridViewAdapterFrames[] frameAdapter = new FramesFragment.CustomGridViewAdapterFrames[1];
@@ -192,6 +194,10 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             lastSeenGalleryImage = globalImageIndex[0];
 
             selectedImage[0] = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
+            if (selectedImage[0] == null) {
+                Utils.toast(context, context.getString(R.string.error_image_not_ready));
+                return;
+            }
 
             gbcImage = filteredGbcImages.get(globalImageIndex[0]);
 
@@ -408,6 +414,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 private final Runnable runnable = new Runnable() {
                     @Override
                     public void run() {
+                        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
                         //Single tap action
                         BigImageDialog bigImageDialog = new BigImageDialog(filteredGbcImages, context, activity);
                         bigImageDialog.showBigImageDialogSingleImage(globalImageIndex[0], imageView, dialog);
@@ -638,7 +645,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 @Override
                 public void onClick(View v) {
                     try {
-                        connect();
+                        if (!connect()) return;
                         usbIoManager.start();
                         port.setParameters(9600, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
 
@@ -757,6 +764,11 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         selectedBitmaps.add(Utils.imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()));
                         selectedGbcImages.add(filteredGbcImages.get(i));
                     }
+                    if (selectedImage[0] == null || selectedBitmaps.contains(null)) {
+                        loadingDialog.dismissDialog();
+                        Utils.toast(context, context.getString(R.string.error_image_not_ready));
+                        return;
+                    }
                     selectedImage[0] = rotateBitmap(selectedImage[0], filteredGbcImages.get(globalImageIndex[0]));
 
                     imageView.setImageBitmap(Bitmap.createScaledBitmap(selectedImage[0], selectedImage[0].getWidth() * 6, selectedImage[0].getHeight() * 6, false));
@@ -772,7 +784,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         @Override
                         public void onClick(View v) {
                             try {
-                                connect();
+                                if (!connect()) return;
                                 port.setParameters(9600, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
                                 usbIoManager.start();
 
@@ -999,6 +1011,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         private final Runnable runnable = new Runnable() {
                             @Override
                             public void run() {
+                                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
                                 //Single tap action
                                 BigImageDialog bigImageDialog = new BigImageDialog(filteredGbcImages, context, activity);
                                 bigImageDialog.showBigImageDialogMultipleImages(selectedImages, imageView, dialog);
@@ -1057,7 +1070,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                     }
                                     selectedImages.clear();
                                     showEditMenuButton = false;
-                                    StaticValues.fab.hide();
+                                    if (StaticValues.fab != null) StaticValues.fab.hide();
                                     selectionMode[0] = false;
                                     activity.invalidateOptionsMenu();
                                 }
@@ -1282,6 +1295,10 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         gbcImage = filteredGbcImages.get(globalImageIndex[0]);
 
         selectedImage[0] = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+        if (selectedImage[0] == null) {
+            Utils.toast(context, context.getString(R.string.error_image_not_ready));
+            return;
+        }
         selectedImage[0] = rotateBitmap(selectedImage[0], gbcImage);
 
         imageView.setImageBitmap(Bitmap.createScaledBitmap(selectedImage[0],
@@ -1399,15 +1416,19 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         }
     }
 
-    private void connect() {
+    private boolean connect() {
         manager = (UsbManager) activity.getSystemService(Context.USB_SERVICE);
         List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
-            return;
+            Toast.makeText(context, R.string.gbx_firmware_identification_failed, Toast.LENGTH_SHORT).show();
+            return false;
         }
         // Open a connection to the first available driver.
         UsbSerialDriver driver = availableDrivers.get(0);
         connection = manager.openDevice(driver.getDevice());
+        if (connection == null) {
+            return false;
+        }
 
         port = driver.getPorts().get(0); // Most devices have just one port (port 0)
         try {
@@ -1418,9 +1439,16 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         } catch (Exception e) {
             tv.append(e.toString());
             Toast.makeText(context, "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
+            try { if (port.isOpen()) port.close(); } catch (Exception ignored) {}
+            try { connection.close(); } catch (Exception ignored) {}
+            port = null;
+            connection = null;
+            usbIoManager = null;
+            return false;
         }
 
         usbIoManager = new SerialInputOutputManager(port, this);
+        return true;
     }
 
     private void reloadLayout(LinearLayout layoutSelected, ImageView imageView, CheckBox
@@ -1644,8 +1672,12 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         hexString = String.format("%0" + (hexString.length() + hexString.length() % 2) + "X", new BigInteger(hexString, 16));
         hexString = hexString.replaceAll("..", "$0 ");//To separate with spaces every hex byte
         String finalHexString = hexString;
-        activity.runOnUiThread(() -> {
-            tvResponseBytes.append(finalHexString);
+        Activity currentActivity = activity;
+        TextView responseView = tvResponseBytes;
+        if (currentActivity == null || currentActivity.isFinishing() || currentActivity.isDestroyed()
+                || responseView == null) return;
+        currentActivity.runOnUiThread(() -> {
+            responseView.append(finalHexString);
         });
     }
 

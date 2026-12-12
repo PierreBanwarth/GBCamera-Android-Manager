@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.Context;
 import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
@@ -7,7 +9,7 @@ import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
 
-import com.hoho.android.usbserial.driver.UsbSerialPort;
+import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcImage;
@@ -20,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.Arrays;
 
+@UnstableApi
 public class PicNRecCommands {
     public static final int DEFAULT_BAUD_RATE = 1000000;
     public static final int FIRST_IMAGE_SLOT = 1;
@@ -39,7 +42,7 @@ public class PicNRecCommands {
         Arrays.fill(BLACK_TILE, (byte) 0xFF);
     }
 
-    public static void flushInput(UsbSerialPort port) {
+    public static void flushInput(SerialLink port) {
         byte[] buffer = new byte[BLOCK_SIZE];
         long deadline = System.currentTimeMillis() + 300;
         while (System.currentTimeMillis() < deadline) {
@@ -54,16 +57,16 @@ public class PicNRecCommands {
         }
     }
 
-    private static void writeCommand(UsbSerialPort port, String command) throws Exception {
+    private static void writeCommand(SerialLink port, String command) throws Exception {
         port.write(command.getBytes(StandardCharsets.US_ASCII), BLOCK_TIMEOUT_MS);
     }
 
-    private static void setNumber(UsbSerialPort port, int value) throws Exception {
+    private static void setNumber(SerialLink port, int value) throws Exception {
         int safeValue = Math.max(0, value);
         writeCommand(port, "A" + Integer.toHexString(safeValue) + "\0");
     }
 
-    private static void ensureIdle(UsbSerialPort port) {
+    private static void ensureIdle(SerialLink port) {
         try {
             writeCommand(port, "0");
         } catch (Exception e) {
@@ -72,7 +75,7 @@ public class PicNRecCommands {
         flushInput(port);
     }
 
-    private static byte[] readBlockSequence(UsbSerialPort port, int blockCount) throws Exception {
+    private static byte[] readBlockSequence(SerialLink port, int blockCount) throws Exception {
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream(blockCount * BLOCK_SIZE);
         for (int blockIndex = 0; blockIndex < blockCount; blockIndex++) {
             byte[] block = readExactly(port, BLOCK_SIZE, BLOCK_TIMEOUT_MS);
@@ -85,7 +88,7 @@ public class PicNRecCommands {
         return outputStream.toByteArray();
     }
 
-    private static byte[] readExactly(UsbSerialPort port, int length, int timeout) throws Exception {
+    private static byte[] readExactly(SerialLink port, int length, int timeout) throws Exception {
         byte[] output = new byte[length];
         int offset = 0;
         long deadline = System.currentTimeMillis() + timeout;
@@ -110,7 +113,7 @@ public class PicNRecCommands {
         return Math.min(Math.max(0, reportedLastImageNumber - 1), MAX_SUPPORTED_IMAGE_INDEX);
     }
 
-    public static int readReportedLastImageNumber(UsbSerialPort port) throws Exception {
+    public static int readReportedLastImageNumber(SerialLink port) throws Exception {
         ensureIdle(port);
         flushInput(port);
         setNumber(port, 0);
@@ -134,11 +137,11 @@ public class PicNRecCommands {
         return Math.min(Math.max(0, lastAddress), MAX_SUPPORTED_IMAGE_INDEX + 1);
     }
 
-    public static int readLastImageNumber(UsbSerialPort port) throws Exception {
+    public static int readLastImageNumber(SerialLink port) throws Exception {
         return getEffectiveLastImageIndex(readReportedLastImageNumber(port));
     }
 
-    public static void clearMemory(UsbSerialPort port) throws Exception {
+    public static void clearMemory(SerialLink port) throws Exception {
         flushInput(port);
         writeCommand(port, "k");
         byte[] acknowledgement = readExactly(port, 1, BLOCK_TIMEOUT_MS);
@@ -148,7 +151,7 @@ public class PicNRecCommands {
         flushInput(port);
     }
 
-    public static byte[] readImage(UsbSerialPort port, int imageNumber) throws Exception {
+    public static byte[] readImage(SerialLink port, int imageNumber) throws Exception {
         Exception lastException = null;
         for (int attempt = 1; attempt <= RETRY_COUNT; attempt++) {
             try {
@@ -242,11 +245,11 @@ public class PicNRecCommands {
     }
 
     public static class DetectPicNRecAsyncTask extends AppTask<Void, Void, Exception> {
-        private final UsbSerialPort port;
+        private final SerialLink port;
         private final DeviceInfoListener listener;
         private int reportedLastImageNumber;
 
-        public DetectPicNRecAsyncTask(UsbSerialPort port, DeviceInfoListener listener) {
+        public DetectPicNRecAsyncTask(SerialLink port, DeviceInfoListener listener) {
             this.port = port;
             this.listener = listener;
         }
@@ -275,14 +278,14 @@ public class PicNRecCommands {
     }
 
     public static class PreviewPicNRecAsyncTask extends AppTask<Void, Void, Exception> {
-        private final UsbSerialPort port;
+        private final SerialLink port;
         private final Context context;
         private final int imageNumber;
         private final ImageView imageView;
         private final TextView statusView;
         private Bitmap bitmap;
 
-        public PreviewPicNRecAsyncTask(UsbSerialPort port, Context context, int imageNumber, ImageView imageView, TextView statusView) {
+        public PreviewPicNRecAsyncTask(SerialLink port, Context context, int imageNumber, ImageView imageView, TextView statusView) {
             this.port = port;
             this.context = context;
             this.imageNumber = imageNumber;
@@ -320,10 +323,10 @@ public class PicNRecCommands {
     }
 
     public static class ClearPicNRecAsyncTask extends AppTask<Void, Void, Exception> {
-        private final UsbSerialPort port;
+        private final SerialLink port;
         private final ClearMemoryListener listener;
 
-        public ClearPicNRecAsyncTask(UsbSerialPort port, ClearMemoryListener listener) {
+        public ClearPicNRecAsyncTask(SerialLink port, ClearMemoryListener listener) {
             this.port = port;
             this.listener = listener;
         }
@@ -352,18 +355,18 @@ public class PicNRecCommands {
     }
 
     public static class ReadPicNRecAsyncTask extends AppTask<Void, Integer, Exception> {
-        private final UsbSerialPort port;
+        private final SerialLink port;
         private final Context context;
         private final TextView tv;
         private final int startImageNumber;
         private final int endImageNumber;
         private int lastImageNumber;
 
-        public ReadPicNRecAsyncTask(UsbSerialPort port, Context context, TextView tv) {
+        public ReadPicNRecAsyncTask(SerialLink port, Context context, TextView tv) {
             this(port, context, tv, FIRST_IMAGE_SLOT, 0);
         }
 
-        public ReadPicNRecAsyncTask(UsbSerialPort port, Context context, TextView tv, int startImageNumber, int endImageNumber) {
+        public ReadPicNRecAsyncTask(SerialLink port, Context context, TextView tv, int startImageNumber, int endImageNumber) {
             this.port = port;
             this.context = context;
             this.tv = tv;

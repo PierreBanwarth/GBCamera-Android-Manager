@@ -42,6 +42,7 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
+import androidx.media3.common.util.UnstableApi;
 
 import com.flask.colorpicker.ColorPickerView;
 import com.flask.colorpicker.OnColorSelectedListener;
@@ -71,6 +72,7 @@ import java.util.Locale;
 
 //Using this color picker:https://github.com/QuadFlask/colorpicker
 //Another color picker: https://github.com/yukuku/ambilwarna
+@UnstableApi
 public class PalettesFragment extends Fragment {
 
     CustomGridViewAdapterPalette paletteAdapter;

@@ -4,11 +4,13 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="5dp"
+    android:paddingHorizontal="16dp"
+    android:paddingTop="8dp"
     tools:context=".ui.importFile.ImportFragment">
 
     <Button
         android:id="@+id/btnSelectFile"
+        style="@style/AppButton.Secondary"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:text="@string/btn_select_file"></Button>
@@ -17,15 +19,20 @@
         android:id="@+id/tvFileName"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="@string/tv_select_file" />
+        android:layout_marginTop="8dp"
+        android:text="@string/tv_select_file"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="13sp" />
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btnExtractFile"
+            style="@style/AppButton"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/btn_extract_file"></Button>
@@ -33,22 +40,25 @@
         <Spinner
             android:id="@+id/sp_save_type_import"
             android:layout_width="wrap_content"
-            android:layout_marginLeft="10dp"
-            android:visibility="gone"
-            android:layout_height="wrap_content"></Spinner>
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:visibility="gone"></Spinner>
 
     </LinearLayout>
 
     <Button
         android:id="@+id/btnAddImages"
+        style="@style/AppButton"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
         android:text="@string/btn_add_images"></Button>
 
     <LinearLayout
         android:id="@+id/layout_cb"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:orientation="horizontal"
         android:visibility="gone">
 
@@ -62,12 +72,14 @@
             android:id="@+id/cbDeletedImages"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginStart="12dp"
             android:text="@string/cb_deleted_images"></CheckBox>
     </LinearLayout>
 
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:orientation="horizontal">
 
         <CheckBox
@@ -79,42 +91,49 @@
 
         <Button
             android:id="@+id/btn_transform_image"
+            style="@style/AppButton.Secondary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="20dp"
+            android:layout_marginStart="20dp"
             android:text="@string/btn_transform_image"
             android:visibility="gone" />
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/ly_new_palette"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:id="@+id/ly_new_palette"
-        android:visibility="visible"
-        android:orientation="horizontal">
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="visible">
 
         <ImageView
             android:id="@+id/iv_new_palette"
-            android:layout_margin="5dp"
             android:layout_width="100dp"
-            android:layout_height="match_parent"/>
+            android:layout_height="56dp"
+            android:layout_margin="5dp" />
 
         <Button
             android:id="@+id/btn_add_new_palette"
+            style="@style/AppButton.Secondary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginLeft="20dp"
-            android:text="@string/btn_add_new_palette"/>
+            android:layout_marginStart="20dp"
+            android:text="@string/btn_add_new_palette" />
     </LinearLayout>
 
     <GridView
         android:id="@+id/gridViewImport"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:horizontalSpacing="10dp"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="8dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:horizontalSpacing="8dp"
         android:numColumns="3"
-
+        android:scrollbars="vertical"
         android:stretchMode="columnWidth"
-        android:verticalSpacing="10dp"></GridView>
+        android:verticalSpacing="8dp"></GridView>
 
 </LinearLayout>

@@ -36,7 +36,7 @@
         android:clickable="true"
         android:textSize="18sp"
         android:text="@string/nav_header_subtitle"
-        android:textColor="@color/purple_200" />
+        android:textColor="@color/gbcamera_white" />
 
     <TextView
         android:id="@+id/tvWiki"
@@ -45,5 +45,5 @@
         android:clickable="true"
         android:textSize="18sp"
         android:text="@string/nav_header_wiki"
-        android:textColor="@color/purple_200" />
+        android:textColor="@color/gbcamera_white" />
 </LinearLayout>

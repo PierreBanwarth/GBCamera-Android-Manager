@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_DUPLICATED;
 import static com.mraulio.gbcameramanager.utils.Utils.gbcImagesList;
 import static com.mraulio.gbcameramanager.utils.Utils.imageBitmapCache;
@@ -21,6 +23,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 
+@UnstableApi
 public class DuplicateDialog {
     Context context;
     List<Integer> selectedImages;
@@ -131,10 +134,12 @@ public class DuplicateDialog {
 
                     do {//Mostly needed for duplicates of duplicates
                         alreadyIncluded = false;
-                        for (GbcImage image : gbcImagesList) {
-                            if (image.getHashCode().equals(duplicatedHash)) {
-                                alreadyIncluded = true;
-                                break;
+                        synchronized (gbcImagesList) {
+                            for (GbcImage image : gbcImagesList) {
+                                if (image.getHashCode().equals(duplicatedHash)) {
+                                    alreadyIncluded = true;
+                                    break;
+                                }
                             }
                         }
                         for (GbcImage image : duplicatedImages) {

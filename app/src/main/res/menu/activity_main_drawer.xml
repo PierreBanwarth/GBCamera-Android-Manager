@@ -37,9 +37,6 @@
             android:icon="@drawable/ic_usb"
             android:title="@string/menu_usbserial" />
         <item
-            android:id="@+id/nav_orientation_diagnostic"
-            android:title="@string/menu_orientation_diagnostic" />
-        <item
             android:id="@+id/nav_savmanager"
             android:icon="@drawable/ic_save_manager"
             android:title="@string/menu_savmanager" />

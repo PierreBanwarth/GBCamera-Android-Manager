@@ -67,6 +67,7 @@ public final class DiagnosticReportGenerator {
             report.reader_firmware.active_baud_rate = snapshot.readerFirmware.activeBaudRate;
         }
         report.usb_devices = connectedUsbDevices(context);
+        report.enumerated_usb_devices = snapshot.usbDevices;
         report.cartridge = new DiagnosticReport.Cartridge();
         report.cartridge.title = snapshot.cartridgeTitle;
         report.connection = new DiagnosticReport.Connection();
@@ -133,8 +134,13 @@ public final class DiagnosticReportGenerator {
 
         Map<String, UsbDevice> connectedDevices = ((UsbManager) usbService).getDeviceList();
         List<UsbDevice> devices = new ArrayList<>(connectedDevices.values());
-        devices.sort(Comparator.comparingInt(UsbDevice::getVendorId)
-                .thenComparingInt(UsbDevice::getProductId));
+        Collections.sort(devices, new Comparator<UsbDevice>() {
+            @Override
+            public int compare(UsbDevice left, UsbDevice right) {
+                int byVendor = Integer.compare(left.getVendorId(), right.getVendorId());
+                return byVendor != 0 ? byVendor : Integer.compare(left.getProductId(), right.getProductId());
+            }
+        });
 
         List<DiagnosticReport.UsbDeviceInfo> result = new ArrayList<>(devices.size());
         for (UsbDevice device : devices) {

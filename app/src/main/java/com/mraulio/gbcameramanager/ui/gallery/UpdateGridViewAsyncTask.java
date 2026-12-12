@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.gridView;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.loadDialog;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.showInfo;
@@ -13,12 +15,14 @@ import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.db.ImageDataDao;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
 import java.util.ArrayList;
 import java.util.List;
 
+@UnstableApi
 public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
 
     static Bitmap loadBitmap(GbcImage gbcImage) {
@@ -28,12 +32,15 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
         if (image != null) return image;
 
         byte[] imageBytes = StaticValues.db.imageDataDao().getDataByImageId(imageHash);
+        if (imageBytes == null) return null; // no pixel data for this image
         imageBytes = Utils.ensureGbcImageHasBlackBorder(imageBytes);
         gbcImage.setImageBytes(imageBytes);
         if (gbcImage.getFramePaletteId() == null) gbcImage.setFramePaletteId("bw");
+        GbcPalette palette = Utils.hashPalettes.get(gbcImage.getPaletteId());
+        if (palette == null) palette = Utils.hashPalettes.get("bw"); // palette was deleted after import
         int height = Utils.getGbcImageHeight(imageBytes);
         ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);
-        image = imageCodec.decodeWithPalette(Utils.hashPalettes.get(gbcImage.getPaletteId()).getPaletteColorsInt(),
+        image = imageCodec.decodeWithPalette(palette.getPaletteColorsInt(),
                 imageBytes, gbcImage.isInvertPalette());
         Utils.imageBitmapCache.put(imageHash, image);
         GalleryFragment.diskCache.put(imageHash, image);
@@ -72,6 +79,7 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
                 if (!loadDialog.isShowing())
                     publishProgress();
                 imageBytes = imageDataDao.getDataByImageId(imageHash);
+                if (imageBytes == null) continue; // no pixel data for this image
                 imageBytes = Utils.ensureGbcImageHasBlackBorder(imageBytes);
                 //Set the image bytes to the object
                 gbcImage.setImageBytes(imageBytes);
@@ -79,10 +87,12 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
                     gbcImage.setFramePaletteId("bw");
                 }
                 //Create the image bitmap
+                GbcPalette palette = Utils.hashPalettes.get(gbcImage.getPaletteId());
+                if (palette == null) palette = Utils.hashPalettes.get("bw"); // palette was deleted after import
                 int height = Utils.getGbcImageHeight(imageBytes);//To get the real height of the image
                 ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);
 
-                image = imageCodec.decodeWithPalette(Utils.hashPalettes.get(gbcImage.getPaletteId()).getPaletteColorsInt(), imageBytes, gbcImage.isInvertPalette());
+                image = imageCodec.decodeWithPalette(palette.getPaletteColorsInt(), imageBytes, gbcImage.isInvertPalette());
                 //Add the bitmap to the cache
                 Utils.imageBitmapCache.put(imageHash, image);
                 GalleryFragment.diskCache.put(imageHash, image);

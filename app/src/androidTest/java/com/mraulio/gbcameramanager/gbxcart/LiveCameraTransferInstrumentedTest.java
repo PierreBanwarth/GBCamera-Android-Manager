@@ -9,7 +9,6 @@ import android.content.Context;
 
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 
-import com.hoho.android.usbserial.driver.UsbSerialPort;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -17,7 +16,7 @@ import org.junit.runner.RunWith;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
-import java.lang.reflect.Proxy;
+import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -65,7 +64,7 @@ public class LiveCameraTransferInstrumentedTest {
     public void identifiesFirmwareAndConfiguresSessionForTheProbedPort() {
         FakePort fake = new FakePort();
         fake.firmwareResponse = firmwareResponse(16, 'L', 0);
-        UsbSerialPort port = fake.port();
+        SerialLink port = fake.port();
         try {
             assertTrue(GBxCartCommands.readFirmwareInfo(port));
 
@@ -74,7 +73,7 @@ public class LiveCameraTransferInstrumentedTest {
             assertEquals(16, session.firmwareVersion);
             assertEquals('L', session.firmwareSignature);
             assertEquals("GBxCart RW", session.deviceName);
-            assertEquals(GBxCartCommands.CameraClockProfile.GENERIC_LK_L16,
+            assertEquals(CameraClockProfile.GENERIC_LK_L16,
                     session.cameraClockProfile);
             assertEquals(null, GBxCartCommands.liveCameraCompatibilityIssue(port));
         } finally {
@@ -86,7 +85,7 @@ public class LiveCameraTransferInstrumentedTest {
     public void failedFirmwareIdentificationClearsPreviousPortSession() {
         FakePort fake = new FakePort();
         fake.firmwareResponse = firmwareResponse(16, 'L', 0);
-        UsbSerialPort port = fake.port();
+        SerialLink port = fake.port();
         assertTrue(GBxCartCommands.readFirmwareInfo(port));
 
         try {
@@ -104,12 +103,12 @@ public class LiveCameraTransferInstrumentedTest {
     public void generatesExposureDerivedClockSequenceBeforePollingUntilReady() throws Exception {
         FakePort fake = new FakePort();
         fake.busyPolls = 2;
-        UsbSerialPort port = fake.port();
+        SerialLink port = fake.port();
         registerSession(port, 16);
         try {
             GBxCartCommands.LiveCameraSettings settings = GBxCartCommands.LiveCameraSettings.defaultSettings();
             Method capture = GBxCartCommands.class.getDeclaredMethod("captureLiveCameraFrame",
-                    UsbSerialPort.class, Context.class, GBxCartCommands.LiveCameraSettings.class,
+                    SerialLink.class, Context.class, GBxCartCommands.LiveCameraSettings.class,
                     byte[].class, byte[].class, int.class);
             capture.setAccessible(true);
             byte[] frame = (byte[]) capture.invoke(null, port, null, settings,
@@ -126,11 +125,11 @@ public class LiveCameraTransferInstrumentedTest {
     }
 
     private static byte[] readWindow(FakePort fake, int address, int length, int version) throws Exception {
-        UsbSerialPort port = fake.port();
+        SerialLink port = fake.port();
         registerSession(port, version);
         try {
             Method method = GBxCartCommands.class.getDeclaredMethod("readSramWindow",
-                    int.class, int.class, UsbSerialPort.class, Context.class);
+                    int.class, int.class, SerialLink.class, Context.class);
             method.setAccessible(true);
             return (byte[]) method.invoke(null, address, length, port, null);
         } finally {
@@ -138,10 +137,10 @@ public class LiveCameraTransferInstrumentedTest {
         }
     }
 
-    private static void registerSession(UsbSerialPort port, int firmwareVersion) {
+    private static void registerSession(SerialLink port, int firmwareVersion) {
         GBxCartCommands.rememberDeviceSession(port, new GBxCartCommands.DeviceSession(
                 firmwareVersion, 'L', 0, "Test reader", true, false,
-                GBxCartCommands.CameraClockProfile.GENERIC_LK_L16, null));
+                CameraClockProfile.GENERIC_LK_L16, null));
     }
 
     private static byte[] firmwareResponse(int version, char signature, int pcbVersion) {
@@ -159,7 +158,7 @@ public class LiveCameraTransferInstrumentedTest {
         return response;
     }
 
-    private static class FakePort {
+    private static class FakePort implements SerialLink {
         int address;
         int transferSize;
         int pendingBytes;
@@ -177,13 +176,41 @@ public class LiveCameraTransferInstrumentedTest {
         final List<Integer> clockSteps = new ArrayList<>();
         final List<Integer> clockFrequencies = new ArrayList<>();
 
-        UsbSerialPort port() {
-            return (UsbSerialPort) Proxy.newProxyInstance(UsbSerialPort.class.getClassLoader(),
-                    new Class<?>[] {UsbSerialPort.class}, (proxy, method, args) -> {
-                        if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
-                        if (method.getName().equals("equals")) return proxy == args[0];
-                        if (method.getName().equals("write")) {
-                            byte[] data = (byte[]) args[0];
+        SerialLink port() {
+            return this;
+        }
+
+        @Override
+        public SerialLink.SerialIdentity identity() {
+            return null;
+        }
+
+        @Override
+        public boolean isOpen() {
+            return true;
+        }
+
+        @Override
+        public void setParameters(int baudRate, int dataBits, int stopBits, int parity) {
+        }
+
+        @Override
+        public void purgeHwBuffers(boolean writeBuffers, boolean readBuffers) {
+        }
+
+        @Override
+        public void setDTR(boolean value) {
+        }
+
+        @Override
+        public void setRTS(boolean value) {
+        }
+
+        @Override
+        public void close() {
+        }
+
+        private void handleWrite(byte[] data) {
                             int command = data[0] & 0xff;
                             if (command == GBxCartConstants.DEVICE_CMD.get("QUERY_FW_INFO")) {
                                 firmwareReadOffset = 0;
@@ -218,12 +245,9 @@ public class LiveCameraTransferInstrumentedTest {
                                 if (data.length > 5) clockFrequencies.add(data[5] & 0xff);
                                 ack = true;
                             }
-                            return null;
-                        }
-                        if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
-                        if (method.getName().equals("equals")) return proxy == args[0];
-                        if (method.getName().equals("read")) {
-                            byte[] data = (byte[]) args[0];
+        }
+
+        private int handleRead(byte[] data) {
                             if (firmwareResponse != null && firmwareReadOffset < firmwareResponse.length) {
                                 int count = Math.min(data.length,
                                         firmwareResponse.length - firmwareReadOffset);
@@ -243,14 +267,18 @@ public class LiveCameraTransferInstrumentedTest {
                             } else {
                                 for (int i = 0; i < count; i++) data[i] = (byte) address++;
                             }
-                            pendingBytes -= count;
-                            return count;
-                        }
-                        if (method.getName().equals("isOpen")) return true;
-                        if (method.getName().equals("purgeHwBuffers")) return null;
-                        if (method.getName().equals("getDriver")) return null;
-                        throw new UnsupportedOperationException(method.getName());
-                    });
+        pendingBytes -= count;
+        return count;
+        }
+
+        @Override
+        public void write(byte[] source, int timeoutMs) {
+            handleWrite(source);
+        }
+
+        @Override
+        public int read(byte[] dest, int timeoutMs) {
+            return handleRead(dest);
         }
     }
 }

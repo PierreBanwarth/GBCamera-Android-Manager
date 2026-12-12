@@ -1,11 +1,14 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.graphics.Bitmap;
 
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 
+@UnstableApi
 final class LiveRawVideoRenderer {
     private static final int FPS = 15;
 

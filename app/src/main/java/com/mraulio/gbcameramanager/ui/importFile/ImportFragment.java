@@ -38,6 +38,7 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.documentfile.provider.DocumentFile;
 import androidx.fragment.app.Fragment;
+import androidx.media3.common.util.UnstableApi;
 
 import android.os.Handler;
 import android.os.Looper;
@@ -99,6 +100,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
+@UnstableApi
 public class ImportFragment extends Fragment {
 
     static List<Bitmap> importedImagesBitmaps = new ArrayList<>();
@@ -732,8 +734,10 @@ public class ImportFragment extends Fragment {
             }
             GbcFrame frameWithFrameGroupNames = hashFrames.get("gbcam01");
             frameGroupsNames.putAll(importedFrameGroupIdNames);
-            frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
-            frameDao.update(frameWithFrameGroupNames);
+            if (frameWithFrameGroupNames != null) {
+                frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
+                frameDao.update(frameWithFrameGroupNames);
+            }
             return null;
         }
 
@@ -771,7 +775,7 @@ public class ImportFragment extends Fragment {
                     result = cursor.getString(cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME));
                 }
             } finally {
-                cursor.close();
+                if (cursor != null) cursor.close();
             }
         }
         if (result == null) {
@@ -788,6 +792,35 @@ public class ImportFragment extends Fragment {
             new ActivityResultContracts.OpenMultipleDocuments(),
             this::handleSelectedDocuments
     );
+
+    private static final int MAX_IMPORT_DECODE_DIMENSION = 2048;
+
+    /** Two-pass decode: reads the bounds first, then decodes with inSampleSize to bound memory. */
+    private Bitmap decodeSampledBitmap(Uri uri) throws IOException {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream input = requireContext().getContentResolver().openInputStream(uri)) {
+            BitmapFactory.decodeStream(input, null, bounds);
+        }
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            throw new IOException("Could not read image dimensions for " + uri);
+        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = computeInSampleSize(bounds.outWidth, bounds.outHeight, MAX_IMPORT_DECODE_DIMENSION);
+        try (InputStream input = requireContext().getContentResolver().openInputStream(uri)) {
+            Bitmap bitmap = BitmapFactory.decodeStream(input, null, options);
+            if (bitmap == null) throw new IOException("Could not decode image " + uri);
+            return bitmap;
+        }
+    }
+
+    private static int computeInSampleSize(int width, int height, int maxDimension) {
+        int sampleSize = 1;
+        while (width / (sampleSize * 2) >= maxDimension && height / (sampleSize * 2) >= maxDimension) {
+            sampleSize *= 2;
+        }
+        return sampleSize;
+    }
 
     private void handleSelectedDocuments(List<Uri> selectedUris) {
         if (selectedUris == null || selectedUris.isEmpty()) {
@@ -833,11 +866,7 @@ public class ImportFragment extends Fragment {
             fileType = FILE_TYPE.IMAGE;
             selectedFile = null;//Passing it as null to not get the name and modified date
             try {
-                InputStream inputStream = getContext().getContentResolver().openInputStream(selectedUri);
-
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inJustDecodeBounds = true;
-                Bitmap bitmap = BitmapFactory.decodeStream(inputStream);
+                Bitmap bitmap = decodeSampledBitmap(selectedUri);
 
                 GbcImage gbcImage = new GbcImage();
                 bitmap = resizeImage(bitmap, gbcImage, true);
@@ -889,6 +918,10 @@ public class ImportFragment extends Fragment {
                 e.printStackTrace();
             }
 
+            if (byteStream == null) {
+                Utils.toast(getContext(), getString(R.string.error_file_read));
+                return;
+            }
             fileBytes = byteStream.toByteArray();
             tvFileName.setText(getString(R.string.file_name) + fileName);
             btnExtractFile.setVisibility(View.VISIBLE);
@@ -912,6 +945,10 @@ public class ImportFragment extends Fragment {
                 e.printStackTrace();
             }
 
+            if (byteStream == null) {
+                Utils.toast(getContext(), getString(R.string.error_file_read));
+                return;
+            }
             fileBytes = byteStream.toByteArray();
             tvFileName.setText(getString(R.string.file_name) + fileName);
             btnExtractFile.setVisibility(View.VISIBLE);
@@ -981,9 +1018,7 @@ public class ImportFragment extends Fragment {
 
                 boolean showTransformButton = true;
 
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inJustDecodeBounds = true;
-                importedBitmap = BitmapFactory.decodeStream(inputStream);
+                importedBitmap = decodeSampledBitmap(uri);
 
                 GbcImage gbcImage = new GbcImage();
                 Bitmap bitmap = resizeImage(importedBitmap, gbcImage, true);

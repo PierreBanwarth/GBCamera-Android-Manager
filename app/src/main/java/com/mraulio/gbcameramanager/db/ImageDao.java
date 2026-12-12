@@ -19,7 +19,7 @@ public interface ImageDao {
     List<GbcImage> getAll();
 
     @Query("SELECT * FROM gbcimage WHERE hashcode IN (:nameIds)")
-    List<GbcImage> loadAllByIds(int[] nameIds);
+    List<GbcImage> loadAllByIds(String[] nameIds);
 
     @Query("SELECT * FROM gbcimage WHERE hashcode LIKE :first LIMIT 1")
     GbcImage findByName(String first);
@@ -43,7 +43,7 @@ public interface ImageDao {
     void deleteAll();
 
     @Query("SELECT * FROM image_data WHERE image_id = :imageId")
-    ImageData getImageData(int imageId);
+    ImageData getImageData(String imageId);
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertImageData(ImageData imageData);

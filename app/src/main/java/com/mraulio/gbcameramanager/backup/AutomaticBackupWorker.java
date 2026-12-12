@@ -25,14 +25,16 @@ public final class AutomaticBackupWorker extends Worker {
         Context context = getApplicationContext();
         if (!AutomaticBackupScheduler.preferences(context)
                 .getBoolean(AutomaticBackupScheduler.ENABLED, true)) return Result.success();
+        if (!hasMediaPermission(context)) {
+            // Permanent failure: retrying without the permission would loop forever.
+            String message = context.getString(com.mraulio.gbcameramanager.R.string.automatic_backup_permission_needed);
+            Log.e("AutomaticBackup", "Automatic database backup skipped: " + message);
+            AutomaticBackupScheduler.preferences(context).edit()
+                    .putString(AutomaticBackupScheduler.STATUS, message)
+                    .apply();
+            return Result.failure();
+        }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_IMAGES) != PackageManager.PERMISSION_GRANTED
-                        || ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED)
-                    throw new IOException(context.getString(com.mraulio.gbcameramanager.R.string.automatic_backup_permission_needed));
-            } else if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                throw new IOException(context.getString(com.mraulio.gbcameramanager.R.string.automatic_backup_permission_needed));
-            }
             Utils.createAutomaticDatabaseBackup(context);
             AutomaticBackupScheduler.preferences(context).edit()
                     .putString(AutomaticBackupScheduler.STATUS, "success")
@@ -49,5 +51,13 @@ public final class AutomaticBackupWorker extends Worker {
                     .apply();
             return Result.retry();
         }
+    }
+
+    private static boolean hasMediaPermission(Context context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_IMAGES) == PackageManager.PERMISSION_GRANTED
+                    && ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_MEDIA_VIDEO) == PackageManager.PERMISSION_GRANTED;
+        }
+        return ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED;
     }
 }

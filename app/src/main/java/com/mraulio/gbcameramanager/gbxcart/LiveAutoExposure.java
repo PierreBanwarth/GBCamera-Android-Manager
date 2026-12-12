@@ -1,6 +1,9 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
+import androidx.media3.common.util.UnstableApi;
+
 /** Exposure controller for the live camera: fast multiplicative acquisition, then damped tracking. */
+@UnstableApi
 final class LiveAutoExposure {
     /** Mean tile value (0 = white ... 192 = black) the controller aims for. */
     static final int TARGET = 80;

@@ -17,11 +17,11 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import android.os.Bundle;
 
 import androidx.fragment.app.Fragment;
+import androidx.media3.common.util.UnstableApi;
 
 import android.view.LayoutInflater;
 import android.view.View;
@@ -73,6 +73,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.Deflater;
 
+@UnstableApi
 public class FramesFragment extends Fragment {
     static List<String> frameGroupList;
     public static Spinner spFrameGroups;
@@ -311,6 +312,7 @@ public class FramesFragment extends Fragment {
                                 Thread thread = new Thread(() -> {
                                     FrameDao frameDao = StaticValues.db.frameDao();
                                     GbcFrame frameWithFrameGroupNames = hashFrames.get("gbcam01");
+                                    if (frameWithFrameGroupNames == null) return;
                                     frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
                                     frameDao.update(frameWithFrameGroupNames);
 
@@ -593,8 +595,10 @@ public class FramesFragment extends Fragment {
                     }
                     frameGroupsNames.remove(deletedFrameGroupId);
                     GbcFrame frameWithFrameGroupNames = hashFrames.get("gbcam01");
-                    frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
-                    frameDao.update(frameWithFrameGroupNames);
+                    if (frameWithFrameGroupNames != null) {
+                        frameWithFrameGroupNames.setFrameGroupsNames(frameGroupsNames);
+                        frameDao.update(frameWithFrameGroupNames);
+                    }
                 }
 
                 //Delete the frame from the list of frames
@@ -616,6 +620,7 @@ public class FramesFragment extends Fragment {
             for (GbcFrame gbcFrame : gbcFramesList) {
                 listOfDeletedFramesIds.add(gbcFrame.getFrameId());
             }
+            synchronized (Utils.gbcImagesList) {
             for (int i = 0; i < Utils.gbcImagesList.size(); i++) {
                 GbcImage gbcImageToModify = Utils.gbcImagesList.get(i);
                 if (gbcImageToModify.getFrameId() != null && listOfDeletedFramesIds.contains(gbcImageToModify.getFrameId())) {
@@ -633,6 +638,7 @@ public class FramesFragment extends Fragment {
                     }
                     new UpdateImageAsyncTask(gbcImageToModify).execute();
                 }
+            }
             }
             if (putSpToCero) {
                 spFrameGroups.setSelection(0);//Select all frames list
@@ -658,8 +664,8 @@ public class FramesFragment extends Fragment {
         int layoutResourceId;
         private boolean showTextView, checkDuplicate;
         List<GbcFrame> gbcFramesList = new ArrayList<GbcFrame>();
-        int notSelectedColor = Color.parseColor("#C7D3D5");
-        int selectedColor = Color.parseColor("#8C97B3");
+        int notSelectedColor;
+        int selectedColor;
         int lastSelectedPosition = -1; // No selected element initially
         CustomGridViewAdapterFrames customGridViewAdapterFrames;
 
@@ -669,6 +675,8 @@ public class FramesFragment extends Fragment {
             this.layoutResourceId = layoutResourceId;
             this.context = context;
             this.gbcFramesList = data;
+            this.notSelectedColor = context.getColor(R.color.frame_card_bg);
+            this.selectedColor = context.getColor(R.color.frame_card_selected);
             this.showTextView = showTextView;
             this.checkDuplicate = checkDuplicate;
         }
@@ -774,7 +782,9 @@ public class FramesFragment extends Fragment {
                 GbcFrame frameWithFrameGroupNames = hashFrames.get("gbcam01");
                 frameGroupsNames.put(frameId, editText.getText().toString());
 
-                new UpdateFrameAsyncTask(frameWithFrameGroupNames).execute();
+                if (frameWithFrameGroupNames != null) {
+                    new UpdateFrameAsyncTask(frameWithFrameGroupNames).execute();
+                }
                 reloadFrameGroupsSpinner(context);
 
             }

@@ -161,7 +161,7 @@
         android:id="@+id/gridViewFra"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:background="#D5D5D5"
+        android:background="?attr/colorSurfaceVariant"
         android:horizontalSpacing="10dp"
         android:numColumns="3"
         android:scrollbars="horizontal"

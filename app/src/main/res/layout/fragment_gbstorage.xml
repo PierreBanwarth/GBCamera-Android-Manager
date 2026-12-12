@@ -4,9 +4,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:paddingTop="5dp"
-    android:paddingBottom="10dp"
-    android:paddingHorizontal="10dp"
+    android:paddingTop="@dimen/page_padding_top"
+    android:paddingBottom="@dimen/page_padding_bottom"
+    android:paddingHorizontal="@dimen/page_padding_horizontal"
     tools:context=".ui.gbstorage.GbStorageFragment">
 
     <TextView
@@ -42,6 +42,7 @@
         android:weightSum="5">
 
         <Button
+            style="@style/AppButton"
             android:id="@+id/btnGbStorageFirstPage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -52,6 +53,7 @@
             android:rotation="180" />
 
         <Button
+            style="@style/AppButton"
             android:id="@+id/btnGbStoragePrevPage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -71,6 +73,7 @@
             android:text="1 / 1" />
 
         <Button
+            style="@style/AppButton"
             android:id="@+id/btnGbStorageNextPage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -80,6 +83,7 @@
             android:drawableTint="@color/white" />
 
         <Button
+            style="@style/AppButton"
             android:id="@+id/btnGbStorageLastPage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"

@@ -29,6 +29,12 @@ public class FileMetaParser {
                 cartIsJP = false;
         }
 
+        LinkedHashMap<String, String> meta = new LinkedHashMap<>();
+        meta.put("origin", saveTypeNames.get(saveTypeIntJpHk.name()));
+        if (data == null || data.length <= 0x54) {
+            return meta;
+        }
+
         byte[] userId = Arrays.copyOfRange(data, 0x00000, 0x00003 + 1);
 
         byte[] userName = Arrays.copyOfRange(data, 0x00004, 0x0000C + 1);
@@ -50,8 +56,6 @@ public class FileMetaParser {
         String parsedComment = convertToReadable(comment, cartIsJP);
 
 
-        LinkedHashMap<String, String> meta = new LinkedHashMap<>();
-        meta.put("origin", saveTypeNames.get(saveTypeIntJpHk.name()));
         meta.put("userId", parsedUserId);
         meta.put("userName", parsedUserName);
         meta.put("birthDate", parsedBirthDate);

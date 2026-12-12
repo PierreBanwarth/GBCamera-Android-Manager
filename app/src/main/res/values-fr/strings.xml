@@ -240,6 +240,7 @@
     <string name="cb_last_seen">Dernière image vue par le capteur.</string>
     <string name="cb_deleted_images">Images supprimées.</string>
     <string name="rb_print">Imprimer vers Arduino - GBP</string>
+    <string name="rb_ape">Émulateur d\'imprimante Arduino</string>
     <string name="btn_read_rom_name">Lire le nom de la ROM</string>
     <string name="btn_read_ram">Lire et sauvegarder la RAM</string>
     <string name="btn_dump_photo">Sauvegarder la ROM PHOTO! en entier</string>
@@ -300,6 +301,14 @@
     <string name="page_selector_dialog">Sélectionner page</string>
     <string name="sizes_exception">Toutes les images doivent être de taille identique</string>
     <string name="save_location_hint">PNGs, HDRs et animations sont sauvegardées dans \n\u0020 Pictures/GBCamera Manager.\nLes autres fichiers sont sauvegardés dans Download/GBCamera Manager.</string>
+
+    <string name="export_location_label">Dossier d\'exportation des sauvegardes</string>
+    <string name="export_location_choose">Choisir un dossier</string>
+    <string name="export_location_reset">Réinitialiser</string>
+    <string name="export_location_default_value">Téléchargements/GBCamera Manager</string>
+    <string name="settings_show_gbstorage">Activer GB Storage</string>
+    <string name="date_format_dmy">J-M-A  ex : 27-04-2024</string>
+    <string name="date_format_mdy">M-J-A  ex : 04-27-2024</string>
 
     <string name="done_dumping_ram">Copie de la RAM terminée ! La copie se trouve dans le répertoire Download/GBCamera Manager/Save dumps</string>
     <string name="done_dumping_photo">Copie de la ROM PHOTO! terminée ! La copie se trouve dans le répertoire Download/GBCamera Manager/PHOTO Rom Dumps</string>
@@ -424,4 +433,61 @@
     <string name="menu_fusion">Fusion</string>
     <string name="extra_paper">Papier</string>
     <string name="image_exists">L\'image existe déjà</string>
+    <string name="ok">OK</string>
+    <string name="uncaught_error_title">Erreur</string>
+    <string name="uncaught_error_message">Une erreur inattendue s\'est produite.\nUn journal a été enregistré dans /Download/GBCamera Manager.\n\nL\'application va se fermer.</string>
+    <string name="print_no_endpoint">Endpoint USB valide introuvable</string>
+    <string name="print_send_failed">Échec de l\'envoi USB (code %1$d)</string>
+    <string name="print_images_count">Images à imprimer : %1$d</string>
+    <string name="print_needed_prints">IMPRESSIONS NÉCESSAIRES = %1$d</string>
+    <string name="usb_no_reader_enumerated">Aucun lecteur compatible détecté. Périphériques USB vus : %1$s. Branchez un lecteur GBxCart/GBFlash et réessayez.</string>
+    <string name="usb_no_reader_none">Aucun lecteur compatible détecté et aucun périphérique USB énuméré. Branchez un lecteur GBxCart/GBFlash et réessayez.</string>
+    <string name="usb_permission_denied">Permission USB refusée</string>
+    <string name="usb_permission_not_applied">Permission USB accordée mais non appliquée. Débranchez et rebranchez le lecteur, puis réessayez.</string>
+    <string name="usb_permission_denied_no_device">Permission USB refusée : aucun périphérique USB en attente</string>
+    <string name="usb_waiting_permission">En attente de la permission USB Android...</string>
+    <string name="usb_opening">Ouverture USB : %1$s</string>
+    <string name="usb_probing_port">Sondage du port série GBxCart %1$d/%2$d</string>
+    <string name="usb_ch34x_init">Utilisation de l\'initialisation compatible CH34x</string>
+    <string name="usb_init_failed">Échec de l\'init USB pour %1$s : %2$s</string>
+    <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_idle">Caméra live GBxCart inactive</string>
+    <string name="live_camera_stop">Arrêter la caméra live</string>
+    <string name="live_camera_starting">Démarrage de la caméra live GBxCart...</string>
+    <string name="live_camera_stopped">Caméra live GBxCart arrêtée</string>
+    <string name="live_camera_exposure">Exposition : %1$s</string>
+    <string name="live_camera_gain">Gain : %1$s</string>
+    <string name="live_camera_voltage">Tension de sortie : %1$d mV</string>
+    <string name="live_camera_contrast">Contraste : %1$d</string>
+    <string name="live_camera_frame_save_error">Impossible d\'enregistrer l\'image live GBxCart : %1$s</string>
+    <string name="btn_add_error">Erreur dans le bouton Ajouter
+%1$s</string>
+    <string name="gbflash_rom_diagnostic">Diagnostic ROM GBFlash</string>
+    <string name="error_restored_database">Erreur lors du chargement de la base restaurée</string>
+    <string name="usb_reader_connected_snackbar">Lecteur USB détecté</string>
+    <string name="usb_reader_connected_open">Ouvrir la caméra</string>
+    <string name="settings_section_export">Export</string>
+    <string name="settings_section_gallery">Galerie</string>
+    <string name="settings_section_data">Données et sauvegardes</string>
+    <string name="settings_section_sync">Synchronisation</string>
+    <string name="error_image_not_ready">Impossible de charger l\'image, veuillez réessayer</string>
+    <string name="error_file_read">Impossible de lire le fichier</string>
+    <string name="usb_reader_picker_title">Sélectionner le lecteur USB</string>
+    <string name="usb_reader_type_camera">lecteur caméra</string>
+    <string name="usb_reader_type_other">autre périphérique USB série</string>
+    <string name="usb_reader_permission_ok">autorisation accordée</string>
+    <string name="usb_reader_permission_pending">autorisation requise</string>
+    <string name="usb_reader_current">actuel</string>
+    <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
+    <string name="usb_readers_detected">%1$d lecteur(s) compatible(s) détecté(s) : %2$s</string>
+    <string name="usb_reader_selected">Lecteur USB sélectionné : %1$s</string>
+    <string name="firmware_update_button">Mettre à jour le firmware</string>
+    <string name="firmware_update_confirm_title">Mettre à jour le firmware du lecteur ?</string>
+    <string name="firmware_update_confirm_message">Le firmware GBFlash embarqué (L16) va être flashé sur le lecteur. Ne débranchez pas le lecteur et ne fermez pas l\'application pendant la mise à jour. La boîte de dialogue d\'autorisation USB peut apparaître.</string>
+    <string name="firmware_update_start">Mettre à jour</string>
+    <string name="firmware_update_success">Firmware mis à jour. Reconnectez la caméra live pour l\'utiliser.</string>
+    <string name="firmware_update_failed">Échec de la mise à jour du firmware :</string>
+    <string name="firmware_update_not_gbflash">La mise à jour du firmware n\'est disponible que sur un lecteur GBFlash.</string>
+    <string name="firmware_update_rescue_hint">Le lecteur est peut-être bloqué en mode bootloader — utilisez le bouton « Mettre à jour le firmware » pour le récupérer.</string>
+    <string name="firmware_update_wait_connection">Une connexion au lecteur est déjà en cours ; réessayez quand elle sera terminée.</string>
 </resources>

@@ -75,13 +75,16 @@ public class DiagnosticReportJsonSerializerTest {
         usbInterface.protocol = 1;
         usbDevice.interfaces = Collections.singletonList(usbInterface);
         report.usb_devices = Collections.singletonList(usbDevice);
+        report.enumerated_usb_devices = Collections.singletonList("VID=0x1A86 PID=0x55D4 class=239 candidate=true permission=false");
         report.application_logs = Collections.singletonList("USB: api_key=<redacted>");
         report.relevant_exceptions = Collections.emptyList();
 
         JsonObject json = JsonParser.parseString(new DiagnosticReportJsonSerializer().serialize(report)
                 ).getAsJsonObject();
 
-        assertEquals(5, json.get("report_version").getAsInt());
+        assertEquals(6, json.get("report_version").getAsInt());
+        assertEquals("VID=0x1A86 PID=0x55D4 class=239 candidate=true permission=false",
+                json.getAsJsonArray("enumerated_usb_devices").get(0).getAsString());
         assertEquals("2026-12-05T12:00:00.000Z", json.get("generated_at").getAsString());
         JsonObject usbDeviceJson = json.getAsJsonArray("usb_devices").get(0).getAsJsonObject();
         assertEquals("0x1A86", usbDeviceJson.get("vid").getAsString());

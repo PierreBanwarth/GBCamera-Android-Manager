@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.importFile;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.frameChange;
 import static com.mraulio.gbcameramanager.ui.importFile.ImportFragment.importedFrameGroupIdNames;
 import static com.mraulio.gbcameramanager.utils.Utils.generateHashFromBytes;
@@ -39,6 +41,7 @@ import java.util.regex.Pattern;
 import java.util.zip.DataFormatException;
 import java.util.zip.Inflater;
 
+@UnstableApi
 public class JsonReader {
 
     static final String INTERNATIONAL_FRAMES = "International (Game Boy Camera) Frames";

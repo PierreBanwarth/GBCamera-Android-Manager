@@ -1,6 +1,5 @@
 package com.mraulio.gbcameramanager.ui.settings;
 
-import static com.mraulio.gbcameramanager.MainActivity.updateNavigationView;
 import static com.mraulio.gbcameramanager.utils.StaticValues.exportSquare;
 import static com.mraulio.gbcameramanager.utils.StaticValues.sortPalettesByUsage;
 import static com.mraulio.gbcameramanager.utils.Utils.backupDatabase;
@@ -36,19 +35,21 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
+import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.backup.AutomaticBackupScheduler;
 import com.mraulio.gbcameramanager.backup.MediaBackup;
-import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.samba.SambaConfigStore;
 import com.mraulio.gbcameramanager.samba.SambaSyncScheduler;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
+import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 
 import java.util.ArrayList;
 import java.util.List;
 
+@UnstableApi
 public class SettingsFragment extends Fragment {
     SharedPreferences.Editor editor = StaticValues.sharedPreferences.edit();
     private boolean userSelect = false;
@@ -158,7 +159,6 @@ public class SettingsFragment extends Fragment {
             }
         });
         updateBackupStatus.run();
-        Button btnSendDiagnosticReport = view.findViewById(R.id.btnSendDiagnosticReport);
         Button btnConfigureSambaSync = view.findViewById(R.id.btnConfigureSambaSync);
         Button btnChooseExportFolder = view.findViewById(R.id.btnChooseExportFolder);
         Button btnResetExportFolder = view.findViewById(R.id.btnResetExportFolder);
@@ -260,7 +260,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.showExtraGallery = false;
                 }
                 editor.apply();
-                updateNavigationView(R.id.nav_extra_gallery, StaticValues.showExtraGallery);
+                ((MainActivity) requireActivity()).updateNavigationView(R.id.nav_extra_gallery, StaticValues.showExtraGallery);
             }
         });
 
@@ -276,7 +276,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.showGbStorage = false;
                 }
                 editor.apply();
-                updateNavigationView(R.id.nav_gbstorage, StaticValues.showGbStorage);
+                ((MainActivity) requireActivity()).updateNavigationView(R.id.nav_gbstorage, StaticValues.showGbStorage);
             }
         });
 
@@ -423,8 +423,8 @@ public class SettingsFragment extends Fragment {
         locales.add("yyyy-dd-MM");
 
         List<String> localeSpinner = new ArrayList<>();
-        localeSpinner.add("D-M-Y  Ej: 27-04-2024");
-        localeSpinner.add("M-D-Y  Ej: 04-27-2024");
+        localeSpinner.add(getString(R.string.date_format_dmy));
+        localeSpinner.add(getString(R.string.date_format_mdy));
 
         ArrayAdapter<String> adapterLocale = new ArrayAdapter<>(getContext(),
                 android.R.layout.simple_spinner_item, localeSpinner);
@@ -521,7 +521,6 @@ public class SettingsFragment extends Fragment {
                 tvExportLocationValue.setText(getExportLocationSummary(requireContext()));
             }
         });
-        btnSendDiagnosticReport.setOnClickListener(v -> DiagnosticReportReview.show(requireContext()));
         btnConfigureSambaSync.setOnClickListener(v -> showSambaSyncDialog());
 
         return view;

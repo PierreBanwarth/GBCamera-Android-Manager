@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.ui.gallery.PaperUtils.paperize;
 import static com.mraulio.gbcameramanager.utils.Utils.toast;
 
@@ -15,6 +17,7 @@ import com.mraulio.gbcameramanager.utils.LoadingDialog;
 
 import java.util.List;
 
+@UnstableApi
 public class PaperizeAsyncTask extends AppTask<Void, Void, Void> {
     private List<Bitmap> bitmapList;
     private Context context;

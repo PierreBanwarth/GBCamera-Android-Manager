@@ -1,0 +1,93 @@
+{
+  "_description": "Identified problems and resolution leads. Only record issues with evidence (bug report, diagnostic, code path). status: open | investigating | fixed | wont_fix.",
+  "issues": [
+    {
+      "id": "usb-id-shared-gbxcart-gbflash",
+      "title": "GBxCart RW and GBFlash share VID/PID 1A86:7523 in CH340 mode",
+      "description": "A single USB ID covers two readers; misidentification would apply the wrong protocol. Mitigated by firmware-identity resolution (ReaderProtocols.resolve) which lets the firmware device name win over USB IDs.",
+      "status": "fixed",
+      "evidence": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/ReaderProtocols.java"],
+      "leads": []
+    },
+    {
+      "id": "ch340-clone-init",
+      "title": "CH340 clones reject the stock usb-serial-for-android init sequence",
+      "description": "The library's stock CH34x init #1 (0xEC) fails on CH340 clones. Mitigated by CompatibleCh34xSerialPort which tolerates the failure; used everywhere the app opens a CH34x port, including the firmware updater.",
+      "status": "fixed",
+      "evidence": ["app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CompatibleCh34xSerialPort.java", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashFirmwareUpdater.java (openCh34xPort comment)"],
+      "leads": []
+    },
+    {
+      "id": "ch9102f-not-self-probed",
+      "title": "CH9102F readers are invisible to the default probe table",
+      "description": "usb-serial-for-android 3.10.0 only self-probes CH340 (0x7523) and CH341A (0x5523); CH9102F (0x55D4) needs an explicit product entry in the extended probe table, which CameraUsbDevices adds.",
+      "status": "fixed",
+      "evidence": ["app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java (findAllDrivers)"],
+      "leads": []
+    },
+    {
+      "id": "gbcart-rw-v13-no-clk",
+      "title": "GBxCart RW v1.3 cannot do live view",
+      "description": "PCB 4 has no connected CLK pin; FlashGBX 5.2.1 also dropped live-view support for v1.3. The app marks its clock profile UNSUPPORTED. A bodge-wire modification has not been verified.",
+      "status": "open",
+      "evidence": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/CameraClockProfile.java", "README.md hardware compatibility warning"],
+      "leads": ["if a CLK bodge wire is ever fitted, verify PCB/firmware before enabling GBXCART_RW_L16 for PCB 4"]
+    },
+    {
+      "id": "usb-detection-not-proof",
+      "title": "USB detection is only an identification hint",
+      "description": "VID/PID values are shared across unrelated products; detecting a known ID does not prove the device is a supported reader or that it supports the live camera. Documented in README and handled by per-port firmware sessions.",
+      "status": "open",
+      "evidence": ["README.md", "docs/knowledge/USB_ARCHITECTURE.md"],
+      "leads": []
+    },
+    {
+      "id": "flashgbx-cross-check-discrepancies",
+      "title": "Differences between our implementation and the FlashGBX v5.2.1 reference",
+      "description": "Full cross-check in docs/knowledge/FLASHGBX_REFERENCE.md (§7). Open items: (1) the +512 clock-count rule disagrees for the 2D edge operation (FlashGBX skips +512 when 2D/0xE4, our app adds it for 0x60); (2) PCB revision 101 is unnamed in FlashGBX (DMG-only, pre-release) while our app calls it 'Mini v1.0d'; (3) FlashGBX treats the ACK-window transport as an optional flow-control setting (off by default) while our app auto-enables it when supported; (4) Joey Jr live view is gated on an unverified IsClkConnected in FlashGBX while we ship JOEY_JR_L16; (5) FlashGBX writes 'KL' on Joey Jr disconnect, we do not.",
+      "status": "open",
+      "evidence": ["docs/knowledge/FLASHGBX_REFERENCE.md", "context/FlashGBX-master/FlashGBX/PocketCamera.py", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (cameraCaptureClockCount)"],
+      "leads": ["verify the +512 rule and PCB 101 identity on physical hardware before changing code", "revisit ACK auto-enable if instability appears on GBxCart RW"]
+    },
+    {
+      "id": "gbflash-1mbaud-zeros-claim-unverified",
+      "title": "The 'GBFlash cart reads at 1 Mbaud return zeros' claim is not in the FlashGBX source",
+      "description": "Our code comments attributed the 2 Mbaud session to FlashGBX hw_GBFlash.Initialize (max_baud=2000000). Cross-check shows FlashGBX's GUI defaults to a 1 Mbaud limit and its source never mentions 1 Mbaud failures. Our 2 Mbaud choice works in practice (bug_report/INDEX.md) but the 1 Mbaud failure is unverified.",
+      "status": "open",
+      "evidence": ["docs/knowledge/FLASHGBX_REFERENCE.md (§3)", "docs/knowledge/DECISIONS.md (decision 5)"],
+      "leads": ["optional: test a GBFlash session at 1 Mbaud to confirm or refute"]
+    },
+    {
+      "id": "diagnostic-schema-doc-lags",
+      "title": "docs/diagnostic-report-schema.md example is at report version 5, code emits version 6",
+      "description": "The schema documentation lags behind DiagnosticReport.report_version = 6.",
+      "status": "open",
+      "evidence": ["docs/diagnostic-report-schema.md", "app/src/main/java/com/mraulio/gbcameramanager/diagnostics/DiagnosticReport.java"],
+      "leads": ["update the doc's example when diagnostics are next touched"]
+    },
+    {
+      "id": "capture-fails-camera-clock-generation",
+      "title": "Live capture stops at camera_clock_generation on GBxCart RW PCB 6 (fw 16L) and GBFlash CH340 (fw 14L)",
+      "description": "Diagnostic reports from 2026-12-08/09 (GBxCart RW, profile GBXCART_RW_L16) and 2026-12-10 (GBFlash CH340, fw 14L, profile GBFLASH_V13A_LEGACY) show the capture loop ending during clock generation with exceptions; root cause not yet diagnosed.",
+      "status": "open",
+      "evidence": ["bug_report/2026-12-08/diag_20261208-194242_v5_app1.5.2_hd1903_gbxcart-rw.json", "bug_report/2026-12-10/diag_20261210-200830_v5_app1.5.8_pixel-11-pro_gbflash-ch340.json"],
+      "leads": ["compare clock-toggle packet framing per firmware version (fw 14 vs 16)", "capture a filtered logcat with scripts/adb-test.ps1 -Action logcat during a repro"]
+    },
+    {
+      "id": "capture-fails-frame-sram-read",
+      "title": "Live capture stops at frame_sram_read on GBxCart RW PCB 6 and GBFlash CDC",
+      "description": "Diagnostic reports from 2026-12-09 show the capture loop reaching the frame SRAM read stage and ending with exceptions on both GBxCart RW (fw 16L) and GBFlash CDC (fw 16L, PCB 13); root cause not yet diagnosed.",
+      "status": "open",
+      "evidence": ["bug_report/2026-12-09/diag_20261209-113523_v5_app1.5.3_hd1903_gbxcart-rw.json", "bug_report/2026-12-09/diag_20261209-113843_v5_app1.5.3_hd1903_gbflash-cdc.json"],
+      "leads": ["check SRAM read chunk size vs ACK-window state per reader", "inspect camera_frames payloads in the reports for truncated transfers"]
+    },
+    {
+      "id": "exit-anr-non-daemon-threads",
+      "title": "App exit hangs the process and raises an input ANR dialog (non-daemon threads)",
+      "description": "Reproduced on FP4 (Android 15, app 1.5.8 isolatedtest) on 2026-12-12: pressing back on a drawer-level fragment exits the app, and the clean VM shutdown blocks in DestroyJavaVM waiting for non-daemon threads (idle WorkManager WM.task workers, Room arch_disk_io_0). The input dispatch ANR 'Application does not have a focused window' fires because the window is already gone; Wait does not dismiss the dialog, only Close App works.",
+      "status": "investigating",
+      "evidence": ["bug_report/2026-12-12/anr_exit_fp4_20261212-015740.txt (main thread stack: AndroidRuntime::start -> DestroyJavaVM -> WaitForOtherNonDaemonThreadsToExit)", "logcat am_anr 2026-12-12 01:57:40 process com.mraulio.gbcameramanager.isolatedtest"],
+      "leads": ["identify which component spawns non-daemon executors that survive shutdown (WorkManager, Room, usb-serial, schedulers)", "check whether the exit path relies on a clean VM exit instead of the usual process kill, and whether the stock package reproduces it", "verify reproducibility: launch app, press back immediately, observe ANR within ~5s"]
+    }
+  ]
+}

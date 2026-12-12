@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -8,6 +10,7 @@ import android.view.View;
 
 import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
 
+@UnstableApi
 public final class LiveFramingGrid extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 

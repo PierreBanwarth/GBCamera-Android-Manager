@@ -97,6 +97,7 @@ import androidx.activity.OnBackPressedCallback;
 import androidx.fragment.app.Fragment;
 import androidx.core.content.ContextCompat;
 import androidx.navigation.fragment.NavHostFragment;
+import androidx.media3.common.util.UnstableApi;
 
 import com.flask.colorpicker.ColorPickerView;
 import com.flask.colorpicker.builder.ColorPickerClickListener;
@@ -106,7 +107,6 @@ import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
-import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager.CaptureSession;
@@ -145,6 +145,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -157,6 +158,7 @@ import javax.xml.transform.Result;
 
 import pl.droidsonroids.gif.GifDrawable;
 
+@UnstableApi // uses GalleryMediaViewer, which is media3-unstable
 public class GalleryFragment extends Fragment implements SerialInputOutputManager.Listener {
     public static final String ARG_OPEN_LATEST_MEDIA = "openLatestMedia";
     private int liveVideoLoadGeneration;
@@ -203,7 +205,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     static SharedPreferences.Editor editor = StaticValues.sharedPreferences.edit();
     static HashSet<String> selectedFilterTags = new HashSet<>();
     static HashSet<String> hiddenFilterTags = new HashSet<>();
-    public static List<GbcImage> filteredGbcImages = new ArrayList<>();
+    public static List<GbcImage> filteredGbcImages = Collections.synchronizedList(new ArrayList<>());
     static boolean updatingFromChangeImage = false;
     static List<Integer> selectedImages = new ArrayList<>();
     static int itemsPerPage = StaticValues.imagesPage;
@@ -280,8 +282,6 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 ((MainActivity) requireActivity()).openGalleryNavigation());
         view.findViewById(R.id.galleryFloatingCamera).setOnClickListener(v -> openLiveCamera());
         view.findViewById(R.id.btnGalleryViewerCamera).setOnClickListener(v -> openLiveCamera());
-        view.findViewById(R.id.galleryFloatingDiagnostic).setOnClickListener(v ->
-                DiagnosticReportReview.show(requireContext()));
         bindFloatingAction(view, R.id.galleryFloatingInfo, R.id.action_toggle_info);
         bindFloatingAction(view, R.id.galleryFloatingFilter, R.id.action_filter_tags);
         bindFloatingAction(view, R.id.galleryFloatingSort, R.id.action_sort);
@@ -299,7 +299,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 setEnabled(false);
             }
         };
-        requireActivity().getOnBackPressedDispatcher().addCallback(this, galleryViewerBackCallback);
+        requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), galleryViewerBackCallback);
         activeCaptureSessionLabel = view.findViewById(R.id.tvActiveCaptureSession);
         updateCaptureSessionLabel(activeCaptureSessionLabel);
         loadDialog = new LoadingDialog(getContext(), null);
@@ -598,7 +598,11 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     @Override
                     protected void onPostExecute(Void ignored) {
                         if (item.isVideo()) liveVideos.remove(item.video);
-                        else panoramaSessions.removeIf(session -> session.getSessionId().equals(item.sessionId));
+                        else {
+                            for (Iterator<PanoramaSession> it = panoramaSessions.iterator(); it.hasNext(); ) {
+                                if (it.next().getSessionId().equals(item.sessionId)) it.remove();
+                            }
+                        }
                         if (isAdded() && getView() != null) updateGridView();
                         success.run();
                     }
@@ -773,60 +777,6 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 Log.w("GalleryFragment", "Could not release video thumbnail reader", e);
             }
         }
-    }
-
-    private void showVideoFramePicker(Context context, LiveVideoLibrary.Video video) {
-        View content = getLayoutInflater().inflate(R.layout.live_video_frame_picker, null);
-        android.widget.VideoView player = content.findViewById(R.id.liveVideoFramePlayer);
-        android.widget.MediaController controls = new android.widget.MediaController(requireContext());
-        controls.setAnchorView(player);
-        player.setMediaController(controls);
-        player.setVideoURI(video.uri);
-        AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.live_video_extract)
-                .setView(content)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.live_video_frame_save, null)
-                .create();
-        player.setOnErrorListener((mediaPlayer, what, extra) -> {
-            toast(context, getString(R.string.live_video_frame_error, "MediaPlayer " + what + "/" + extra));
-            dialog.dismiss();
-            return true;
-        });
-        dialog.setOnDismissListener(ignored -> player.stopPlayback());
-        dialog.setOnShowListener(ignored -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                long timestamp = player.getCurrentPosition() * 1000L;
-                player.pause();
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                new AppTask<Void, Void, String>() {
-                    @Override
-                    protected String doInBackground(Void... params) {
-                        try {
-                            return LiveVideoFrameExporter.export(context, video.uri, timestamp);
-                        } catch (IOException e) {
-                            throw new IllegalStateException(e);
-                        }
-                    }
-
-                    @Override
-                    protected void onPostExecute(String location) {
-                        dialog.dismiss();
-                        toast(context, context.getString(R.string.live_video_frame_saved, location));
-                    }
-
-                    @Override
-                    protected void onError(Throwable error) {
-                        Log.e("GalleryFragment", "Could not extract video frame", error);
-                        Throwable cause = error.getCause() == null ? error : error.getCause();
-                        toast(context, context.getString(R.string.live_video_frame_error, cause.getMessage()));
-                        if (dialog.isShowing()) dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                    }
-                }.execute();
-            });
-        });
-        dialog.show();
-        player.start();
     }
 
     private static void updateTitleText() {
@@ -1033,7 +983,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         if (printBitmap != null) {
                             try {
 //                                imageView.setImageBitmap(Bitmap.createScaledBitmap(printBitmap, printBitmap.getWidth() * 5, printBitmap.getHeight() * 5, false));
-                                connect();
+                                if (!connect()) return;
                                 usbIoManager.start();
                                 port.setParameters(9600, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
 
@@ -1469,6 +1419,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
                             new Thread(() -> {
                                 File tempAnimationFile = null;
+                                final String savedToast = getString(R.string.toast_saved) + (exportMp4 ? " MP4!" : " GIF!");
+                                final String failedToast = getString(R.string.animation_export_failed);
                                 try {
                                     String fileName = buildAnimationFileName(exportMp4 ? "ANIM_" : "GIF_", exportMp4 ? ".mp4" : ".gif");
                                     String mimeType = exportMp4 ? "video/mp4" : "image/gif";
@@ -1489,15 +1441,17 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                     );
 
                                     animationActivity.runOnUiThread(() -> {
+                                        if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                         loadDialog.dismissDialog();
                                         showNotification(animationContext, savedExportEntry);
-                                        Utils.toast(animationContext, getString(R.string.toast_saved) + (exportMp4 ? " MP4!" : " GIF!"));
+                                        Utils.toast(animationContext, savedToast);
                                     });
                                 } catch (IOException e) {
                                     e.printStackTrace();
                                     animationActivity.runOnUiThread(() -> {
+                                        if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                         loadDialog.dismissDialog();
-                                        Utils.toast(animationContext, getString(R.string.animation_export_failed));
+                                        Utils.toast(animationContext, failedToast);
                                     });
                                 } finally {
                                     if (tempAnimationFile != null && tempAnimationFile.exists()) {
@@ -1527,6 +1481,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                 GifDrawable gifDrawable = new GifDrawable(buildGifBytes(previewSequence, fps[0], swLoop.isChecked(), swCrop.isChecked()));
                                 gifDrawable.start();
                                 animationActivity.runOnUiThread(() -> {
+                                    if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                     imageView.setImageDrawable(gifDrawable);
                                     loadDialog.dismissDialog();
                                     if (!animationDialog.isShowing()) {
@@ -1536,6 +1491,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                             } catch (IOException e) {
                                 e.printStackTrace();
                                 animationActivity.runOnUiThread(() -> {
+                                    if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                     loadDialog.dismissDialog();
                                     if (!animationDialog.isShowing()) {
                                         animationDialog.show();
@@ -1703,10 +1659,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         }
 
                         LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialog, result -> {
+                            if (getContext() == null) return;
                             List<Bitmap> bitmapList = new ArrayList<>();
 
                             for (int i : selectedImages) {
-                                Bitmap bitmap = imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()).copy(imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()).getConfig(), true);
+                                Bitmap cachedBitmap = imageBitmapCache.get(filteredGbcImages.get(i).getHashCode());
+                                if (cachedBitmap == null) return;
+                                Bitmap bitmap = cachedBitmap.copy(cachedBitmap.getConfig(), true);
                                 bitmap = rotateBitmap(bitmap, (filteredGbcImages.get(i)));
                                 bitmapList.add(bitmap);
                             }
@@ -2002,7 +1961,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             protected void onPostExecute(GalleryData data) {
                 if (generation != galleryPreparationGeneration || activeGallery == null
                         || activeGallery.getView() == null) return;
-                Utils.gbcImagesList = data.images;
+                Utils.gbcImagesList = Collections.synchronizedList(data.images);
                 Utils.tagsHash.clear();
                 Utils.tagsHash.addAll(data.tags);
                 panoramaSessions = data.panoramaSessions;
@@ -2018,7 +1977,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         panoramaSourceMediaIds.add(frame.getMediaId());
                     }
                 }
-                panoramaSessions.removeIf(session -> isPanoramaDeleted(context, session.getSessionId()));
+                for (Iterator<PanoramaSession> it = panoramaSessions.iterator(); it.hasNext(); ) {
+                    if (isPanoramaDeleted(context, it.next().getSessionId())) it.remove();
+                }
                 selectedFilterTags = getSelectedTags();
                 hiddenFilterTags = getHiddenTags();
                 updateGridView();
@@ -2138,14 +2099,14 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
     //Method to update the gallery gridview
     public static void updateGridView() {
-        filteredGbcImages = new ArrayList<>();
+        filteredGbcImages = Collections.synchronizedList(new ArrayList<>());
         List<GbcImage> galleryPhotos = new ArrayList<>(Utils.gbcImagesList.size());
         for (GbcImage image : Utils.gbcImagesList) {
             if (!panoramaSourceMediaIds.contains(image.getHashCode())) galleryPhotos.add(image);
         }
 
         if (selectedFilterTags.isEmpty() && hiddenFilterTags.isEmpty() && !filterByDate) {
-            filteredGbcImages = galleryPhotos;
+            filteredGbcImages = Collections.synchronizedList(galleryPhotos);
         } else {
             for (GbcImage gbcImageToFilter : galleryPhotos) {
                 if (checkFilterPass(gbcImageToFilter)) {
@@ -2200,6 +2161,23 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             activeGallery = null;
             galleryLoadGeneration++;
         }
+        try {
+            if (usbIoManager != null) {
+                usbIoManager.stop();
+                usbIoManager = null;
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            if (port != null && port.isOpen()) port.close();
+        } catch (Exception ignored) {
+        }
+        try {
+            if (connection != null) connection.close();
+        } catch (Exception ignored) {
+        }
+        port = null;
+        connection = null;
         if (galleryMediaViewer != null) galleryMediaViewer.hideForGrid();
         if (galleryViewerBackCallback != null) galleryViewerBackCallback.setEnabled(false);
         galleryViewerBackCallback = null;
@@ -2210,15 +2188,19 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         super.onDestroyView();
     }
 
-    private void connect() {
+    private boolean connect() {
         manager = (UsbManager) getActivity().getSystemService(Context.USB_SERVICE);
         List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
-            return;
+            Toast.makeText(getContext(), R.string.gbx_firmware_identification_failed, Toast.LENGTH_SHORT).show();
+            return false;
         }
         // Open a connection to the first available driver.
         UsbSerialDriver driver = availableDrivers.get(0);
         connection = manager.openDevice(driver.getDevice());
+        if (connection == null) {
+            return false;
+        }
 
         port = driver.getPorts().get(0); // Most devices have just one port (port 0)
         try {
@@ -2229,9 +2211,16 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         } catch (Exception e) {
             tv.append(e.toString());
             Toast.makeText(getContext(), "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
+            try { if (port.isOpen()) port.close(); } catch (Exception ignored) {}
+            try { connection.close(); } catch (Exception ignored) {}
+            port = null;
+            connection = null;
+            usbIoManager = null;
+            return false;
         }
 
         usbIoManager = new SerialInputOutputManager(port, this);
+        return true;
     }
 
     public static void hideSelectionOptions(Activity activity) {
@@ -2286,8 +2275,10 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         hexString = String.format("%0" + (hexString.length() + hexString.length() % 2) + "X", new BigInteger(hexString, 16));
         hexString = hexString.replaceAll("..", "$0 ");//To separate with spaces every hex byte
         String finalHexString = hexString;
-        getActivity().runOnUiThread(() -> {
-            tvResponseBytes.append(finalHexString);
+        Activity activity = getActivity();
+        if (!isAdded() || activity == null || tvResponseBytes == null) return;
+        activity.runOnUiThread(() -> {
+            if (tvResponseBytes != null) tvResponseBytes.append(finalHexString);
         });
     }
 

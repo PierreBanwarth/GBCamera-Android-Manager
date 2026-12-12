@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.gameboycameralib.saveExtractor;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.gameboycameralib.constants.SaveImageConstants.*;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.magicHasTransportD7Set;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.paletteChanger;
@@ -21,7 +23,6 @@ import com.mraulio.gbcameramanager.utils.HomebrewRomsMetaParser;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
-import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -41,6 +42,7 @@ import java.util.stream.Collectors;
 /**
  * Modified from https://github.com/KodeMunkie/gameboycameralib
  */
+@UnstableApi
 public class SaveImageExtractor implements Extractor {
 
     private static final String PNG_FORMAT = "png";
@@ -58,11 +60,17 @@ public class SaveImageExtractor implements Extractor {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             return extract(Files.readAllBytes(file.toPath()));//Modified
         } else {
-            FileInputStream fis = new FileInputStream(file);
-            byte[] fileBytes = new byte[(int) file.length()];
-            fis.read(fileBytes);
-            fis.close();
-            return extract(fileBytes);
+            try (FileInputStream fis = new FileInputStream(file)) {
+                byte[] fileBytes = new byte[(int) file.length()];
+                int read = 0;
+                while (read < fileBytes.length) {
+                    int n = fis.read(fileBytes, read, fileBytes.length - read);
+                    if (n < 0) break;
+                    read += n;
+                }
+                if (read < fileBytes.length) fileBytes = Arrays.copyOf(fileBytes, read);
+                return extract(fileBytes);
+            }
         }
     }
 
@@ -101,11 +109,17 @@ public class SaveImageExtractor implements Extractor {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             return extractBytes(Files.readAllBytes(file.toPath()), saveBank);//Modified
         } else {
-            FileInputStream fis = new FileInputStream(file);
-            byte[] fileBytes = new byte[(int) file.length()];
-            fis.read(fileBytes);
-            fis.close();
-            return extractBytes(fileBytes, saveBank);
+            try (FileInputStream fis = new FileInputStream(file)) {
+                byte[] fileBytes = new byte[(int) file.length()];
+                int read = 0;
+                while (read < fileBytes.length) {
+                    int n = fis.read(fileBytes, read, fileBytes.length - read);
+                    if (n < 0) break;
+                    read += n;
+                }
+                if (read < fileBytes.length) fileBytes = Arrays.copyOf(fileBytes, read);
+                return extractBytes(fileBytes, saveBank);
+            }
         }
     }
 
@@ -217,9 +231,12 @@ public class SaveImageExtractor implements Extractor {
         final int PHOTOS_READ_COUNT = 0x1E;
         deletedCount[saveBank] = 0;
         byte[] photosPositions = new byte[PHOTOS_READ_COUNT];
-        ByteArrayInputStream bais = new ByteArrayInputStream(rawData);
-        bais.skip(PHOTOS_LOCATION);
-        bais.read(photosPositions, 0, PHOTOS_READ_COUNT);
+        if (rawData.length >= PHOTOS_LOCATION + PHOTOS_READ_COUNT) {
+            System.arraycopy(rawData, PHOTOS_LOCATION, photosPositions, 0, PHOTOS_READ_COUNT);
+        } else {
+            // Truncated save: mark every slot as deleted (0xFF) instead of reading phantom zeros.
+            Arrays.fill(photosPositions, (byte) 0xFF);
+        }
 
         //For the development rom, in which the vector doesn't exist and has repeated bytes.
         photosPositions = checkDuplicates(photosPositions);
@@ -268,6 +285,7 @@ public class SaveImageExtractor implements Extractor {
         try {
             int j = 0;
             for (int i = 0; i < rawData.length; i += NEXT_IMAGE_START_OFFSET) {//i=0 to get the last seen. Next image will be at IMAGE_START_LOCATION
+                if (i + NEXT_IMAGE_START_OFFSET > rawData.length) break; // truncated slot (image+thumb+metadata span a full stride)
                 // The full size images
                 byte[] image = new byte[IMAGE_LENGTH];
                 System.arraycopy(rawData, i, image, 0, IMAGE_LENGTH);
@@ -289,6 +307,7 @@ public class SaveImageExtractor implements Extractor {
                     lastSeenImageGB.put(lastSeenGbcImage, lastSeenBitmap);
 
                 } else {
+                    if (j >= photosPositions.length) break; // more slots than the 30-entry photo vector
                     //If it's a deleted photo
                     if (photosPositions[j] == (byte) 0xFF) {
                         if (!isEmptyImage(image)) {//In case the image is not FF, because of the isEmptyImage method

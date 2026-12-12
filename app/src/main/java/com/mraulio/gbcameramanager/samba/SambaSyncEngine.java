@@ -11,6 +11,8 @@ import com.mraulio.gbcameramanager.db.AppDatabase;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
+import com.mraulio.gbcameramanager.model.ImageData;
+import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager.CaptureSession;
 import com.mraulio.gbcameramanager.ui.gallery.LiveVideoLibrary;
@@ -72,14 +74,19 @@ final class SambaSyncEngine {
         Set<String> existing = existingNames(remoteDirectory);
         int uploaded = 0;
         int skipped = 0;
-        AppDatabase database = Room.databaseBuilder(context.getApplicationContext(), AppDatabase.class, "Database")
-            .addMigrations(AppDatabase.MIGRATION_9_10)
+        AppDatabase shared = StaticValues.db;
+        AppDatabase database = shared != null && shared.isOpen() ? shared
+                : Room.databaseBuilder(context.getApplicationContext(), AppDatabase.class, "Database")
+                .addMigrations(AppDatabase.MIGRATION_9_10)
                 .build();
+        boolean ownDatabase = database != shared;
         try {
             Map<String, GbcPalette> palettes = new HashMap<>();
             for (GbcPalette palette : database.paletteDao().getAll()) palettes.put(palette.getPaletteId(), palette);
+            Map<String, byte[]> imageData = new HashMap<>();
+            for (ImageData data : database.imageDataDao().getAll()) imageData.put(data.getImageId(), data.getData());
             for (GbcImage image : database.imageDao().getAll()) {
-                byte[] raw = database.imageDataDao().getDataByImageId(image.getHashCode());
+                byte[] raw = imageData.get(image.getHashCode());
                 if (raw == null || raw.length == 0) continue;
                 String name = imageFileName(context, image);
                 if (existing.contains(name.toLowerCase(Locale.ROOT))) {
@@ -94,7 +101,7 @@ final class SambaSyncEngine {
                 progress.onProgress(uploaded, skipped, name);
             }
         } finally {
-            database.close();
+            if (ownDatabase) database.close();
         }
 
         ContentResolver resolver = context.getContentResolver();

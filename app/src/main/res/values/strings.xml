@@ -166,6 +166,40 @@
     <string name="usb_connection_connected">USB connected</string>
     <string name="usb_connection_waiting">USB detected</string>
     <string name="usb_connection_disconnected">USB disconnected</string>
+    <string name="ok">OK</string>
+    <string name="uncaught_error_title">Error</string>
+    <string name="uncaught_error_message">There was an unexpected error.
+A log was saved to /Download/GBCamera Manager.
+
+App will close now.</string>
+    <string name="print_no_endpoint">Could not find a valid USB endpoint</string>
+    <string name="print_send_failed">USB send failed (code %1$d)</string>
+    <string name="print_images_count">Images to print: %1$d</string>
+    <string name="print_needed_prints">NEEDED PRINTS = %1$d</string>
+    <string name="usb_permission_denied">USB permission denied</string>
+    <string name="usb_permission_not_applied">USB permission granted but not applied. Unplug and reconnect the reader, then retry.</string>
+    <string name="usb_permission_denied_no_device">USB permission denied: no pending USB device</string>
+    <string name="usb_waiting_permission">Waiting for Android USB permission...</string>
+    <string name="usb_opening">Opening USB: %1$s</string>
+    <string name="usb_probing_port">Probing GBxCart serial port %1$d/%2$d</string>
+    <string name="usb_ch34x_init">Using CH34x compatibility initialization</string>
+    <string name="usb_init_failed">USB init failed for %1$s: %2$s</string>
+    <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_idle">GBxCart live camera idle</string>
+    <string name="live_camera_stop">Stop Live Camera</string>
+    <string name="live_camera_starting">Starting GBxCart live camera...</string>
+    <string name="live_camera_stopped">GBxCart live camera stopped</string>
+    <string name="live_camera_exposure">Exposure: %1$s</string>
+    <string name="live_camera_gain">Gain: %1$s</string>
+    <string name="live_camera_voltage">Voltage out: %1$d mV</string>
+    <string name="live_camera_contrast">Contrast: %1$d</string>
+    <string name="live_camera_frame_save_error">Could not save GBxCart live frame: %1$s</string>
+    <string name="btn_add_error">Error in Add button
+%1$s</string>
+    <string name="gbflash_rom_diagnostic">GBFlash ROM diagnostic</string>
+    <string name="error_restored_database">Error loading restored database</string>
+    <string name="usb_no_reader_enumerated">No compatible reader detected. USB devices seen: %1$s. Connect a GBxCart/GBFlash reader and retry.</string>
+    <string name="usb_no_reader_none">No compatible reader detected and no USB device enumerated. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="live_camera_permission_denied">USB permission denied. Tap Retry to try again.</string>
     <string name="live_camera_retrying">Connection lost: %1$s\nRetrying in 5 seconds.</string>
     <string name="live_camera_waiting_reader">Reader not detected. Reconnect it; retrying in 5 seconds.</string>
@@ -196,28 +230,8 @@
     <string name="panorama_gallery_badge">Panorama</string>
     <string name="panorama_gallery_preview">Panorama preview: %1$s</string>
     <string name="panorama_gallery_open_error">Could not open panorama preview: %1$s</string>
-    <string name="menu_orientation_diagnostic">Orientation sensors</string>
 
     <string name="menu_settings">Settings</string>
-    <string name="orientation_source">Sensor: %1$s</string>
-    <string name="orientation_source_unavailable">No rotation vector, game rotation vector, or gyroscope is available.</string>
-    <string name="orientation_status_waiting">Waiting for sensor data</string>
-    <string name="orientation_status_uncalibrated">Not calibrated</string>
-    <string name="orientation_status_calibrated">Reference calibrated</string>
-    <string name="orientation_calibrate">Calibrate reference</string>
-    <string name="orientation_accuracy">Accuracy: %1$s</string>
-    <string name="orientation_accuracy_unreliable">Unreliable</string>
-    <string name="orientation_accuracy_low">Low</string>
-    <string name="orientation_accuracy_medium">Medium</string>
-    <string name="orientation_accuracy_high">High</string>
-    <string name="orientation_accuracy_unknown">Unknown</string>
-    <string name="orientation_stability">Stability: %1$s</string>
-    <string name="orientation_stable">Stable</string>
-    <string name="orientation_moving">Moving</string>
-    <string name="orientation_yaw">Yaw: %1$.1f°</string>
-    <string name="orientation_pitch">Pitch: %1$.1f°</string>
-    <string name="orientation_roll">Roll: %1$.1f°</string>
-    <string name="orientation_gyroscope_note">Gyroscope fallback is relative and may drift over time.</string>
 
     <!--Custom_dialog, Gallery Fragment strings-->
     <string name="btn_show_palettes">Show palettes</string>
@@ -243,6 +257,8 @@
     <string name="export_location_choose">Choose folder</string>
     <string name="export_location_reset">Reset to default</string>
     <string name="export_location_default_value">Downloads/GBCamera Manager</string>
+    <string name="date_format_dmy">D-M-Y  e.g. 27-04-2024</string>
+    <string name="date_format_mdy">M-D-Y  e.g. 04-27-2024</string>
     <string name="export_location_custom_value">Custom folder: %1$s</string>
 
     <!--Frames fragment strings-->
@@ -355,6 +371,7 @@
     <string name="picnrec_device_info">Last usable slot: %1$d | max slot: %2$d</string>
     <string name="picnrec_importing_range">Reading PicNRec range %1$d-%2$d...</string>
     <string name="rb_pico_gb_serial">Pico GB Serial</string>
+    <string name="rb_ape">Arduino Printer Emulator</string>
     <string name="pico_gb_serial_mode">Pico GB Serial MODE</string>
     <string name="pico_gb_serial_contacting">Contacting Pico GB Serial...</string>
     <string name="pico_gb_serial_receiving">Receiving mode. Queued: %1$d | last: %2$d bytes | replay: %3$d bytes</string>
@@ -382,6 +399,14 @@
     <string name="dumping_ram_wait">\nDumping RAM, please wait...\n...</string>
     <string name="last_sav_name">\nThe name of the last SAV file is:\u0020</string>
     <string name="size">Size:\u0020</string>
+    <string name="usb_reader_connected_snackbar">USB reader detected</string>
+    <string name="usb_reader_connected_open">Open camera</string>
+    <string name="settings_section_export">Export</string>
+    <string name="settings_section_gallery">Gallery</string>
+    <string name="settings_section_data">Data and backup</string>
+    <string name="settings_section_sync">Sync</string>
+    <string name="error_image_not_ready">Could not load the image, please try again</string>
+    <string name="error_file_read">Could not read the file</string>
     <string name="error_file">Error making file:\u0020</string>
     <string name="saved_to_file">Saved to file</string>
 
@@ -646,4 +671,22 @@
     <string name="image_exists">Image already exists</string>
 
 
+    <string name="usb_reader_picker_title">Select USB reader</string>
+    <string name="usb_reader_type_camera">camera reader</string>
+    <string name="usb_reader_type_other">other USB serial device</string>
+    <string name="usb_reader_permission_ok">permission granted</string>
+    <string name="usb_reader_permission_pending">permission needed</string>
+    <string name="usb_reader_current">current</string>
+    <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
+    <string name="usb_readers_detected">%1$d compatible reader(s) detected: %2$s</string>
+    <string name="usb_reader_selected">USB reader selected: %1$s</string>
+    <string name="firmware_update_button">Update firmware</string>
+    <string name="firmware_update_confirm_title">Update reader firmware?</string>
+    <string name="firmware_update_confirm_message">This flashes the bundled GBFlash firmware (L16) onto the reader. Do not unplug the reader or close the app during the update. The USB permission dialog may appear.</string>
+    <string name="firmware_update_start">Update</string>
+    <string name="firmware_update_success">Firmware updated. Reconnect the live camera to use it.</string>
+    <string name="firmware_update_failed">Firmware update failed:</string>
+    <string name="firmware_update_not_gbflash">Firmware update is only available on a GBFlash reader.</string>
+    <string name="firmware_update_rescue_hint">The reader may be stuck in bootloader mode — use the Update firmware button to recover it.</string>
+    <string name="firmware_update_wait_connection">A reader connection is already in progress; try again when it finishes.</string>
 </resources>

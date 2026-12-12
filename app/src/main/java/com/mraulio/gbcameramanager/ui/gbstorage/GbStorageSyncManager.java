@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gbstorage;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
@@ -70,6 +72,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.zip.Inflater;
 
+@UnstableApi
 public final class GbStorageSyncManager {
     private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
     private static final ExecutorService PREVIEW_EXECUTOR = Executors.newFixedThreadPool(4);

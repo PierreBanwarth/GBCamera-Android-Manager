@@ -33,7 +33,7 @@
             android:maxLines="1"
             android:paddingHorizontal="12dp"
             android:paddingVertical="5dp"
-            android:textColor="#F8B5CA"
+            android:textColor="@color/favorite_dim"
             android:textSize="11sp"
             android:visibility="gone" />
 
@@ -98,12 +98,6 @@
                 style="@style/GalleryFloatingButton"
                 android:contentDescription="@string/menu_sort"
                 android:src="@drawable/ic_sort" />
-
-            <androidx.appcompat.widget.AppCompatImageButton
-                android:id="@+id/galleryFloatingDiagnostic"
-                style="@style/GalleryFloatingButton"
-                android:contentDescription="@string/diagnostic_report_menu"
-                android:src="@drawable/ic_bug_report" />
 
             <androidx.appcompat.widget.AppCompatImageButton
                 android:id="@+id/galleryFloatingTools"

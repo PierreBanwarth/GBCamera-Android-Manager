@@ -29,11 +29,21 @@ public class TileCodec implements Codec {
 
     @Override
     public Bitmap decode(byte[] tileData) {
-        Bitmap buf = Bitmap.createBitmap(TILE_WIDTH, TILE_HEIGHT, Bitmap.Config.ARGB_8888);
-        return buf;
+        if (tileData == null || tileData.length < TILE_BYTES_LENGTH) {
+            throw new IllegalArgumentException("Tile data must contain at least " + TILE_BYTES_LENGTH + " bytes");
+        }
+        int[] colors = palette != null && palette.getPalette() != null && palette.getPalette().length >= 4
+                ? palette.getPalette() : IndexedPalette.EVEN_DIST_PALETTE;
+        return decodeWithPalette(colors, tileData, false, false);
     }
 
     public Bitmap decodeWithPalette(int[] palette, byte[] tileData, boolean invertPalette, boolean isWildFrame) {
+        if (tileData == null || tileData.length < TILE_BYTES_LENGTH) {
+            throw new IllegalArgumentException("Tile data must contain at least " + TILE_BYTES_LENGTH + " bytes");
+        }
+        if (palette == null || palette.length < 4) {
+            palette = IndexedPalette.EVEN_DIST_PALETTE;
+        }
         int[] usedPalette = Arrays.copyOf(palette, palette.length);//Need to create a copy of the array to not change it all the time
         if (invertPalette) {//Invert order of all colors in the palette
             int temp = usedPalette[0];
@@ -58,6 +68,9 @@ public class TileCodec implements Codec {
 
     @Override
     public byte[] encode(Bitmap buf) {
+        if (palette == null || palette.getPalette() == null || palette.getPalette().length < 4) {
+            palette = new IndexedPalette(IndexedPalette.EVEN_DIST_PALETTE);
+        }
         byte[] result = new byte[TILE_BYTES_LENGTH];
         for (int y = 0; y < TILE_HEIGHT; y++) {
             byte lowByte = (byte) 0;

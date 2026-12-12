@@ -14,6 +14,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 
 import com.google.android.material.card.MaterialCardView;
+import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 
 import java.util.ArrayList;
@@ -24,10 +25,10 @@ public final class PaletteCarouselView extends HorizontalScrollView {
         void onPaletteClick(int paletteIndex);
     }
 
-    private static final int NEUTRAL_STROKE = Color.rgb(228, 230, 235);
-    private static final int IMAGE_STROKE = Color.rgb(0, 133, 119);
-    private static final int FRAME_STROKE = Color.rgb(229, 138, 43);
-    private static final int BOTH_STROKE = Color.rgb(174, 79, 77);
+    private int neutralStroke;
+    private int imageStroke;
+    private int frameStroke;
+    private int bothStroke;
 
     private LinearLayout strip;
     private final List<MaterialCardView> cards = new ArrayList<>();
@@ -55,6 +56,10 @@ public final class PaletteCarouselView extends HorizontalScrollView {
     }
 
     private void initialize() {
+        neutralStroke = getContext().getColor(R.color.carousel_stroke_default);
+        imageStroke = getContext().getColor(R.color.selection_teal);
+        frameStroke = getContext().getColor(R.color.palette_selected_frame);
+        bothStroke = getContext().getColor(R.color.listview_selected);
         setFillViewport(false);
         setClipToPadding(false);
         setHorizontalScrollBarEnabled(false);
@@ -134,10 +139,10 @@ public final class PaletteCarouselView extends HorizontalScrollView {
             int paletteIndex = position % itemCount;
             MaterialCardView card = cards.get(position);
             int color = paletteIndex == selectedImageIndex && paletteIndex == selectedFrameIndex
-                    ? BOTH_STROKE
-                    : paletteIndex == selectedImageIndex ? IMAGE_STROKE
-                    : paletteIndex == selectedFrameIndex ? FRAME_STROKE : NEUTRAL_STROKE;
-            int strokeWidth = color == NEUTRAL_STROKE ? dp(1) : dp(3);
+                    ? bothStroke
+                    : paletteIndex == selectedImageIndex ? imageStroke
+                    : paletteIndex == selectedFrameIndex ? frameStroke : neutralStroke;
+            int strokeWidth = color == neutralStroke ? dp(1) : dp(3);
             card.setStrokeColor(ColorStateList.valueOf(color));
             card.setStrokeWidth(strokeWidth);
         }

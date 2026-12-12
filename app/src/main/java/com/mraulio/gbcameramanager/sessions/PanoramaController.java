@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.sessions;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,9 +17,13 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Consumer;
 
+@UnstableApi
 public final class PanoramaController implements AutoCloseable, OrientationTracker.Listener {
+    /** java.util.function.Consumer requires API 24; minSdk is 23, so use our own. */
+    interface Consumer<T> {
+        void accept(T value);
+    }
     public interface Listener {
         void onSessionChanged(PanoramaSession session, int savedFrameCount);
 

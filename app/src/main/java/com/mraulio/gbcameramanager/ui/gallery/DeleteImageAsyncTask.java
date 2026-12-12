@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.media3.common.util.UnstableApi;
+
 
 import static com.mraulio.gbcameramanager.utils.StaticValues.lastSeenGalleryImage;
 import static com.mraulio.gbcameramanager.utils.StaticValues.showEditMenuButton;
@@ -22,6 +24,7 @@ import com.mraulio.gbcameramanager.utils.Utils;
 import java.util.Collections;
 import java.util.List;
 
+@UnstableApi
 public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
     //        private int imageIndex;
     private List<Integer> listImagesIndexes;
@@ -56,13 +59,18 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
         //IMPROVE THIS
         Collections.sort(listImagesIndexes);
         for (int index = listImagesIndexes.size(); index > 0; index--) {
-            int imageIndex = listImagesIndexes.get(index - 1);
-            String imageHash = GalleryFragment.filteredGbcImages.get(imageIndex).getHashCode();
-            GalleryFragment.filteredGbcImages.remove(imageIndex);
-            for (int i = 0; i < gbcImagesList.size(); i++) {
-                GbcImage gbcImage = gbcImagesList.get(i);
-                if (gbcImage.getHashCode().equals(imageHash)) {
-                    gbcImagesList.remove(i);
+            final int imageIndex = listImagesIndexes.get(index - 1);
+            final String imageHash;
+            synchronized (GalleryFragment.filteredGbcImages) {
+                imageHash = GalleryFragment.filteredGbcImages.get(imageIndex).getHashCode();
+                GalleryFragment.filteredGbcImages.remove(imageIndex);
+            }
+            synchronized (gbcImagesList) {
+                for (int i = 0; i < gbcImagesList.size(); i++) {
+                    GbcImage gbcImage = gbcImagesList.get(i);
+                    if (gbcImage.getHashCode().equals(imageHash)) {
+                        gbcImagesList.remove(i);
+                    }
                 }
             }
 

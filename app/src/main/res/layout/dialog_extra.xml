@@ -32,7 +32,7 @@
                 android:minHeight="0dp"
                 android:padding="0dp"
                 android:visibility="gone"
-                android:backgroundTint="@color/listview_selected"
+                android:backgroundTint="@color/action_destructive"
                 android:text="@string/delete" />
             <Button
                 android:id="@+id/btn_close_extra"

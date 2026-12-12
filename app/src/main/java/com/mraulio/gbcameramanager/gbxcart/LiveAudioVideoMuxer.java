@@ -30,11 +30,20 @@ final class LiveAudioVideoMuxer {
                 throw new IOException("No microphone samples overlap the video");
             }
         } finally {
-            video.release();
-            audio.release();
-            if (muxer != null) {
-                if (started) muxer.stop();
-                muxer.release();
+            try {
+                video.release();
+            } finally {
+                try {
+                    audio.release();
+                } finally {
+                    if (muxer != null) {
+                        try {
+                            if (started) muxer.stop();
+                        } finally {
+                            muxer.release();
+                        }
+                    }
+                }
             }
         }
     }
@@ -60,7 +69,11 @@ final class LiveAudioVideoMuxer {
             long timeUs = extractor.getSampleTime() + offsetUs;
             if (timeUs >= durationUs) break;
             if (timeUs >= 0) {
-                info.set(0, size, timeUs, extractor.getSampleFlags());
+                int bufferFlags = 0;
+                if ((extractor.getSampleFlags() & MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                    bufferFlags |= MediaCodec.BUFFER_FLAG_SYNC_FRAME;
+                }
+                info.set(0, size, timeUs, bufferFlags);
                 muxer.writeSampleData(outputTrack, data, info);
                 samples++;
             }

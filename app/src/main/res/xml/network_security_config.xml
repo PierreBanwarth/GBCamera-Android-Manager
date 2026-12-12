@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!--
+        Cleartext is centralized here instead of usesCleartextTraffic.
+        It stays enabled because GB Storage lets users point the app at
+        self-hosted plain-HTTP servers; tighten per-domain later if needed.
+    -->
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

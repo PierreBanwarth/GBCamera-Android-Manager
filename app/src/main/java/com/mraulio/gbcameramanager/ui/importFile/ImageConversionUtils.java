@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.ui.importFile;
 
+import androidx.media3.common.util.UnstableApi;
+
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.paletteChanger;
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_TRANSFORMED;
 import static com.mraulio.gbcameramanager.utils.Utils.hashPalettes;
@@ -21,6 +23,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
+@UnstableApi
 public class ImageConversionUtils {
 
     public static Bitmap resizeImage(Bitmap originalBitmap, GbcImage gbcImage, boolean dither) {

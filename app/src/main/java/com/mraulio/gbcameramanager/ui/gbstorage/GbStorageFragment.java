@@ -28,6 +28,7 @@ import android.widget.TextView;
 import androidx.annotation.NonNull;
 import androidx.appcompat.widget.TooltipCompat;
 import androidx.fragment.app.Fragment;
+import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcImage;
@@ -40,6 +41,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+@UnstableApi
 public class GbStorageFragment extends Fragment {
     private final SharedPreferences.Editor editor = StaticValues.sharedPreferences.edit();
     private final List<RemoteGbStorageImage> remoteImages = new ArrayList<>();
@@ -153,6 +155,7 @@ public class GbStorageFragment extends Fragment {
         currentPageIndex = pageIndex;
         statusText.setText(R.string.gbstorage_remote_loading);
         GbStorageSyncManager.fetchRemotePage(requireContext(), pageIndex + 1, pageSize, sort, tagFilters, result -> {
+            if (!isAdded()) return;
             if (!result.success) {
                 Utils.toast(requireContext(), result.message);
                 statusText.setText(result.message);
@@ -295,6 +298,7 @@ public class GbStorageFragment extends Fragment {
         loadingDialog.showDialog();
         GbStorageSyncManager.fetchRemoteImage(requireContext(), visibleRemoteImages.get(position), result -> {
             loadingDialog.dismissDialog();
+            if (!isAdded()) return;
             if (!result.success) {
                 Utils.toast(requireContext(), result.message);
                 return;
@@ -370,7 +374,9 @@ public class GbStorageFragment extends Fragment {
     private void downloadSelectedImageAt(List<RemoteGbStorageImage> selectedImages, int index, int downloaded, int skipped, LoadingDialog loadingDialog) {
         if (index >= selectedImages.size()) {
             loadingDialog.dismissDialog();
-            Utils.toast(requireContext(), getString(R.string.gbstorage_remote_sync_selected_done, downloaded, skipped));
+            if (isAdded()) {
+                Utils.toast(requireContext(), getString(R.string.gbstorage_remote_sync_selected_done, downloaded, skipped));
+            }
             clearSelection();
             refreshCurrentPage();
             return;

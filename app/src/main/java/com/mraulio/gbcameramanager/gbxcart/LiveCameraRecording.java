@@ -1,5 +1,7 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
+import androidx.media3.common.util.UnstableApi;
+
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -24,6 +26,7 @@ import java.util.Locale;
 import java.util.Queue;
 import java.util.UUID;
 
+@UnstableApi
 public final class LiveCameraRecording {
     public static final String ACTION_VIDEO_SAVED = "com.mraulio.gbcameramanager.LIVE_VIDEO_SAVED";
     public interface Listener {
@@ -141,8 +144,12 @@ public final class LiveCameraRecording {
     private void offer(Session current, Frame frame) {
         if (current.failure != null) return;
         if (current.frames.size() >= FRAME_QUEUE_CAPACITY) {
-            fail(current, new IOException("Video encoder cannot keep up with camera capture"));
-            return;
+            Frame dropped = current.frames.poll();
+            if (dropped != null && dropped.bitmap != null && dropped.bitmap.isMutable()) {
+                // onFrame(Bitmap) stores a private copy when the source is mutable, so it is safe to recycle.
+                dropped.bitmap.recycle();
+            }
+            Log.w(TAG, "Video encoder cannot keep up; dropped the oldest queued frame");
         }
         current.frames.add(frame);
         notifyAll();

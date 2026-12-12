@@ -7,6 +7,7 @@ public class GBxCartConstants {
     public static final int BAUDRATE = 1000000;
     public static final int LK_CDC_FAST_BAUDRATE = 2000000;
     public static final int GBXCART_RW_FAST_BAUDRATE = 1500000;
+    public static final int DEFAULT_CLOCK_FREQUENCY_MHZ = 1;
 
     public static HashMap<String, Integer> DEVICE_CMD = new HashMap<String, Integer>() {{
         put("NULL", 0x30);
@@ -28,6 +29,8 @@ public class GBxCartConstants {
         put("SET_MODE_DMG", 0xA3);
         put("SET_VOLTAGE_3_3V", 0xA4);
         put("SET_VOLTAGE_5V", 0xA5);
+        put("QUERY_CART_PWR", 0xF4);
+        put("GET_SWITCH_STATE", 0xF6);
         put("CART_PWR_ON", 0xF2);
         put("CART_PWR_OFF", 0xF3);
         put("SET_VARIABLE", 0xA6);

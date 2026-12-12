@@ -27,6 +27,10 @@
     <usb-device vendor-id="6790" product-id="21795" /> <!-- 0x5523: CH341A -->
     <usb-device vendor-id="6790" product-id="29987" /> <!-- 0x7523: CH340 -->
 
+    <!-- Lecteurs GBxCart/GBFlash/GameBub/Joey Jr (aligné sur CameraUsbDevices.isCandidate) -->
+    <usb-device vendor-id="5824" product-id="10205" /> <!-- 0x16C0 / 0x27DD: GBFlash CDC -->
+    <usb-device vendor-id="4617" product-id="45072" /> <!-- 0x1209 / 0xB010: Game Bub -->
+
     <!-- CDC driver -->
     <usb-device vendor-id="9025" />                   <!-- 0x2341 / ......: Arduino -->
     <usb-device vendor-id="5824" product-id="1155" /> <!-- 0x16C0 / 0x0483: Teensyduino  -->

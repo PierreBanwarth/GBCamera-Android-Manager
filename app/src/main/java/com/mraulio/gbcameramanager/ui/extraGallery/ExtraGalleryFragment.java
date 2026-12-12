@@ -28,6 +28,7 @@ import androidx.core.content.FileProvider;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.media3.common.util.UnstableApi;
 
 import android.os.Handler;
 import android.os.Looper;
@@ -79,6 +80,7 @@ import java.util.concurrent.Executors;
 
 import pl.droidsonroids.gif.GifDrawable;
 
+@UnstableApi
 public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSaved {
     HashMap<File, Bitmap> loadedFilesBitmap = new HashMap<>();
     public static ExtraGalleryFragment egf;
@@ -99,6 +101,14 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
     public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         egf = this;
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (imageAdapter != null) {
+            imageAdapter.shutdownThumbExecutor();
+        }
+        super.onDestroyView();
     }
 
     @Override
@@ -717,11 +727,17 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         private List<File> fileListPage;
         private List<File> fileListTotal;
         private HashSet<Integer> selectedFilesIndexes;
+        // Shared across all binds: creating one executor per bindView leaked a thread per cell.
+        private final ExecutorService thumbExecutor = Executors.newSingleThreadExecutor();
 
         public ImageAdapter(List<File> fileListPage, List<File> fileListTotal, HashSet<Integer> selectedFilesIndexes) {
             this.fileListPage = fileListPage;
             this.fileListTotal = fileListTotal;
             this.selectedFilesIndexes = selectedFilesIndexes;
+        }
+
+        void shutdownThumbExecutor() {
+            thumbExecutor.shutdown();
         }
 
         public class ViewHolder extends RecyclerView.ViewHolder {
@@ -788,8 +804,9 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                     e.printStackTrace();
                 }
             } else {
-                ExecutorService executor = Executors.newSingleThreadExecutor();
+                ExecutorService executor = thumbExecutor;
                 Handler handler = new Handler(Looper.getMainLooper());
+                final int bindPosition = position;
 
                 executor.execute(new Runnable() {
                     @Override
@@ -818,7 +835,11 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                         handler.post(new Runnable() {
                             @Override
                             public void run() {
-                                showInfo(showInfoExtra, file, itemView, width[0], height[0], holder.tvImageType, holder.tvImageSize, selectedFilesIndexes, position, fileListTotal);
+                                int currentPosition = holder.getAdapterPosition();
+                                if (currentPosition == RecyclerView.NO_POSITION || currentPosition != bindPosition) {
+                                    return; // cell was recycled while decoding
+                                }
+                                showInfo(showInfoExtra, file, itemView, width[0], height[0], holder.tvImageType, holder.tvImageSize, selectedFilesIndexes, bindPosition, fileListTotal);
                                 holder.imageView.setImageBitmap(bitmap[0]);
                                 holder.progressBar.setVisibility(GONE);
                                 holder.imageView.setVisibility(VISIBLE);

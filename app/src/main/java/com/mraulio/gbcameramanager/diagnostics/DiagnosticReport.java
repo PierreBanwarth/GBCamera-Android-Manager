@@ -3,13 +3,15 @@ package com.mraulio.gbcameramanager.diagnostics;
 import java.util.List;
 
 public final class DiagnosticReport {
-    public final int report_version = 5;
+    public final int report_version = 6;
     public String generated_at;
     public Application application;
     public AndroidDevice android;
     public UsbReader usb_reader;
     public ReaderFirmware reader_firmware;
     public List<UsbDeviceInfo> usb_devices;
+    /** USB devices enumerated by the system at detection-failure time (kept even if unplugged later). */
+    public List<String> enumerated_usb_devices;
     public Cartridge cartridge;
     public Connection connection;
     public List<String> application_logs;

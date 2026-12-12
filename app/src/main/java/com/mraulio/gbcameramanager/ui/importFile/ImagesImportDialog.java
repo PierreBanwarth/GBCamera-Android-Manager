@@ -37,6 +37,7 @@ import android.widget.Spinner;
 import android.widget.TextView;
 
 import androidx.documentfile.provider.DocumentFile;
+import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcImage;
@@ -50,6 +51,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 
+@UnstableApi
 public class ImagesImportDialog {
     List<GbcImage> newGbcImages;
     List<Bitmap> newImageBitmaps;

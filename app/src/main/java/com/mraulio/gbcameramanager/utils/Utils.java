@@ -75,6 +75,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
@@ -84,6 +85,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 import java.nio.charset.StandardCharsets;
 import java.util.regex.Matcher;
@@ -139,13 +141,13 @@ public class Utils {
     public static LinkedHashMap<String, String> frameGroupsNames = new LinkedHashMap<>();
 
     public static final int[] ROTATION_VALUES = {0, 90, 180, 270};
-    public static List<GbcImage> gbcImagesList = new ArrayList<>();
+    public static List<GbcImage> gbcImagesList = Collections.synchronizedList(new ArrayList<>());
     public static ArrayList<GbcPalette> gbcPalettesList = new ArrayList<>();
     public static ArrayList<GbcPalette> sortedPalettes = new ArrayList<>();
     public static List<GbcFrame> framesList = new ArrayList<>();
     public static final BitmapMemoryCache imageBitmapCache = new BitmapMemoryCache();
-    public static LinkedHashMap<String, GbcFrame> hashFrames = new LinkedHashMap<>();
-    public static HashMap<String, GbcPalette> hashPalettes = new HashMap<>();
+    public static final Map<String, GbcFrame> hashFrames = Collections.synchronizedMap(new LinkedHashMap<>());
+    public static final Map<String, GbcPalette> hashPalettes = Collections.synchronizedMap(new HashMap<>());
 
     public static LinkedHashSet<String> tagsHash = new LinkedHashSet<>();
 
@@ -301,13 +303,18 @@ public class Utils {
     }
 
     public static byte[] convertToByteArray(String data) {
+        if (data == null) return new byte[0];
         String[] byteStrings = data.split(" ");
         byte[] bytes = new byte[byteStrings.length];
-        for (int i = 0; i < byteStrings.length; i++) {
-            bytes[i] = (byte) ((Character.digit(byteStrings[i].charAt(0), 16) << 4)
-                    + Character.digit(byteStrings[i].charAt(1), 16));
+        int count = 0;
+        for (String token : byteStrings) {
+            if (token == null || token.length() < 2) continue;
+            int high = Character.digit(token.charAt(0), 16);
+            int low = Character.digit(token.charAt(1), 16);
+            if (high < 0 || low < 0) continue;
+            bytes[count++] = (byte) ((high << 4) + low);
         }
-        return bytes;
+        return count == bytes.length ? bytes : Arrays.copyOf(bytes, count);
     }
 
     public static void makeDirs() {
@@ -332,13 +339,19 @@ public class Utils {
     }
 
     public static LinkedHashSet<String> retrieveTags(List<GbcImage> gbcImages) {
-        tagsHash.clear();
-        for (GbcImage gbcImage : gbcImages) {
-            for (String tag : gbcImage.getTags()) {
-                tagsHash.add(tag);
-            }
+        List<GbcImage> snapshot;
+        synchronized (gbcImages) {
+            snapshot = new ArrayList<>(gbcImages);
         }
-        return tagsHash;
+        synchronized (tagsHash) {
+            tagsHash.clear();
+            for (GbcImage gbcImage : snapshot) {
+                for (String tag : gbcImage.getTags()) {
+                    tagsHash.add(tag);
+                }
+            }
+            return tagsHash;
+        }
     }
 
     public static void saveTagsSet(HashSet<String> tagsList, boolean saveAsHiddenTag) {
@@ -399,7 +412,7 @@ public class Utils {
 
     public static Bitmap rotateBitmap(Bitmap originalBitmap, GbcImage gbcImage) {
         Matrix matrix = new Matrix();
-        matrix.postRotate(ROTATION_VALUES[gbcImage.getRotation()]);
+        matrix.postRotate(ROTATION_VALUES[Math.floorMod(gbcImage.getRotation(), ROTATION_VALUES.length)]);
         Bitmap rotatedBitmap = Bitmap.createBitmap(originalBitmap, 0, 0, originalBitmap.getWidth(), originalBitmap.getHeight(), matrix, false);
         return rotatedBitmap;
     }
@@ -1070,22 +1083,22 @@ public class Utils {
                 while ((count = reader.read(buffer)) != -1) contents.write(buffer, 0, count);
                 CaptureSessionManager.restoreBackup(context, contents.toString());
             }
-            Uri settingsUri = backupExtraUri(context, entry, SETTINGS_BACKUP);
-            if (settingsUri != null) {
-                try (InputStream input = context.getContentResolver().openInputStream(settingsUri)) {
-                    if (input == null) throw new IOException("Unable to open settings backup");
-                    InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
-                    StringWriter contents = new StringWriter();
-                    char[] buffer = new char[4096];
-                    int count;
-                    while ((count = reader.read(buffer)) != -1) contents.write(buffer, 0, count);
-                    SettingsBackup.restore(context, contents.toString());
-                }
-                if (stagedMedia.isFile()) {
-                    try (InputStream input = new FileInputStream(stagedMedia)) {
-                        MediaBackup.restore(context, input);
-                    }
-                }
+        }
+        Uri settingsUri = backupExtraUri(context, entry, SETTINGS_BACKUP);
+        if (settingsUri != null) {
+            try (InputStream input = context.getContentResolver().openInputStream(settingsUri)) {
+                if (input == null) throw new IOException("Unable to open settings backup");
+                InputStreamReader reader = new InputStreamReader(input, StandardCharsets.UTF_8);
+                StringWriter contents = new StringWriter();
+                char[] buffer = new char[4096];
+                int count;
+                while ((count = reader.read(buffer)) != -1) contents.write(buffer, 0, count);
+                SettingsBackup.restore(context, contents.toString());
+            }
+        }
+        if (stagedMedia.isFile()) {
+            try (InputStream input = new FileInputStream(stagedMedia)) {
+                MediaBackup.restore(context, input);
             }
         }
     }
@@ -1521,7 +1534,11 @@ public class Utils {
     public static HashMap<String, Integer> timesPaletteUsed() {
 
         HashMap<String, Integer> timesPaletteUsed = new HashMap<>();
-        for (GbcImage gbcImage : gbcImagesList) {
+        List<GbcImage> snapshot;
+        synchronized (gbcImagesList) {
+            snapshot = new ArrayList<>(gbcImagesList);
+        }
+        for (GbcImage gbcImage : snapshot) {
             String paletteName = gbcImage.getPaletteId();
             if (timesPaletteUsed.containsKey(paletteName)) {
                 timesPaletteUsed.put(paletteName, timesPaletteUsed.get(paletteName) + 1);

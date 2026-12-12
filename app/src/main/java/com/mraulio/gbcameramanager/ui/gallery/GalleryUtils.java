@@ -75,6 +75,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.media3.common.util.UnstableApi;
 
 import com.google.android.material.datepicker.MaterialDatePicker;
 
@@ -112,6 +113,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.zip.Deflater;
 
+@UnstableApi
 public class GalleryUtils {
 
     public static class ExportOptions {
@@ -633,9 +635,11 @@ public class GalleryUtils {
 
                     ImageDao imageDao = db.imageDao();
 
-                    gbcImagesList = imageDao.getAll();
+                    gbcImagesList = Collections.synchronizedList(imageDao.getAll());
                     if (sortDescending) {
-                        Collections.reverse(gbcImagesList);
+                        synchronized (gbcImagesList) {
+                            Collections.reverse(gbcImagesList);
+                        }
                     }
                     galleryActivity.runOnUiThread(() -> {
                         updateGridView();

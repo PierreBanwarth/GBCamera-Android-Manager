@@ -45,6 +45,81 @@ The original photo gallery, cartridge import, editing, printer and backup workfl
 
 The live camera is a software view of the Game Boy Camera sensor, not the Android phone camera. The **Flash** control operates the phone's LED torch; it does not control a flash on the cartridge.
 
+## Supported USB readers (expertise)
+
+Detection is two-stage: `CameraUsbDevices.findAllDrivers()` probes every enumerated USB device with the usb-serial-for-android default probe table extended with the custom readers below (CH9102F 0x1A86:0x55D4 is registered explicitly because the library only self-probes CH340/CH341A). `isCandidate()` then keeps the reader ids; when several readers are plugged in, all are listed and a picker button next to the USB status dot lets you choose one (the choice is remembered). After opening a port, the app sends the LK firmware query (0xA1) on each CDC serial port until one answers, decodes firmware version / signature / PCB / device name, and stores an immutable per-port session (protocol, capabilities, clock profile). That session is invalidated when the port is closed or the device detaches, so one reader's settings never leak into another connection.
+
+| Reader | VID:PID | USB driver | Protocol id | Probe baud | Session baud | Specifics |
+|---|---|---|---|---|---|---|
+| GBFlash, CDC mode | 0x16C0:0x27DD | CdcAcmSerialDriver | `gbflash-cdc` | 1 Mbaud | 2 Mbaud | PCB 5 / 12 (v1.2) / 13 (v1.3, v1.3a → legacy clock profile `GBFLASH_V13A_LEGACY`); in-app firmware update to L16 |
+| GBFlash, CH340 mode | 0x1A86:0x7523 | Ch34xSerialDriver (clone-tolerant init) | `gbflash-ch340` | 1 M → 1.5 M → 2 M fallback | 2 Mbaud | Shares the CH340 id with GBxCart RW — distinguished by the firmware name, not USB ids. The bootloader re-enumerates as the same CH340 id |
+| GBxCart RW | 0x1A86:0x7523 (CH340) | Ch34xSerialDriver | `gbxcart-rw` | 1 Mbaud | 1.5 Mbaud (0x3E switch) | L16 ACK-window transport only on PCB 5/6 with fw ≥ 16, signature `L` (PCB 101 Mini stays raw); live camera needs a connected CLK pin (PCB 5/6/101); SRAM reads use exact 64-byte chunks |
+| Game Bub | 0x1209:0xB010 | CdcAcmSerialDriver | `game-bub` | 2 Mbaud | 2 Mbaud | fw ≥ 16, signature `L` or `E`; writes split at 64-byte boundaries; SRAM chunk 1024 |
+| Joey Jr | 0x0483:0x5740 | CdcAcmSerialDriver | `joey-jr` | 2 Mbaud + LK handshake | 2 Mbaud | SRAM chunk 0x2000; must run LK firmware |
+| Generic LK reader | any candidate id | per chip | `generic-lk` | 1 Mbaud | — | Fallback profile `GENERIC_LK_L16` |
+| Plain serial chips (FTDI 0x0403:0x6001/0x6015…, CP210x, PL2303, CH341A 0x5523, CH9102F 0x55D4, Arduino/Pico CDC) | various | per chip | — | — | — | Generic serial modes only: Arduino printer emulator (115200/9600 baud), PicNRec, Pico GB Serial (0xCAFE:0x4001, 0x2E8A:0005/0x000A) |
+
+Live camera requires LK firmware L16 or newer and, for GBxCart RW, a physically connected CLK pin — the same rule as FlashGBX. USB id detection is only a hint: other products can share these identifiers.
+
+### In-app firmware update (GBFlash only)
+
+The "Update firmware" button is visible when the identified session is a GBFlash, or as a rescue when the last identified reader was a GBFlash and one is plugged in (a reader stuck in bootloader mode does not answer the app-mode query). It flashes the bundled `assets/firmware/fw_GBFlash_L16.bin` — byte-identical to FlashGBX's `fw_GBFlash.zip` `fw.bin` (L16, 39380 bytes, valid for every GBFlash PCB revision including v1.3a; FlashGBX notes v1.3 needs no cable re-plug after the update) — through the bootloader protocol ported from `hw_GBFlash.FirmwareUpdater`: `0xF1` reset at 2 Mbaud, CH340 re-enumeration, `0x21` query for the page size, `0x24` page writes (index + length + data + CRC16, retried 1 s up to 5 times), `0x23` finalize with the image CRC16 and its complement. A dedicated USB permission action is used, and reconnects/detach broadcasts are blocked while the flash runs so the port is never closed mid-update.
+
+### Feature matrix
+
+| Feature | GBFlash | GBxCart RW | Game Bub | Joey Jr | Generic LK | Plain serial |
+|---|---|---|---|---|---|---|
+| Live camera (L16 rules above) | yes | yes (CLK pin) | yes | yes | yes | no |
+| Read ROM name / Read RAM / Dump full PHOTO! ROM | yes | yes | yes | yes | yes | no |
+| In-app firmware update | yes | no | no | no | no | no |
+| PicNRec mode | — | — | — | — | — | PicNRec device |
+| Pico GB Serial import | — | — | — | — | — | 0xCAFE:0x4001 / Pico |
+| Arduino printer emulator / print over serial | — | — | — | — | — | any serial adapter |
+
+### Diagnostics and test tooling
+
+The diagnostic report (bug icon in the live view) exports a JSON to `cache/diagnostics/report_<ts>/gbcamera-diagnostic.json`: enumerated USB devices with VID:PID, identified reader + firmware capabilities, connection stage, application logs and exceptions. On Windows, `scripts/update-phone.ps1` rebuilds and reinstalls the dev app with `adb install -r` (data preserved, checksum verified), and `scripts/adb-test.ps1` adds headless testing on top: `am start --es gbcam.action live|usb|firmware|probe` (debug builds only) to open the live camera, the raw USB view, flash the firmware without the dialog, or sweep CH340 bauds/commands into logcat, plus uiautomator taps, report pull via `run-as`, and filtered logcat.
+
+## UI flows
+
+`nav_camera` and `nav_usbserial` are the same `UsbSerialFragment`; only the `openLiveCamera` argument differs (`true` by default on `nav_camera`, so a fresh launch or USB attach with a reader plugged in starts the live camera directly).
+
+```mermaid
+flowchart TD
+    A[App launch ACTION_MAIN] --> G[nav_gallery: Gallery grid]
+    A -->|fresh launch, reader plugged| C[nav_camera: Camera view, live auto-start]
+    USB[USB_DEVICE_ATTACHED intent] -->|candidate reader| C
+    USB -->|other device| U[nav_usbserial: USB view]
+    FILE[VIEW / SEND .sav .gbc .json ...] --> I[nav_import: import fileUri]
+    G -->|FAB galleryFloatingCamera| C
+    G --> E[nav_extra_gallery] & SV[nav_savmanager] & P[nav_palettes] & F[nav_frames] & B[nav_gbstorage] & SE[nav_settings] & O[nav_orientation_diagnostic]
+    C --> M{Mode radio rbGroup}
+    U --> M
+    M -->|rbGbx| GBX[GBxCart mode: Read ROM / Read RAM / Dump full PHOTO! ROM, btnFirmwareUpdate]
+    M -->|rbPicNRec| PN[PicNRec: range start/end, preview, import]
+    M -->|rbPicoGbSerial| PC[Pico GB Serial buffer: tag, select, import, clear]
+    M -->|rbApe / rbPrint| AR[Arduino printer emulator / print over serial]
+    GBX --> LIVE[Live camera layout: preview + top bar + quick controls]
+    LIVE --> TOP[top bar: status dot, reader picker, firmware update, diagnostic report, copy logs, framing grid, dither, edge]
+    LIVE --> QC[quick controls: palette carousel, auto, settings, torch, panorama, stop]
+    LIVE --> SH[shutter: save photo / record video / gallery button]
+    SH -->|btnGbxCartLiveGallery| G
+    C --> FW[Firmware update button: confirm dialog, bootloader flash, toast]
+    C --> DIAG[Diagnostic report dialog: JSON preview, email share]
+    U --> LOG[serial log textV + gridView]
+```
+
+### UI coherence remarks
+
+- **One fragment, two menu entries.** Camera and USB point to the same screen, differing only by the auto-start argument. Coherent, but the firmware update and reader picker only make sense once a reader is connected; their visibility is refreshed after each connection attempt and after a flash, so on the error screen they appear only via the rescue path.
+- **Firmware button exists twice** (`btnFirmwareUpdate` in the USB actions row, `btnFirmwareUpdateLive` in the live top bar) with a shared handler and visibility logic — justified because the USB actions row is hidden in live mode. The live copy is smaller (12sp vs 15sp) and lived at the far right of a `HorizontalScrollView`, where it was clipped out of the viewport on narrow phones; it was moved next to the reader picker. Worth keeping the most-used controls pinned at the left of that scroll bar.
+- **Mode switching force-hides the firmware button** in every non-GBx mode, then re-shows it only when a GBFlash session exists (or the rescue pref matches). When firmware identification fails while a GBFlash can still be rescued (last identified reader + one plugged in), the USB log now appends a "reader may be stuck in bootloader mode — use Update firmware" hint, so the rescue path is discoverable on the error screen.
+- **Three feedback channels**: the on-screen serial log (`textV`), toasts for transient events, and the diagnostic report dialog for persistent state. Consistent, though the report dialog duplicates the log and the copy buttons; fine as-is.
+- **Status affordances are coherent**: the color-coded USB dot (connected/waiting/disconnected, with `contentDescription`) sits next to the reader picker and the firmware button in the live top bar; the USB permission flow is explained through toasts and capped retries.
+- **Camera ↔ Gallery loop is symmetric**: FAB in the gallery opens the camera, the gallery button in the live view returns to the gallery. Live quick controls (palette, auto, settings, torch, panorama, stop) are grouped under the preview, shutter actions at the bottom.
+- **USB view compaction**: the mode radio group is now a horizontal scroll strip instead of five stacked rows, and the mode action buttons are grouped in horizontal rows with autosizing text (Read ROM + Update firmware, Dump PHOTO! ROM + Live Camera), so the serial log and grid keep visible space on phones in portrait.
+- **i18n**: live-camera/USB/firmware strings are translated in en, fr, es, de, pt-rBR and ca, including the newest strings (`firmware_update_wait_connection`, `firmware_update_rescue_hint`, `rb_ape`, `live_camera_idle`); the last hardcoded labels in the USB view (`rbApe`, `btnGbxCartLiveCamera`, live status default) now use string resources.
+
 ## Building
 
 Clone this repo, install [Android Studio](https://developer.android.com/studio), and open the project. Install the Android SDK requested by the build.

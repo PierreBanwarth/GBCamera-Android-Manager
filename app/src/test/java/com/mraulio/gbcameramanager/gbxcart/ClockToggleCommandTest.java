@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-import com.hoho.android.usbserial.driver.UsbSerialPort;
+import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 
 import org.junit.Test;
 
@@ -22,7 +22,7 @@ public class ClockToggleCommandTest {
 
     @Test
     public void gbxRwAckWindowAdvancesEvery64ReceivedBytes() throws Exception {
-        GBxCartCommands.GbxRwAckState state = new GBxCartCommands.GbxRwAckState();
+        GbxRwAckState state = new GbxRwAckState();
         state.setEnabled(true);
         assertEquals(64, state.readLimit(4096));
         assertEquals(-1, state.recordRead(63));
@@ -121,38 +121,38 @@ public class ClockToggleCommandTest {
 
     @Test
     public void selectsGbFlashV13aAndUsesReferenceRegisterWrites() {
-        assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY,
+        assertEquals(CameraClockProfile.GBFLASH_V13A_LEGACY,
                 GBxCartCommands.resolveCameraClockProfile("GBFlash", 13, 0x1a86, 0x7523, null));
-        assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY,
+        assertEquals(CameraClockProfile.GBFLASH_V13A_LEGACY,
                 GBxCartCommands.resolveCameraClockProfile("", -1, 0x16c0, 0x27dd, "GBFlash v1.3a"));
         assertEquals(null, GBxCartCommands.liveCameraCompatibilityIssue(12, 'L', "GBFlash",
         13, 0x1a86, 0x7523));
-        assertEquals(GBxCartCommands.CameraClockProfile.UNSUPPORTED,
+        assertEquals(CameraClockProfile.UNSUPPORTED,
                 GBxCartCommands.resolveCameraClockProfile("GBxCart RW", 4, 0x1a86, 0x7523, null));
         assertEquals(48, GBxCartCommands.cameraRegisterWriteChunkSize(
-                GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY, 48));
+                CameraClockProfile.GBFLASH_V13A_LEGACY, 48));
         assertEquals(48, GBxCartCommands.cameraRegisterWriteChunkSize(
-                GBxCartCommands.CameraClockProfile.GBXCART_RW_L16, 48));
+                CameraClockProfile.GBXCART_RW_L16, 48));
     }
 
     @Test
     public void selectsKnownClockProfilesByUsbIdentityAndBoardRevision() {
-        GBxCartCommands.CameraClockProfile gameBub = GBxCartCommands.resolveCameraClockProfile(
+        CameraClockProfile gameBub = GBxCartCommands.resolveCameraClockProfile(
                 "Game Bub", 0, 0x1209, 0xb010, null);
-        GBxCartCommands.CameraClockProfile joeyJr = GBxCartCommands.resolveCameraClockProfile(
+        CameraClockProfile joeyJr = GBxCartCommands.resolveCameraClockProfile(
                 "Joey Jr", 0, 0x0483, 0x5740, null);
-        GBxCartCommands.CameraClockProfile gbFlash = GBxCartCommands.resolveCameraClockProfile(
+        CameraClockProfile gbFlash = GBxCartCommands.resolveCameraClockProfile(
                 "GBFlash", 12, 0x16c0, 0x27dd, null);
-        GBxCartCommands.CameraClockProfile gbxCart = GBxCartCommands.resolveCameraClockProfile(
+        CameraClockProfile gbxCart = GBxCartCommands.resolveCameraClockProfile(
                 "GBxCart RW", 5, 0x1a86, 0x7523, null);
-        GBxCartCommands.CameraClockProfile generic = GBxCartCommands.resolveCameraClockProfile(
+        CameraClockProfile generic = GBxCartCommands.resolveCameraClockProfile(
                 "LK reader", 0, 0x0403, 0x6001, null);
 
-        assertEquals(GBxCartCommands.CameraClockProfile.GAME_BUB_L16, gameBub);
-        assertEquals(GBxCartCommands.CameraClockProfile.JOEY_JR_L16, joeyJr);
-        assertEquals(GBxCartCommands.CameraClockProfile.GBFLASH_L16, gbFlash);
-        assertEquals(GBxCartCommands.CameraClockProfile.GBXCART_RW_L16, gbxCart);
-        assertEquals(GBxCartCommands.CameraClockProfile.GENERIC_LK_L16, generic);
+        assertEquals(CameraClockProfile.GAME_BUB_L16, gameBub);
+        assertEquals(CameraClockProfile.JOEY_JR_L16, joeyJr);
+        assertEquals(CameraClockProfile.GBFLASH_L16, gbFlash);
+        assertEquals(CameraClockProfile.GBXCART_RW_L16, gbxCart);
+        assertEquals(CameraClockProfile.GENERIC_LK_L16, generic);
         assertEquals(GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, gbxCart.serialBaudRate);
         assertEquals(64, gbxCart.sramReadChunkSize);
         assertEquals(1024, gameBub.sramReadChunkSize);
@@ -161,15 +161,15 @@ public class ClockToggleCommandTest {
         assertEquals(GBxCartConstants.LK_CDC_FAST_BAUDRATE, joeyJr.serialBaudRate);
         assertEquals(GBxCartConstants.BAUDRATE, gbFlash.serialBaudRate);
         assertEquals(64, gbFlash.sramReadChunkSize);
-        for (GBxCartCommands.CameraClockProfile profile :
-                new GBxCartCommands.CameraClockProfile[] {gameBub, joeyJr, gbFlash, gbxCart, generic}) {
+        for (CameraClockProfile profile :
+                new CameraClockProfile[] {gameBub, joeyJr, gbFlash, gbxCart, generic}) {
             assertEquals(0x03, profile.triggerValue);
             assertEquals(1, profile.clockFrequencyMhz);
             assertEquals(0, profile.clockTogglesPerPoll);
         }
-        assertEquals(0x03, GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY.triggerValue);
-        assertEquals(1, GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY.clockFrequencyMhz);
-        assertEquals(0, GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY.clockTogglesPerPoll);
+        assertEquals(0x03, CameraClockProfile.GBFLASH_V13A_LEGACY.triggerValue);
+        assertEquals(1, CameraClockProfile.GBFLASH_V13A_LEGACY.clockFrequencyMhz);
+        assertEquals(0, CameraClockProfile.GBFLASH_V13A_LEGACY.clockTogglesPerPoll);
     }
 
     @Test
@@ -186,15 +186,15 @@ public class ClockToggleCommandTest {
 
     @Test
     public void firmwareSessionsRemainIsolatedPerUsbPort() throws Exception {
-        UsbSerialPort legacyPort = createPortProxy();
-        UsbSerialPort unsupportedPort = createPortProxy();
+        SerialLink legacyPort = createPortStub();
+        SerialLink unsupportedPort = createPortStub();
         String unsupportedIssue = "This reader revision is not supported";
         GBxCartCommands.rememberDeviceSession(legacyPort, new GBxCartCommands.DeviceSession(
                 12, 'L', 13, "GBFlash", true, false,
-                GBxCartCommands.CameraClockProfile.GBFLASH_V13A_LEGACY, null));
+                CameraClockProfile.GBFLASH_V13A_LEGACY, null));
         GBxCartCommands.rememberDeviceSession(unsupportedPort, new GBxCartCommands.DeviceSession(
                 16, 'L', 4, "GBxCart RW", true, false,
-                GBxCartCommands.CameraClockProfile.UNSUPPORTED, unsupportedIssue));
+                CameraClockProfile.UNSUPPORTED, unsupportedIssue));
 
         try {
             assertEquals("GBFlash", GBxCartCommands.deviceName(legacyPort));
@@ -213,12 +213,17 @@ public class ClockToggleCommandTest {
         }
     }
 
-    private static UsbSerialPort createPortProxy() {
-        return (UsbSerialPort) Proxy.newProxyInstance(UsbSerialPort.class.getClassLoader(),
-                new Class<?>[] {UsbSerialPort.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
-                    if (method.getName().equals("equals")) return proxy == args[0];
-                    return null;
-                });
+    private static SerialLink createPortStub() {
+        return new SerialLink() {
+            @Override public SerialLink.SerialIdentity identity() { return null; }
+            @Override public boolean isOpen() { return false; }
+            @Override public void setParameters(int baudRate, int dataBits, int stopBits, int parity) { }
+            @Override public int read(byte[] dest, int timeoutMs) { return 0; }
+            @Override public void write(byte[] source, int timeoutMs) { }
+            @Override public void purgeHwBuffers(boolean writeBuffers, boolean readBuffers) { }
+            @Override public void setDTR(boolean value) { }
+            @Override public void setRTS(boolean value) { }
+            @Override public void close() { }
+        };
     }
 }
