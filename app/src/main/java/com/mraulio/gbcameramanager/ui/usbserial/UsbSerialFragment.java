@@ -44,8 +44,8 @@ import androidx.core.content.ContextCompat;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.media3.common.util.UnstableApi;
 
+import com.mraulio.gbcameramanager.BuildConfig;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
-import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 import com.mraulio.gbcameramanager.sessions.PanoramaController;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
@@ -93,6 +93,7 @@ import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.gameboycameralib.constants.IndexedPalette;
 import com.mraulio.gbcameramanager.gameboycameralib.saveExtractor.SaveImageExtractor;
 import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
+import com.mraulio.gbcameramanager.gbxcart.UsbSerialLink;
 import com.mraulio.gbcameramanager.gbxcart.GBFlashFirmwareUpdater;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.gbxcart.LiveEffect;
@@ -185,7 +186,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     TextView tvMode;
     public static Button btnSave, btnReadRomName, btnReadRam, btnFullRom, btnPrintBanner, btnAddImages, btnDelSav, btnDecode, btnDelete, btnReadPicNRec;
     static Button btnFirmwareUpdate;
-    static Button btnFirmwareUpdateLive;
     Button btnGbxCartLiveCamera;
     Button btnSaveGbxCartLiveCameraFrame;
     Button btnRecordGbxCartLiveCamera;
@@ -252,6 +252,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     volatile boolean firmwareUpdateInProgress = false;
     private int usbPermissionVisibilityRetries;
     private boolean openCameraOnStart;
+    private boolean firmwareOnStart;
     private LiveCameraPreferences livePreferences;
     private boolean cameraWanted;
     private String cameraFailure;
@@ -323,8 +324,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     || UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                 if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
                     UsbDevice detachedDevice = CameraUsbDevices.getDeviceExtra(intent, UsbManager.EXTRA_DEVICE);
-                    GBxCartCommands.forgetDeviceSessionsForDevice(detachedDevice);
-                    if (isCurrentGbxDevice(detachedDevice)) {
+                    if (detachedDevice != null) {
+                        GBxCartCommands.forgetDeviceSessionsForDeviceName(detachedDevice.getDeviceName());
+                    }
+                    // during a firmware update the reader re-enumerates on purpose
+                    // (bootloader mode): the updater owns the port, never close it here
+                    if (isCurrentGbxDevice(detachedDevice) && !firmwareUpdateInProgress) {
                         closeCurrentUsbConnection();
                     }
                 }
@@ -386,12 +391,34 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             resumePendingUsbAction();
         }
     };
+    /**
+     * Whether this destination auto-opens the live camera when it starts.
+     * Subclasses may override to change the startup behavior.
+     */
+    protected boolean shouldOpenCameraOnStart() {
+        return getArguments() != null && getArguments().getBoolean("openLiveCamera", false);
+    }
+
+    /**
+     * Whether this destination is the camera-first view: the raw-USB mode
+     * selector is not part of it and stopping the live view goes back to the
+     * gallery. Subclasses may override.
+     */
+    protected boolean isCameraDestination() {
+        return shouldOpenCameraOnStart();
+    }
+
     @Override
     public View onCreateView(LayoutInflater inflater, ViewGroup container,
                              Bundle savedInstanceState) {
         View view = inflater.inflate(R.layout.fragment_usb_serial, container, false);
         StaticValues.currentFragment = StaticValues.CURRENT_FRAGMENT.USB_SERIAL;
-        openCameraOnStart = getArguments() != null && getArguments().getBoolean("openLiveCamera", false);
+        openCameraOnStart = shouldOpenCameraOnStart();
+        // Behavioral split: nav_camera is camera-first (no raw-USB mode selector, stop = gallery),
+        // nav_usbserial keeps the classic mode selector and never auto-opens the live view.
+        // debug-only headless hook (see MainActivity.EXTRA_GBC_ACTION): flash without the dialog
+        firmwareOnStart = BuildConfig.DEBUG && getArguments() != null
+                && getArguments().getBoolean("firmwareOnStart", false);
         livePreferences = new LiveCameraPreferences(requireContext().getSharedPreferences("LiveCamera", Context.MODE_PRIVATE));
         gbxCartLiveCameraSettings = livePreferences.loadSensor();
         liveEffect = livePreferences.loadEffect();
@@ -402,8 +429,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         usbConnectionDot = view.findViewById(R.id.usbConnectionDot);
         updateUsbConnectionStatus(detectUsbConnectionState());
         btnLiveCameraCopyDiagnostics = view.findViewById(R.id.btnLiveCameraCopyDiagnostics);
-        view.findViewById(R.id.btnLiveCameraDiagnosticReport)
-            .setOnClickListener(v -> DiagnosticReportReview.show(requireContext()));
         view.findViewById(R.id.btnLiveCameraCopyJournal).setOnClickListener(v -> copyGbxDiagnostics());
         view.findViewById(R.id.btnUsbReaderPicker).setOnClickListener(v -> showUsbReaderPicker());
         btnLiveCameraCopyDiagnostics.setOnClickListener(v -> copyGbxDiagnostics());
@@ -500,8 +525,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnReadPicNRec = view.findViewById(R.id.btnReadPicNRec);
         btnFirmwareUpdate = view.findViewById(R.id.btnFirmwareUpdate);
         btnFirmwareUpdate.setOnClickListener(v -> confirmFirmwareUpdate());
-        btnFirmwareUpdateLive = view.findViewById(R.id.btnFirmwareUpdateLive);
-        btnFirmwareUpdateLive.setOnClickListener(v -> confirmFirmwareUpdate());
 
         btnPrintBanner = view.findViewById(R.id.btnPrintBanner);
         btnAddImages = view.findViewById(R.id.btnAddImages);
@@ -595,6 +618,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     return;
                 }
                 AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+                if (!isRomExtracted && latestFile == null) return;
+                if (isRomExtracted && photoFolder == null) return;
                 String title = isRomExtracted ? getString(R.string.delete_photo_folder_dialog) : getString(R.string.delete_sav_dialog);
                 builder.setTitle(title);
                 String fileToDelete = isRomExtracted ? "folder " + photoFolder.getName() : latestFile.getName();
@@ -777,7 +802,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             liveSettingsButton.setContentDescription(getString(show
                     ? R.string.live_camera_hide_settings : R.string.live_camera_show_settings));
         });
-        view.findViewById(R.id.btnGbxCartLiveStop).setOnClickListener(v -> stopGbxCartLiveCamera(true));
+        view.findViewById(R.id.btnGbxCartLiveStop).setOnClickListener(v -> {
+            if (isCameraDestination()) {
+                // Arrived through nav_camera: the raw-USB mode selector is not part of
+                // this destination, stopping the live view goes back to the gallery.
+                stopGbxCartLiveCamera(false);
+                NavHostFragment.findNavController(this).navigate(R.id.nav_gallery);
+            } else {
+                stopGbxCartLiveCamera(true);
+            }
+        });
         view.findViewById(R.id.btnLiveCameraRetry).setOnClickListener(v -> {
             cameraRetryHandler.removeCallbacks(cameraRetry);
             if (cameraWanted && gbxCartLiveCameraTask == null && !usbPermissionRequestInFlight) {
@@ -830,7 +864,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 listDeletedBitmapsRedStroke.clear();
                 finalListImages.clear();
                 finalListBitmaps.clear();
-                new PicNRecCommands.ReadPicNRecAsyncTask(port, getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).bindToLifecycle(UsbSerialFragment.this).execute();
+                new PicNRecCommands.ReadPicNRecAsyncTask(UsbSerialLink.wrap(port), getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).bindToLifecycle(UsbSerialFragment.this).execute();
             } catch (Exception e) {
                 tv.setText(getString(R.string.picnrec_error) + e.toString());
                 Toast toast = Toast.makeText(getContext(), getString(R.string.picnrec_error) + e.toString(), Toast.LENGTH_LONG);
@@ -1039,6 +1073,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 prepareGbxCameraMode();
                 startGbxCartLiveCamera();
             });
+        } else if (firmwareOnStart) {
+            requireView().post(() -> {
+                if (!isAdded() || getView() == null || !isResumed() || !firmwareOnStart) return;
+                firmwareOnStart = false;
+                // connect first so the app-mode port is up (0xF1 is sent on it); when the
+                // reader is already stuck in bootloader mode the connect fails and the
+                // rescue flash still runs, without an app port
+                ensureGbxConnection(PendingUsbAction.NONE, this::runFirmwareUpdate, this::runFirmwareUpdate);
+            });
         } else if (pendingUsbAction == PendingUsbAction.GBX_LIVE_CAMERA
                 && pendingPermissionDevice != null && manager != null
                 && manager.hasPermission(pendingPermissionDevice)) {
@@ -1124,7 +1167,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 break;
             case READ_PICNREC:
                 if (ensurePicNRecConnection(PendingUsbAction.READ_PICNREC)) {
-                    new PicNRecCommands.ReadPicNRecAsyncTask(port, getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).bindToLifecycle(UsbSerialFragment.this).execute();
+                    new PicNRecCommands.ReadPicNRecAsyncTask(UsbSerialLink.wrap(port), getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).bindToLifecycle(UsbSerialFragment.this).execute();
                 }
                 break;
             case CLEAR_PICNREC:
@@ -1152,7 +1195,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private boolean isFirmwareUpdateAvailable() {
-        if (port != null && port.isOpen() && GBxCartCommands.isGbFlashPort(port)) return true;
+        if (port != null && port.isOpen() && GBxCartCommands.isGbFlashPort(UsbSerialLink.wrap(port))) return true;
         // rescue path: the reader may be stuck in bootloader mode after an interrupted
         // update, so the app-mode firmware query fails and no session exists; the button
         // stays available when the last identified reader was a GBFlash and one is plugged in
@@ -1168,12 +1211,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (!isAdded()) return;
         int visibility = isFirmwareUpdateAvailable() ? View.VISIBLE : View.GONE;
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(visibility);
-        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(visibility);
     }
 
     private void confirmFirmwareUpdate() {
         Context context = getContext();
-        if (context == null || !isFirmwareUpdateAvailable()) {
+        if (context == null || firmwareUpdateInProgress) return;
+        if (!isFirmwareUpdateAvailable()) {
             Toast.makeText(context, R.string.firmware_update_not_gbflash, Toast.LENGTH_LONG).show();
             return;
         }
@@ -1186,28 +1229,42 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void runFirmwareUpdate() {
+        if (firmwareUpdateInProgress) return;
+        if (connectionAttemptInProgress) {
+            Context context = getContext();
+            if (context != null) {
+                Toast.makeText(context, R.string.firmware_update_wait_connection, Toast.LENGTH_LONG).show();
+            }
+            return;
+        }
+        Context context = getContext();
+        if (context != null && !isFirmwareUpdateAvailable()) {
+            Toast.makeText(context, R.string.firmware_update_not_gbflash, Toast.LENGTH_LONG).show();
+            return;
+        }
         firmwareUpdateInProgress = true;
         stopGbxCartLiveCamera(false);
         final UsbSerialPort targetPort = port;
+        final Context appContext = requireContext().getApplicationContext();
+        final String firmwareFailedMessage = getString(R.string.firmware_update_failed);
         final UsbManager usbManager = (UsbManager) requireContext().getSystemService(Context.USB_SERVICE);
         if (usbIoManager != null) {
             usbIoManager.stop();
         }
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
-        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
         new AppTask<Void, Void, Boolean>() {
             @Override
             protected Boolean doInBackground(Void... params) {
                 try {
-                    byte[] firmware = GBFlashFirmwareUpdater.loadFirmware(requireContext());
-                    GBFlashFirmwareUpdater.updateFirmware(requireContext(), usbManager, targetPort, firmware,
+                    byte[] firmware = GBFlashFirmwareUpdater.loadFirmware(appContext);
+                    GBFlashFirmwareUpdater.updateFirmware(appContext, usbManager, targetPort, firmware,
                             (message, percent) -> ui(() -> tv.append("\n" + message
                                     + (percent >= 0 ? " " + percent + "%" : ""))));
                     return true;
                 } catch (Exception e) {
                     DiagnosticSession.recordException("Firmware update", e);
                     final String detail = e.getMessage() == null ? e.toString() : e.getMessage();
-                    ui(() -> tv.append("\n" + getString(R.string.firmware_update_failed) + " " + detail));
+                    ui(() -> tv.append("\n" + firmwareFailedMessage + " " + detail));
                     return false;
                 }
             }
@@ -1215,7 +1272,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             protected void onPostExecute(Boolean success) {
                 firmwareUpdateInProgress = false;
+                // the flash drops the app-mode session (the reader re-enumerates):
+                // release the stale port/connection and re-evaluate the button so a
+                // reader left in bootloader mode can be rescued right away
+                closeCurrentUsbConnection();
                 if (!isAdded()) return;
+                updateFirmwareUpdateButtonVisibility();
                 Toast.makeText(getContext(),
                         Boolean.TRUE.equals(success)
                                 ? R.string.firmware_update_success : R.string.firmware_update_failed,
@@ -1225,6 +1287,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             protected void onError(Throwable throwable) {
                 firmwareUpdateInProgress = false;
+                DiagnosticSession.recordException("Firmware update", throwable);
+                closeCurrentUsbConnection();
+                if (!isAdded()) return;
+                updateFirmwareUpdateButtonVisibility();
+                Toast.makeText(getContext(), R.string.firmware_update_failed, Toast.LENGTH_LONG).show();
             }
         }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
@@ -1299,7 +1366,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         reopenUsbConnectionForProbe(device, index);
                     }
                     if (port != candidate) {
-                        GBxCartCommands.forgetDeviceSession(port);
+                        GBxCartCommands.forgetDeviceSession(UsbSerialLink.wrap(port));
                         if (port != null && port.isOpen()) port.close();
                         candidate.open(connection);
                         port = candidate;
@@ -1310,7 +1377,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     String probeMessage = getString(R.string.usb_probing_port, index + 1, portsToProbe.size());
                     DiagnosticSession.recordLog("USB", probeMessage);
                     ui(() -> tv.append("\n" + probeMessage));
-                    if (GBxCartCommands.readFirmwareInfo(port)) {
+                    if (GBxCartCommands.readFirmwareInfo(UsbSerialLink.wrap(port))) {
                         firmwareIdentified = true;
                         DiagnosticSession.recordLog("USB", "GBxCart firmware identified on serial port "
                                 + (index + 1) + "/" + portsToProbe.size());
@@ -1326,7 +1393,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 }
                 if (port != null && port.isOpen()) {
                     try {
-                        GBxCartCommands.forgetDeviceSession(port);
+                        GBxCartCommands.forgetDeviceSession(UsbSerialLink.wrap(port));
                         port.close();
                     } catch (Exception ignored) {
                     }
@@ -1339,10 +1406,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     connection.close();
                     connection = null;
                 }
+                // a GBFlash stuck in bootloader mode never answers the app-mode query:
+                // point the user at the rescue button instead of a bare error
+                if (isFirmwareUpdateAvailable()) {
+                    ui(() -> tv.append("\n" + getString(R.string.firmware_update_rescue_hint)));
+                }
                 throw new IOException(getString(R.string.gbx_firmware_identification_failed));
             }
             if (actionOnPermission == PendingUsbAction.GBX_LIVE_CAMERA) {
-                String compatibilityIssue = GBxCartCommands.liveCameraCompatibilityIssue(port);
+                String compatibilityIssue = GBxCartCommands.liveCameraCompatibilityIssue(UsbSerialLink.wrap(port));
                 if (compatibilityIssue != null) {
                     DiagnosticSession.setCameraStage("live_camera_compatibility_check");
                     DiagnosticSession.recordLog("Camera", "Live camera blocked: " + compatibilityIssue);
@@ -1351,8 +1423,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
             DiagnosticSession.setSerialStatus("connected; firmware identified");
             DiagnosticSession.recordLog("USB", "GBxCart firmware identified: "
-                    + GBxCartCommands.deviceName(port));
-            String identifiedProtocolId = GBxCartCommands.deviceProtocolId(port);
+                    + GBxCartCommands.deviceName(UsbSerialLink.wrap(port)));
+            String identifiedProtocolId = GBxCartCommands.deviceProtocolId(UsbSerialLink.wrap(port));
             if (identifiedProtocolId != null) {
                 requireContext().getSharedPreferences(PREFS_USB_READER, Context.MODE_PRIVATE)
                         .edit().putString(PREF_LAST_READER_PROTOCOL, identifiedProtocolId).apply();
@@ -1389,7 +1461,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void reopenUsbConnectionForProbe(UsbDevice device, int portIndex) throws IOException {
-        GBxCartCommands.forgetDeviceSession(port);
+        GBxCartCommands.forgetDeviceSession(UsbSerialLink.wrap(port));
         if (port != null && port.isOpen()) {
             port.close();
         }
@@ -1452,10 +1524,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             if (usbIoManager != null) {
                 usbIoManager.stop();
             }
-            port.setParameters(PicNRecCommands.DEFAULT_BAUD_RATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-            port.setDTR(true);
+            UsbSerialLink.wrap(port).setParameters(PicNRecCommands.DEFAULT_BAUD_RATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+            UsbSerialLink.wrap(port).setDTR(true);
             port.setRTS(true);
-            PicNRecCommands.flushInput(port);
+            PicNRecCommands.flushInput(UsbSerialLink.wrap(port));
             tv.append(getString(R.string.tv_connected));
             pendingUsbAction = PendingUsbAction.NONE;
             return true;
@@ -1488,7 +1560,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 usbIoManager.stop();
             }
             try {
-                port.setParameters(PicoGbSerialCommands.DEFAULT_BAUD_RATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+                UsbSerialLink.wrap(port).setParameters(PicoGbSerialCommands.DEFAULT_BAUD_RATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
             } catch (Exception e) {
                 tv.append("\n" + getString(R.string.pico_gb_serial_control_warning) + e.toString());
             }
@@ -1564,7 +1636,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             rbGroup.setVisibility(View.GONE);
             btnPrintBanner.setVisibility(View.VISIBLE);
             if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
-            if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
             connect();
             port.setDTR(true);
             port.setRTS(true);
@@ -1596,7 +1667,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnReadRomName.setVisibility(View.VISIBLE);
         btnGbxCartLiveCamera.setVisibility(View.VISIBLE);
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
-        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
     }
 
     private void picNRecMode() {
@@ -1614,7 +1684,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnReadRam.setVisibility(View.GONE);
         btnReadRomName.setVisibility(View.GONE);
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
-        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
         btnFullRom.setVisibility(View.GONE);
         btnGbxCartLiveCamera.setVisibility(View.GONE);
         spSaveType.setVisibility(View.GONE);
@@ -1641,7 +1710,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnReadRam.setVisibility(View.GONE);
         btnReadRomName.setVisibility(View.GONE);
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
-        if (btnFirmwareUpdateLive != null) btnFirmwareUpdateLive.setVisibility(View.GONE);
         btnFullRom.setVisibility(View.GONE);
         btnGbxCartLiveCamera.setVisibility(View.GONE);
         btnReadPicNRec.setVisibility(View.GONE);
@@ -1972,7 +2040,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         gbxCartRecordingActive = false;
         setRecordingButtonState(R.string.live_video_start, false);
         btnRecordGbxCartLiveCamera.setEnabled(false);
-        gbxCartLiveCameraTask = new GBxCartCommands.LiveCameraAsyncTask(port, getContext(), new GBxCartCommands.LiveCameraSettingsController() {
+        gbxCartLiveCameraTask = new GBxCartCommands.LiveCameraAsyncTask(UsbSerialLink.wrap(port), getContext(), new GBxCartCommands.LiveCameraSettingsController() {
             @Override
             public GBxCartCommands.LiveCameraSettings getSettings() {
                 return gbxCartLiveCameraSettings;
@@ -2700,7 +2768,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void detectPicNRecDevice() {
         tv.setText(getString(R.string.picnrec_detecting));
-        new PicNRecCommands.DetectPicNRecAsyncTask(port, new PicNRecCommands.DeviceInfoListener() {
+        new PicNRecCommands.DetectPicNRecAsyncTask(UsbSerialLink.wrap(port), new PicNRecCommands.DeviceInfoListener() {
             @Override
             public void onDeviceInfo(int reportedLastImageNumber) {
                 picNRecReportedLastImageNumber = reportedLastImageNumber;
@@ -2744,7 +2812,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
             btnDelSav.setEnabled(false);
             tv.setText(getString(R.string.picnrec_clearing));
-            new PicNRecCommands.ClearPicNRecAsyncTask(port, new PicNRecCommands.ClearMemoryListener() {
+            new PicNRecCommands.ClearPicNRecAsyncTask(UsbSerialLink.wrap(port), new PicNRecCommands.ClearMemoryListener() {
                 @Override
                 public void onCleared() {
                     btnDelSav.setEnabled(true);
@@ -2835,7 +2903,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 tvPicNRecPreviewStatus.setText(getString(R.string.picnrec_range_incomplete_slot) + " " + picNRecReportedLastImageNumber);
                 return;
             }
-            new PicNRecCommands.PreviewPicNRecAsyncTask(port, getContext(), picNRecPreviewImageNumber, ivPicNRecPreview, tvPicNRecPreviewStatus).bindToLifecycle(UsbSerialFragment.this).execute();
+            new PicNRecCommands.PreviewPicNRecAsyncTask(UsbSerialLink.wrap(port), getContext(), picNRecPreviewImageNumber, ivPicNRecPreview, tvPicNRecPreviewStatus).bindToLifecycle(UsbSerialFragment.this).execute();
         } catch (Exception e) {
             tvPicNRecPreviewStatus.setText(getString(R.string.picnrec_preview_failed) + e.toString());
         }
@@ -2984,25 +3052,25 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
                 try {
                     publishProgress("1/5 Powering cartridge off...");
-                    if (!GBxCartCommands.powerOff(port, getContext())) {
+                    if (!GBxCartCommands.powerOff(UsbSerialLink.wrap(port), getContext())) {
                         throw new IllegalStateException("GBFlash did not acknowledge power off");
                     }
                     Thread.sleep(100);
 
                     publishProgress("2/5 Configuring DMG mode and 5V...");
-                    if (!GBxCartCommands.setCartType(port, getContext())) {
+                    if (!GBxCartCommands.setCartType(UsbSerialLink.wrap(port), getContext())) {
                         throw new IllegalStateException("GBFlash did not acknowledge cartridge mode setup");
                     }
                     Thread.sleep(100);
 
                     publishProgress("3/5 Powering cartridge on...");
-                    if (!GBxCartCommands.powerOn(port, getContext())) {
+                    if (!GBxCartCommands.powerOn(UsbSerialLink.wrap(port), getContext())) {
                         throw new IllegalStateException("GBFlash did not acknowledge power on");
                     }
                     Thread.sleep(100);
 
                     publishProgress("4/5 Reading cartridge title...");
-                    String detectedName = GBxCartCommands.ReadRomName(port, getContext(), tv);
+                    String detectedName = GBxCartCommands.ReadRomName(UsbSerialLink.wrap(port), getContext(), tv);
                     if (detectedName == null || detectedName.isEmpty()) {
                         throw new IllegalStateException("ROM title read failed; see protocol diagnostics above");
                     }
@@ -3014,7 +3082,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     throw new IllegalStateException("ROM detection was interrupted", e);
                 } finally {
                     publishProgress("5/5 Powering cartridge off...");
-                    GBxCartCommands.powerOff(port, getContext());
+                    GBxCartCommands.powerOff(UsbSerialLink.wrap(port), getContext());
                 }
             }
 
@@ -3065,15 +3133,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             protected Void doInBackground(Void... unused) {
                 try {
-                    if (!GBxCartCommands.powerOff(port, getContext())) {
+                    if (!GBxCartCommands.powerOff(UsbSerialLink.wrap(port), getContext())) {
                         throw new IllegalStateException("Could not power off cartridge");
                     }
                     Thread.sleep(100);
-                    if (!GBxCartCommands.setCartType(port, getContext())) {
+                    if (!GBxCartCommands.setCartType(UsbSerialLink.wrap(port), getContext())) {
                         throw new IllegalStateException("Could not configure cartridge");
                     }
                     Thread.sleep(100);
-                    if (!GBxCartCommands.powerOn(port, getContext())) {
+                    if (!GBxCartCommands.powerOn(UsbSerialLink.wrap(port), getContext())) {
                         throw new IllegalStateException("Could not power on cartridge");
                     }
                     Thread.sleep(100);
@@ -3086,20 +3154,20 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
             @Override
             protected void onPostExecute(Void unused) {
-                new GBxCartCommands.ReadPHOTORomAsyncTask(port, getContext(), tv, fullRomFileList, fullRomFileBytes).bindToLifecycle(UsbSerialFragment.this).execute();
+                new GBxCartCommands.ReadPHOTORomAsyncTask(UsbSerialLink.wrap(port), getContext(), tv, fullRomFileList, fullRomFileBytes).bindToLifecycle(UsbSerialFragment.this).execute();
             }
 
             @Override
             protected void onError(Throwable error) {
                 Log.e("UsbSerial", "PHOTO! ROM initialization failed", error);
-                GBxCartCommands.powerOff(port, getContext());
+                GBxCartCommands.powerOff(UsbSerialLink.wrap(port), getContext());
                 tv.append("\nPHOTO! ROM: " + error.getMessage());
             }
         }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private void completeRamDump() {
-        new GBxCartCommands.ReadRamAsyncTask(port, getContext(), tv, latestFile).bindToLifecycle(UsbSerialFragment.this).execute();
+        new GBxCartCommands.ReadRamAsyncTask(UsbSerialLink.wrap(port), getContext(), tv, latestFile).bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     //Refactor
@@ -3442,9 +3510,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                             .apply();
                     DiagnosticSession.recordLog("USB", "Reader selected: " + CameraUsbDevices.describe(chosen));
                     toast(context, getString(R.string.usb_reader_selected, items[which]));
-                    if (pendingPermissionDevice != null
+                    if (!firmwareUpdateInProgress && pendingPermissionDevice != null
                             && !chosenDevice.getDeviceName().equals(pendingPermissionDevice.getDeviceName())) {
                         // a different reader was chosen: drop the current connection and reconnect
+                        // (skipped during a firmware update: the flasher owns the port)
                         closeCurrentUsbConnection();
                         ensureGbxConnection(PendingUsbAction.NONE, () -> {}, () -> {});
                     }
@@ -3509,9 +3578,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void closeCurrentUsbConnection() {
-        GBxCartCommands.forgetDeviceSession(port);
+        GBxCartCommands.forgetDeviceSession(UsbSerialLink.wrap(port));
         for (UsbSerialPort candidate : gbxCandidatePorts) {
-            GBxCartCommands.forgetDeviceSession(candidate);
+            GBxCartCommands.forgetDeviceSession(UsbSerialLink.wrap(candidate));
         }
         try {
             if (usbIoManager != null) {

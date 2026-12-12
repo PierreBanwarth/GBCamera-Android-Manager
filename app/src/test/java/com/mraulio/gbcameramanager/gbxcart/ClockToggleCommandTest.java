@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
-import com.hoho.android.usbserial.driver.UsbSerialPort;
+import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 
 import org.junit.Test;
 
@@ -186,8 +186,8 @@ public class ClockToggleCommandTest {
 
     @Test
     public void firmwareSessionsRemainIsolatedPerUsbPort() throws Exception {
-        UsbSerialPort legacyPort = createPortProxy();
-        UsbSerialPort unsupportedPort = createPortProxy();
+        SerialLink legacyPort = createPortStub();
+        SerialLink unsupportedPort = createPortStub();
         String unsupportedIssue = "This reader revision is not supported";
         GBxCartCommands.rememberDeviceSession(legacyPort, new GBxCartCommands.DeviceSession(
                 12, 'L', 13, "GBFlash", true, false,
@@ -213,12 +213,17 @@ public class ClockToggleCommandTest {
         }
     }
 
-    private static UsbSerialPort createPortProxy() {
-        return (UsbSerialPort) Proxy.newProxyInstance(UsbSerialPort.class.getClassLoader(),
-                new Class<?>[] {UsbSerialPort.class}, (proxy, method, args) -> {
-                    if (method.getName().equals("hashCode")) return System.identityHashCode(proxy);
-                    if (method.getName().equals("equals")) return proxy == args[0];
-                    return null;
-                });
+    private static SerialLink createPortStub() {
+        return new SerialLink() {
+            @Override public SerialLink.SerialIdentity identity() { return null; }
+            @Override public boolean isOpen() { return false; }
+            @Override public void setParameters(int baudRate, int dataBits, int stopBits, int parity) { }
+            @Override public int read(byte[] dest, int timeoutMs) { return 0; }
+            @Override public void write(byte[] source, int timeoutMs) { }
+            @Override public void purgeHwBuffers(boolean writeBuffers, boolean readBuffers) { }
+            @Override public void setDTR(boolean value) { }
+            @Override public void setRTS(boolean value) { }
+            @Override public void close() { }
+        };
     }
 }

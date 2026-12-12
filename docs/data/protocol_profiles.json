@@ -1,0 +1,106 @@
+{
+  "_description": "Communication profiles implemented in the app, one per reader protocol. All values read from code (verified) unless noted. Baud rates in bit/s, chunk sizes in bytes.",
+  "profiles": [
+    {
+      "protocol_id": "gbxcart-rw",
+      "probe_baud": 1000000,
+      "fast_baud": 1500000,
+      "fast_baud_switch_command": "0x3E (OFW_USART_1_5M_SPEED)",
+      "sram_read_chunk_size": 64,
+      "camera_header_chunk_size": 64,
+      "clock_profile": "GBXCART_RW_L16",
+      "special_rules": [
+        "SRAM read commands must be exact 64-byte DMG_CART_READ transfers (larger transfers truncate on CH34x)",
+        "ACK-window transport enabled for firmware >= 16, signature 'L', PCB 5/6: '~' negotiation, 0xFF escape doubling, 64-byte read windows, FF 06 <seq> acks",
+        "ROM register 0 pulsed with 0xFF before cart-type read (bootleg cartridge workaround)",
+        "live camera only for PCB 5/6/101 with firmware L16+"
+      ],
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GbxCartRwProtocol.java", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GbxRwAckState.java"]
+    },
+    {
+      "protocol_id": "gbflash-ch340 / gbflash-cdc",
+      "probe_baud": 1000000,
+      "fast_baud": 2000000,
+      "fast_baud_switch_command": null,
+      "sram_read_chunk_size": 64,
+      "camera_header_chunk_size": 64,
+      "clock_profile": "GBFLASH_V13A_LEGACY (PCB 13 or v1.3a identity) | GBFLASH_L16 (otherwise)",
+      "special_rules": [
+        "whole session runs at 2 Mbaud (our choice; FlashGBX uses max_baud=2000000 as parameter default but its GUI defaults to a 1 Mbaud limit, and its source never mentions 1 Mbaud failures - see docs/knowledge/FLASHGBX_REFERENCE.md)",
+        "bootloader/flash update protocol verified identical to FlashGBX hw_GBFlash.py (HHJJ/JJHH framing, commands 0x21/0x24/0x23, IBM/ARC CRC16)"
+      ],
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashProtocol.java"]
+    },
+    {
+      "protocol_id": "game-bub",
+      "probe_baud": 2000000,
+      "fast_baud": null,
+      "fast_baud_switch_command": null,
+      "sram_read_chunk_size": 1024,
+      "camera_header_chunk_size": 64,
+      "clock_profile": "GAME_BUB_L16",
+      "special_rules": [
+        "a write must never be an exact multiple of the 64-byte USB packet size",
+        "accepts firmware signatures 'L' and 'E'"
+      ],
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GameBubProtocol.java"]
+    },
+    {
+      "protocol_id": "joey-jr",
+      "probe_baud": 2000000,
+      "fast_baud": null,
+      "fast_baud_switch_command": null,
+      "sram_read_chunk_size": 8192,
+      "camera_header_chunk_size": 64,
+      "clock_profile": "JOEY_JR_L16",
+      "special_rules": [
+        "LK firmware mode handshake required before the firmware query (0x55 0xAA then 'LK' if needed)"
+      ],
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/JoeyJrProtocol.java", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (prepareJoeyJr)"]
+    },
+    {
+      "protocol_id": "generic-lk",
+      "probe_baud": 1000000,
+      "fast_baud": null,
+      "fast_baud_switch_command": null,
+      "sram_read_chunk_size": 64,
+      "camera_header_chunk_size": 64,
+      "clock_profile": "GENERIC_LK_L16",
+      "special_rules": [
+        "fallback for LK-firmware readers without a dedicated variant (e.g. FTDI-based GBxCart clones)"
+      ],
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GenericLkProtocol.java"]
+    }
+  ],
+  "firmware_query": {
+    "command": "0xA1 (QUERY_FW_INFO)",
+    "ch34x_sync_sequence": "FF 18 FF 18 FF 18, 200 ms pause, input purge",
+    "payload_layout": "length byte 0x08, then 8 bytes: signature char (cfw_id), u16 BE firmware version, u8 PCB revision, u32 BE build timestamp; then (fw>=12) length-prefixed device name, capability byte (bit0 power control, bit1 presence switch, bit2 mode switch), second byte (bit0 bootloader reset, bit1 serial present; GBFlash bit7 unregistered clone flag)",
+    "baud_fallbacks": ["protocol fast baud", "2000000 (LK_CDC_FAST_BAUDRATE)", "1000000 (BAUDRATE)"],
+    "confidence": "verified",
+    "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (readFirmwareInfo)", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/FirmwareInfoResponse.java", "context/FlashGBX-master/FlashGBX/LK_Device.py, hw_GBxCartRW.py (cross-checked)"]
+  },
+  "camera_clock": {
+    "trigger_value": "0x03 written to SRAM 0xA000",
+    "clock_frequency_mhz": 1,
+    "clock_toggles_per_poll": 0,
+    "clock_count_formula": "32446 + 16 * (exposure_us >> 4) + 1024, +512 unless edge operation is None or Vertical",
+    "frame": "0xA100, 3584 bytes, 128x112",
+    "confidence": "verified",
+    "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/CameraClockProfile.java", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (cameraCaptureClockCount, captureLiveCameraFrame)"]
+  },
+  "gbflash_bootloader_update": {
+    "baud": 2000000,
+    "packet_framing": "intro 'HHJJ' (0x48484A4A), sender byte 0, u16 sequence, u16 command, u16 payload length, payload, outro 'JJHH' (0x4A4A4848), even-length padding",
+    "commands": {"reset": "0xF1", "query": "0x21", "write_page": "0x24", "finalize": "0x23"},
+    "crc16": "nibble-table CRC16, init 0xFFFF, per page and over the whole image",
+    "retries": "5 per page, 1 s delay",
+    "confidence": "verified",
+    "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashFirmwareUpdater.java"]
+  }
+}

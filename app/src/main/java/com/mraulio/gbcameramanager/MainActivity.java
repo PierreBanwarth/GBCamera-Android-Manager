@@ -15,8 +15,10 @@ import static com.mraulio.gbcameramanager.utils.Utils.toast;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.ComponentCallbacks2;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -93,6 +95,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     boolean mAnyImage = true;
     boolean mOpenedFromUsb = false;
     private boolean autoCameraOnLaunch;
+    /** Debug-only adb hook extra, e.g. `am start -n <pkg>/.MainActivity --es gbcam.action live`. */
+    static final String EXTRA_GBC_ACTION = "gbcam.action";
+    private String gbcDebugAction;
     LoadingDialog mLoadDialog;
     public static boolean pressBack = true;
     public static boolean doneLoading = false;
@@ -127,6 +132,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         openedFromFile = (Intent.ACTION_VIEW.equals(action) || Intent.ACTION_SEND.equals(action)) && type != null;
         mOpenedFromUsb = UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)
             || intent.hasExtra(UsbManager.EXTRA_DEVICE);
+        if (BuildConfig.DEBUG) {
+            gbcDebugAction = intent.getStringExtra(EXTRA_GBC_ACTION);
+        }
     }
 
     @Override
@@ -318,8 +326,60 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
         requestPermissions();
 
+        registerUsbHotPlugReceiver();
+
         Utils.makeDirs();
         createNotificationChannel(getBaseContext());
+    }
+
+    /**
+     * App-level USB hot-plug: a reader attached while the app is open gets a non-intrusive
+     * snackbar suggestion (only a fresh launch opens the camera automatically), and a reader
+     * detached while the camera view is open sends the user back to the gallery.
+     */
+    private void registerUsbHotPlugReceiver() {
+        IntentFilter filter = new IntentFilter();
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED);
+        filter.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
+        ContextCompat.registerReceiver(this, usbHotPlugReceiver, filter, ContextCompat.RECEIVER_EXPORTED);
+    }
+
+    private final BroadcastReceiver usbHotPlugReceiver = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent == null ? null : intent.getAction();
+            if (mNavController == null || isFinishing() || isDestroyed()) return;
+            if (UsbManager.ACTION_USB_DEVICE_ATTACHED.equals(action)) {
+                // Cold starts through ACTION_USB_DEVICE_ATTACHED are handled by openingFromIntent.
+                if (mOpenedFromUsb) return;
+                if (!CameraUsbDevices.isCandidate(CameraUsbDevices.getDeviceExtra(intent, UsbManager.EXTRA_DEVICE))) return;
+                NavDestination current = mNavController.getCurrentDestination();
+                if (current == null || current.getId() == R.id.nav_camera) return;
+                showReaderConnectedSnackbar();
+            } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(action)) {
+                NavDestination current = mNavController.getCurrentDestination();
+                if (current == null || current.getId() != R.id.nav_camera) return;
+                // Give the camera fragment time to run its own detach cleanup first.
+                new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> {
+                    if (isFinishing() || isDestroyed() || mNavController == null) return;
+                    NavDestination afterCleanup = mNavController.getCurrentDestination();
+                    if (afterCleanup != null && afterCleanup.getId() == R.id.nav_camera) {
+                        mNavController.navigate(R.id.nav_gallery);
+                    }
+                }, 500);
+            }
+        }
+    };
+
+    private void showReaderConnectedSnackbar() {
+        View anchor = findViewById(R.id.nav_host_fragment_content_main);
+        if (anchor == null) anchor = binding.getRoot();
+        com.google.android.material.snackbar.Snackbar.make(anchor,
+                        getString(R.string.usb_reader_connected_snackbar),
+                        com.google.android.material.snackbar.Snackbar.LENGTH_LONG)
+                .setAction(getString(R.string.usb_reader_connected_open), v ->
+                        mNavController.navigate(R.id.nav_camera))
+                .show();
     }
 
     static boolean isNewerVersion(String candidate, String previous) {
@@ -360,6 +420,14 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     }
 
     private void openingFromIntent(NavController navController) {
+        if (BuildConfig.DEBUG && gbcDebugAction != null) {
+            handleDebugAction(navController, gbcDebugAction);
+            gbcDebugAction = null;
+            mOpenedFromUsb = false;
+            openedFromFile = false;
+            autoCameraOnLaunch = false;
+            return;
+        }
         if (openedFromFile) {
             Bundle bundle = new Bundle();
             bundle.putString("fileUri", mUri.toString());
@@ -380,10 +448,48 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         } else if (autoCameraOnLaunch) {
             NavDestination current = navController.getCurrentDestination();
             if (CameraUsbDevices.shouldAutoOpen(autoCameraOnLaunch,
-                    current != null && current.getId() == R.id.nav_gallery)) {
+                    current != null && current.getId() == R.id.nav_gallery,
+                    CameraUsbDevices.hasCandidate(manager))) {
                 navController.navigate(R.id.nav_camera);
             }
             autoCameraOnLaunch = false;
+        }
+    }
+
+    /**
+     * Debug-only headless entry point for adb testing, never active in release builds:
+     *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action live
+     *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action usb
+     *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action firmware
+     *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action probe
+     * "live" opens the camera view and starts the live camera, "usb" opens the raw USB
+     * view, "firmware" flashes the bundled firmware without the confirmation dialog,
+     * "probe" runs a raw CH340 baud/command sweep logged to logcat (tag GBFlashFwUpdate).
+     */
+    private void handleDebugAction(NavController navController, String action) {
+        Bundle args = new Bundle();
+        switch (action) {
+            case "live":
+                args.putBoolean("openLiveCamera", true);
+                navController.navigate(R.id.nav_camera, args);
+                break;
+            case "firmware":
+                args.putBoolean("openLiveCamera", false);
+                args.putBoolean("firmwareOnStart", true);
+                navController.navigate(R.id.nav_camera, args);
+                break;
+            case "probe":
+                // raw CH340 baud/command sweep, results go to logcat (tag GBFlashFwUpdate)
+                navController.navigate(R.id.nav_usbserial);
+                if (manager != null) {
+                    new Thread(() -> com.mraulio.gbcameramanager.gbxcart.GBFlashFirmwareUpdater
+                            .probeReader(this, manager, (m, p) -> {}), "gbcam-probe").start();
+                }
+                break;
+            case "usb":
+            default:
+                navController.navigate(R.id.nav_usbserial);
+                break;
         }
     }
 
@@ -420,6 +526,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     @Override
     protected void onDestroy() {
         if (mLoadDialog != null) mLoadDialog.dismissDialog();
+        unregisterReceiver(usbHotPlugReceiver);
         StaticValues.fab = null; // do not leak the destroyed activity through the static FAB
         super.onDestroy();
     }
@@ -430,10 +537,12 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             case GALLERY:
                 menu.clear(); // Cleans the current menu
                 getMenuInflater().inflate(R.menu.gallery_menu, menu); // Inflates the menu
-                if (selectionMode[0]) {
-                    StaticValues.fab.show();
-                } else {
-                    StaticValues.fab.hide();
+                if (StaticValues.fab != null) {
+                    if (selectionMode[0]) {
+                        StaticValues.fab.show();
+                    } else {
+                        StaticValues.fab.hide();
+                    }
                 }
 
                 if (StaticValues.fab != null) {
@@ -451,10 +560,12 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 menu.clear(); // Cleans the current menu
                 getMenuInflater().inflate(R.menu.extra_menu, menu); // Inflates the menu
 
-                if (selectionModeExtra) {
-                    StaticValues.fab.show();
-                } else {
-                    StaticValues.fab.hide();
+                if (StaticValues.fab != null) {
+                    if (selectionModeExtra) {
+                        StaticValues.fab.show();
+                    } else {
+                        StaticValues.fab.hide();
+                    }
                 }
                 if (showInfoExtra) {
                     menu.getItem(0).setIcon(R.drawable.ic_visibility_off);
@@ -478,7 +589,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             case IMPORT:
             case FRAMES:
                 menu.clear(); // Cleans the current menu
-                StaticValues.fab.hide();
+                if (StaticValues.fab != null) {
+                    StaticValues.fab.hide();
+                }
                 menu.close();
                 break;
             case GBSTORAGE:

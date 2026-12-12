@@ -1,20 +1,37 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
-    <!-- Base application theme. -->
-    <style name="Theme.GBCameraManager" parent="Theme.MaterialComponents.DayNight.DarkActionBar">
+    <!-- Base application theme: Material 3, dark scheme with the Game Boy
+         Camera grayscale test palette. The primary color is a dark gray so
+         the night app bar matches the near-black day app bar. -->
+    <style name="Theme.GBCameraManager" parent="Theme.Material3.Dark">
         <!-- Primary brand color. -->
-        <item name="colorPrimary">#161C2E</item>
-        <item name="colorPrimaryVariant">#161C2E</item>
-        <item name="colorOnPrimary">@color/white</item>
+        <item name="colorPrimary">@color/gbcamera_dark</item>
+        <item name="colorOnPrimary">@color/gbcamera_white</item>
+        <item name="colorPrimaryContainer">@color/gbcamera_dark</item>
+        <item name="colorOnPrimaryContainer">@color/gbcamera_white</item>
         <!-- Secondary brand color. -->
-        <item name="colorSecondary">@color/teal_200</item>
-        <item name="colorSecondaryVariant">@color/teal_200</item>
-        <item name="colorOnSecondary">@color/white</item>
+        <item name="colorSecondary">@color/gbcamera_light</item>
+        <item name="colorOnSecondary">@color/gbcamera_black</item>
+        <item name="colorSecondaryContainer">#FF444444</item>
+        <item name="colorOnSecondaryContainer">@color/gbcamera_white</item>
+        <!-- Tertiary brand color. -->
+        <item name="colorTertiary">@color/gbcamera_light</item>
+        <item name="colorOnTertiary">@color/gbcamera_black</item>
+        <!-- Surfaces follow the dark app background. -->
+        <item name="colorSurface">@color/background_dark</item>
+        <item name="colorOnSurface">#E0E0E0</item>
+        <item name="colorSurfaceVariant">#3F3F3F</item>
+        <item name="colorOnSurfaceVariant">#C0C0C0</item>
+        <item name="colorOutline">#909090</item>
         <!-- Status bar color. -->
-        <item name="android:statusBarColor">?attr/colorPrimaryVariant</item>
+        <item name="android:statusBarColor">?attr/colorPrimary</item>
         <!-- Customize your theme here. -->
         <item name="android:windowBackground">
             @color/background_dark
         </item>
-        <item name="android:textColor">@color/white</item>    </style>
+    </style>
 
+    <!-- Night variant of the action bar overlay: the night primary is a
+         dark gray (Game Boy Camera test palette), so the dark overlay keeps
+         white title text/icons readable on it. -->
+    <style name="Theme.GBCameraManager.AppBarOverlay" parent="ThemeOverlay.Material3.Dark" />
 </resources>

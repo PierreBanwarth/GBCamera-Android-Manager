@@ -3,9 +3,9 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:paddingHorizontal="10dp"
-    android:paddingTop="5dp"
-    android:paddingBottom="10dp"
+    android:paddingHorizontal="@dimen/page_padding_horizontal"
+    android:paddingTop="@dimen/page_padding_top"
+    android:paddingBottom="@dimen/page_padding_bottom"
     tools:context=".ui.extraGallery.ExtraGalleryFragment">
 
     <LinearLayout
@@ -106,6 +106,7 @@
         android:weightSum="5">
 
         <Button
+            style="@style/AppButton"
             android:id="@+id/btnFirstPage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -116,6 +117,7 @@
             android:rotation="180" />
 
         <Button
+            style="@style/AppButton"
             android:id="@+id/btnPrevPage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -135,6 +137,7 @@
             android:text="X / X"></TextView>
 
         <Button
+            style="@style/AppButton"
             android:id="@+id/btnNextPage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -144,6 +147,7 @@
             android:drawableTint="@color/white" />
 
         <Button
+            style="@style/AppButton"
             android:id="@+id/btnLastPage"
             android:layout_width="0dp"
             android:layout_height="wrap_content"

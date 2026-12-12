@@ -107,7 +107,6 @@ import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
-import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager.CaptureSession;
@@ -283,8 +282,6 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 ((MainActivity) requireActivity()).openGalleryNavigation());
         view.findViewById(R.id.galleryFloatingCamera).setOnClickListener(v -> openLiveCamera());
         view.findViewById(R.id.btnGalleryViewerCamera).setOnClickListener(v -> openLiveCamera());
-        view.findViewById(R.id.galleryFloatingDiagnostic).setOnClickListener(v ->
-                DiagnosticReportReview.show(requireContext()));
         bindFloatingAction(view, R.id.galleryFloatingInfo, R.id.action_toggle_info);
         bindFloatingAction(view, R.id.galleryFloatingFilter, R.id.action_filter_tags);
         bindFloatingAction(view, R.id.galleryFloatingSort, R.id.action_sort);
@@ -780,60 +777,6 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 Log.w("GalleryFragment", "Could not release video thumbnail reader", e);
             }
         }
-    }
-
-    private void showVideoFramePicker(Context context, LiveVideoLibrary.Video video) {
-        View content = getLayoutInflater().inflate(R.layout.live_video_frame_picker, null);
-        android.widget.VideoView player = content.findViewById(R.id.liveVideoFramePlayer);
-        android.widget.MediaController controls = new android.widget.MediaController(requireContext());
-        controls.setAnchorView(player);
-        player.setMediaController(controls);
-        player.setVideoURI(video.uri);
-        AlertDialog dialog = new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.live_video_extract)
-                .setView(content)
-                .setNegativeButton(R.string.cancel, null)
-                .setPositiveButton(R.string.live_video_frame_save, null)
-                .create();
-        player.setOnErrorListener((mediaPlayer, what, extra) -> {
-            toast(context, getString(R.string.live_video_frame_error, "MediaPlayer " + what + "/" + extra));
-            dialog.dismiss();
-            return true;
-        });
-        dialog.setOnDismissListener(ignored -> player.stopPlayback());
-        dialog.setOnShowListener(ignored -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                long timestamp = player.getCurrentPosition() * 1000L;
-                player.pause();
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                new AppTask<Void, Void, String>() {
-                    @Override
-                    protected String doInBackground(Void... params) {
-                        try {
-                            return LiveVideoFrameExporter.export(context, video.uri, timestamp);
-                        } catch (IOException e) {
-                            throw new IllegalStateException(e);
-                        }
-                    }
-
-                    @Override
-                    protected void onPostExecute(String location) {
-                        dialog.dismiss();
-                        toast(context, context.getString(R.string.live_video_frame_saved, location));
-                    }
-
-                    @Override
-                    protected void onError(Throwable error) {
-                        Log.e("GalleryFragment", "Could not extract video frame", error);
-                        Throwable cause = error.getCause() == null ? error : error.getCause();
-                        toast(context, context.getString(R.string.live_video_frame_error, cause.getMessage()));
-                        if (dialog.isShowing()) dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(true);
-                    }
-                }.execute();
-            });
-        });
-        dialog.show();
-        player.start();
     }
 
     private static void updateTitleText() {
@@ -1476,6 +1419,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
                             new Thread(() -> {
                                 File tempAnimationFile = null;
+                                final String savedToast = getString(R.string.toast_saved) + (exportMp4 ? " MP4!" : " GIF!");
+                                final String failedToast = getString(R.string.animation_export_failed);
                                 try {
                                     String fileName = buildAnimationFileName(exportMp4 ? "ANIM_" : "GIF_", exportMp4 ? ".mp4" : ".gif");
                                     String mimeType = exportMp4 ? "video/mp4" : "image/gif";
@@ -1496,15 +1441,17 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                     );
 
                                     animationActivity.runOnUiThread(() -> {
+                                        if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                         loadDialog.dismissDialog();
                                         showNotification(animationContext, savedExportEntry);
-                                        Utils.toast(animationContext, getString(R.string.toast_saved) + (exportMp4 ? " MP4!" : " GIF!"));
+                                        Utils.toast(animationContext, savedToast);
                                     });
                                 } catch (IOException e) {
                                     e.printStackTrace();
                                     animationActivity.runOnUiThread(() -> {
+                                        if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                         loadDialog.dismissDialog();
-                                        Utils.toast(animationContext, getString(R.string.animation_export_failed));
+                                        Utils.toast(animationContext, failedToast);
                                     });
                                 } finally {
                                     if (tempAnimationFile != null && tempAnimationFile.exists()) {
@@ -1534,6 +1481,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                 GifDrawable gifDrawable = new GifDrawable(buildGifBytes(previewSequence, fps[0], swLoop.isChecked(), swCrop.isChecked()));
                                 gifDrawable.start();
                                 animationActivity.runOnUiThread(() -> {
+                                    if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                     imageView.setImageDrawable(gifDrawable);
                                     loadDialog.dismissDialog();
                                     if (!animationDialog.isShowing()) {
@@ -1543,6 +1491,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                             } catch (IOException e) {
                                 e.printStackTrace();
                                 animationActivity.runOnUiThread(() -> {
+                                    if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                     loadDialog.dismissDialog();
                                     if (!animationDialog.isShowing()) {
                                         animationDialog.show();
@@ -1710,10 +1659,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         }
 
                         LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialog, result -> {
+                            if (getContext() == null) return;
                             List<Bitmap> bitmapList = new ArrayList<>();
 
                             for (int i : selectedImages) {
-                                Bitmap bitmap = imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()).copy(imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()).getConfig(), true);
+                                Bitmap cachedBitmap = imageBitmapCache.get(filteredGbcImages.get(i).getHashCode());
+                                if (cachedBitmap == null) return;
+                                Bitmap bitmap = cachedBitmap.copy(cachedBitmap.getConfig(), true);
                                 bitmap = rotateBitmap(bitmap, (filteredGbcImages.get(i)));
                                 bitmapList.add(bitmap);
                             }

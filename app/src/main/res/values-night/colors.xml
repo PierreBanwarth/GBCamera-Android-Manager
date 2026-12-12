@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Night overrides for the centralized UI palette. -->
+
+    <color name="palette_card_bg">#FF3F3F3F</color>
+    <color name="grid_stroke_default">#66E0E0E0</color>
+
+</resources>

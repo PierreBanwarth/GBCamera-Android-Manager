@@ -88,6 +88,7 @@
 
     <!--Usb serial fragment xml strings-->
     <string name="rb_print">Print to Arduino - GBP</string>
+    <string name="rb_ape">Emulador de impressora Arduino</string>
     <string name="btn_read_rom_name">Ler nome da ROM</string>
     <string name="btn_read_ram">Ler e Salvar RAM</string>
     <string name="btn_dump_photo">Extrair ROM PHOTO! completa</string>
@@ -285,6 +286,7 @@
     <string name="usb_ch34x_init">Usando inicialização compatível com CH34x</string>
     <string name="usb_init_failed">Falha na init USB para %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_idle">Câmera ao vivo GBxCart inativa</string>
     <string name="live_camera_stop">Parar câmera ao vivo</string>
     <string name="live_camera_starting">Iniciando câmera ao vivo GBxCart...</string>
     <string name="live_camera_stopped">Câmera ao vivo GBxCart parada</string>
@@ -313,4 +315,6 @@
     <string name="firmware_update_success">Firmware atualizado. Reconecte a câmera ao vivo para usá-la.</string>
     <string name="firmware_update_failed">Falha ao atualizar o firmware:</string>
     <string name="firmware_update_not_gbflash">A atualização de firmware está disponível apenas em um leitor GBFlash.</string>
+    <string name="firmware_update_wait_connection">Uma conexão com o leitor já está em andamento; tente novamente quando ela terminar.</string>
+    <string name="firmware_update_rescue_hint">O leitor pode estar preso no modo bootloader — use o botão «Atualizar firmware» para recuperá-lo.</string>
 </resources>

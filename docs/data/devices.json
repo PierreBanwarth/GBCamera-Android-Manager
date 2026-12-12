@@ -1,0 +1,192 @@
+{
+  "_description": "Identified USB cartridge readers. Fields follow the knowledge model in docs/knowledge/DEVICE_COMPATIBILITY.md. confidence: verified | documented | hypothesis | unknown. Do not add entries without a source.",
+  "readers": [
+    {
+      "manufacturer": "Lesserkuma (Sebastian Lesser)",
+      "commercial_name": "GBxCart RW",
+      "model_revision": "v1.3 (PCB 4)",
+      "chipset": "CH340 (WCH)",
+      "transport": "USB CDC-style serial via Ch34xSerialDriver",
+      "usb_ids": [
+        "1A86:7523"
+      ],
+      "protocol_id": "gbxcart-rw",
+      "features_implemented_in_app": [
+        "cartridge read/write",
+        "no live camera (no CLK pin; clock profile UNSUPPORTED)"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "documented",
+      "physical_validation": "none recorded",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GbxCartRwProtocol.java",
+        "docs/knowledge/DEVICE_COMPATIBILITY.md"
+      ]
+    },
+    {
+      "manufacturer": "Lesserkuma (Sebastian Lesser)",
+      "commercial_name": "GBxCart RW",
+      "model_revision": "v1.4 / v1.4a / Mini v1.0d (PCB 5/6/101)",
+      "chipset": "CH340 (WCH)",
+      "transport": "USB serial via Ch34xSerialDriver",
+      "usb_ids": [
+        "1A86:7523"
+      ],
+      "protocol_id": "gbxcart-rw",
+      "features_implemented_in_app": [
+        "cartridge read/write",
+        "live camera (GBXCART_RW_L16, firmware L16+ required)",
+        "1.5 Mbaud fast baud (cmd 0x3E)",
+        "ACK-window transport (fw>=16, signature 'L', PCB 5/6)"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "documented",
+      "physical_validation": "exercised 2026-12-08/09, PCB 6, fw 16L: live frames captured, capture errors at camera_clock_generation / frame_sram_read (bug_report/INDEX.md)",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GbxCartRwProtocol.java",
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/CameraClockProfile.java"
+      ]
+    },
+    {
+      "manufacturer": "Lesserkuma (Sebastian Lesser)",
+      "commercial_name": "GBFlash",
+      "model_revision": "v1.3a (CH340 mode)",
+      "chipset": "CH340 (WCH)",
+      "transport": "USB serial via Ch34xSerialDriver",
+      "usb_ids": [
+        "1A86:7523"
+      ],
+      "protocol_id": "gbflash-ch340",
+      "features_implemented_in_app": [
+        "firmware identification",
+        "live camera (GBFLASH_V13A_LEGACY)",
+        "in-app firmware update via CH34x bootloader flow at 2 Mbaud"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "documented",
+      "physical_validation": "connected 2026-12-10, fw 14L PCB 13, capture fails at camera_clock_generation (bug_report/INDEX.md)",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashProtocol.java",
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashFirmwareUpdater.java"
+      ]
+    },
+    {
+      "manufacturer": "Lesserkuma (Sebastian Lesser)",
+      "commercial_name": "GBFlash",
+      "model_revision": "later revisions (CDC mode)",
+      "chipset": "CDC-ACM (unknown MCU)",
+      "transport": "USB CDC-ACM via CdcAcmSerialDriver",
+      "usb_ids": [
+        "16C0:27DD"
+      ],
+      "protocol_id": "gbflash-cdc",
+      "features_implemented_in_app": [
+        "firmware identification",
+        "session at 2 Mbaud",
+        "live camera (GBFLASH_L16)"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "documented",
+      "physical_validation": "exercised 2026-12-08/09, fw 16L PCB 13: 5 live frames captured, one session reached frame_sram_read without exceptions (bug_report/INDEX.md)",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashProtocol.java"
+      ]
+    },
+    {
+      "manufacturer": "unknown (VID 0x1209 is the pid.codes open-source range)",
+      "commercial_name": "Game Bub",
+      "model_revision": "unknown",
+      "chipset": "unknown (CDC-ACM)",
+      "transport": "USB CDC-ACM via CdcAcmSerialDriver",
+      "usb_ids": [
+        "1209:B010"
+      ],
+      "protocol_id": "game-bub",
+      "features_implemented_in_app": [
+        "firmware identification (accepts signature 'L' or 'E')",
+        "live camera (GAME_BUB_L16, 2 Mbaud, 1024-byte chunks)",
+        "writes never an exact multiple of 64 bytes"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "documented",
+      "physical_validation": "detected 2026-12-06/07 (reports v1/v3, no firmware decode captured)",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GameBubProtocol.java"
+      ]
+    },
+    {
+      "manufacturer": "unknown (VID 0x0483 is STMicroelectronics)",
+      "commercial_name": "Joey Jr",
+      "model_revision": "requires LK firmware",
+      "chipset": "STMicroelectronics (ST CDC)",
+      "transport": "USB CDC-ACM via CdcAcmSerialDriver",
+      "usb_ids": [
+        "0483:5740"
+      ],
+      "protocol_id": "joey-jr",
+      "features_implemented_in_app": [
+        "LK-mode handshake (0x55 0xAA / 'LK')",
+        "live camera (JOEY_JR_L16, 2 Mbaud, 0x2000-byte chunks)"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "documented",
+      "physical_validation": "detected 2026-12-06 on HD1903 (report v1, no firmware decode captured)",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/JoeyJrProtocol.java"
+      ]
+    },
+    {
+      "manufacturer": "various",
+      "commercial_name": "Generic LK-firmware reader",
+      "model_revision": "unknown",
+      "chipset": "e.g. FTDI FT232R / FT230X",
+      "transport": "USB serial via FtdiSerialDriver",
+      "usb_ids": [
+        "0403:6001",
+        "0403:6015"
+      ],
+      "protocol_id": "generic-lk",
+      "features_implemented_in_app": [
+        "fallback protocol (1 Mbaud)",
+        "live camera (GENERIC_LK_L16)"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "hypothesis",
+      "physical_validation": "none recorded",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GenericLkProtocol.java",
+        "app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java"
+      ]
+    },
+    {
+      "manufacturer": "Pico GB Serial project",
+      "commercial_name": "Pico GB Serial",
+      "model_revision": "unknown",
+      "chipset": "Raspberry Pi RP2040",
+      "transport": "USB CDC-ACM via CdcAcmSerialDriver",
+      "usb_ids": [
+        "CAFE:4001"
+      ],
+      "protocol_id": null,
+      "features_implemented_in_app": [
+        "probe-table entry and streaming commands (PicNRec / Pico GB Serial modes)",
+        "not a live-camera candidate"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "documented",
+      "physical_validation": "none recorded",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/PicoGbSerialCommands.java",
+        "app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java"
+      ]
+    }
+  ]
+}

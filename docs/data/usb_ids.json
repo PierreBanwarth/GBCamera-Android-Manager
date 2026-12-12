@@ -1,0 +1,87 @@
+{
+  "_description": "USB VID/PID identifiers used or referenced by this project. Every entry carries the exact source in this repository (constants read in code) and a confidence level. Never add an ID without a source.",
+  "identifiers": [
+    {
+      "vid": "0x0403",
+      "pid": "0x6001",
+      "vendor": "FTDI",
+      "chipset": "FT232R",
+      "role_in_app": "camera candidate (generic LK fallback protocol)",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java (isCandidate)"]
+    },
+    {
+      "vid": "0x0403",
+      "pid": "0x6015",
+      "vendor": "FTDI",
+      "chipset": "FT230X family",
+      "role_in_app": "camera candidate (generic LK fallback protocol)",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java (isCandidate)"]
+    },
+    {
+      "vid": "0x1A86",
+      "pid": "0x7523",
+      "vendor": "WCH (Qinheng)",
+      "chipset": "CH340",
+      "role_in_app": "camera candidate; shared by GBxCart RW and GBFlash CH340 mode, disambiguated by firmware device name",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/ReaderProtocols.java (CH340_VENDOR_ID/CH340_READER_PRODUCT_ID)", "app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java"]
+    },
+    {
+      "vid": "0x1A86",
+      "pid": "0x5523",
+      "vendor": "WCH (Qinheng)",
+      "chipset": "CH341A",
+      "role_in_app": "camera candidate",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java"]
+    },
+    {
+      "vid": "0x1A86",
+      "pid": "0x55D4",
+      "vendor": "WCH (Qinheng)",
+      "chipset": "CH9102F",
+      "role_in_app": "camera candidate; explicit probe-table entry because usb-serial-for-android only self-probes CH340/CH341A",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java (findAllDrivers comment)"]
+    },
+    {
+      "vid": "0x1209",
+      "pid": "0xB010",
+      "vendor": "pid.codes (open-source VID range)",
+      "chipset": "CDC-ACM",
+      "role_in_app": "camera candidate mapped to CdcAcmSerialDriver; protocol game-bub",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GameBubProtocol.java", "app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java"]
+    },
+    {
+      "vid": "0x16C0",
+      "pid": "0x27DD",
+      "vendor": "shared USB VID (Teensy/pjrc range) - used here by GBFlash CDC firmware",
+      "chipset": "CDC-ACM",
+      "role_in_app": "camera candidate mapped to CdcAcmSerialDriver; protocol gbflash-cdc",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashProtocol.java (CDC_VENDOR_ID/CDC_PRODUCT_ID)"]
+    },
+    {
+      "vid": "0x0483",
+      "pid": "0x5740",
+      "vendor": "STMicroelectronics",
+      "chipset": "ST CDC",
+      "role_in_app": "camera candidate mapped to CdcAcmSerialDriver; protocol joey-jr",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/JoeyJrProtocol.java"]
+    },
+    {
+      "vid": "0xCAFE",
+      "pid": "0x4001",
+      "vendor": "unknown (custom VID)",
+      "chipset": "RP2040 (documented in device_filter comment)",
+      "role_in_app": "probe-table entry for Pico GB Serial streaming; not a live-camera candidate",
+      "confidence": "verified",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/PicoGbSerialCommands.java (PICO_VENDOR_ID/PICO_PRODUCT_ID)"]
+    }
+  ],
+  "_note_on_device_filter": "res/xml/usb_device_filter.xml contains additional vendor/product pairs (SiLabs, Prolific, WCH, Arduino, Teensy, Atmel, mbed, Pico, Digispark...) gating ACTION_USB_DEVICE_ATTACHED launches. Their individual relevance to real readers is unknown."
+}

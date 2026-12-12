@@ -775,7 +775,7 @@ public class ImportFragment extends Fragment {
                     result = cursor.getString(cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME));
                 }
             } finally {
-                cursor.close();
+                if (cursor != null) cursor.close();
             }
         }
         if (result == null) {
@@ -918,6 +918,10 @@ public class ImportFragment extends Fragment {
                 e.printStackTrace();
             }
 
+            if (byteStream == null) {
+                Utils.toast(getContext(), getString(R.string.error_file_read));
+                return;
+            }
             fileBytes = byteStream.toByteArray();
             tvFileName.setText(getString(R.string.file_name) + fileName);
             btnExtractFile.setVisibility(View.VISIBLE);
@@ -941,6 +945,10 @@ public class ImportFragment extends Fragment {
                 e.printStackTrace();
             }
 
+            if (byteStream == null) {
+                Utils.toast(getContext(), getString(R.string.error_file_read));
+                return;
+            }
             fileBytes = byteStream.toByteArray();
             tvFileName.setText(getString(R.string.file_name) + fileName);
             btnExtractFile.setVisibility(View.VISIBLE);

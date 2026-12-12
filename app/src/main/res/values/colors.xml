@@ -4,29 +4,60 @@
     <color name="purple_200">#FFBB86FC</color>
     <color name="purple_500">#FF6200EE</color>
     <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
+    <color name="teal_200">@color/gbcamera_light</color>
+    <color name="teal_700">@color/selection_teal</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
-    <color name="duplicated">#FA483B</color>
-    <color name="favorite">#FF5389</color>
-    <color name="favorite_dim">#F8B5CA</color>
-    <color name="background_light">#F7F6E7</color>
+    <color name="duplicated">@color/action_destructive</color>
+    <color name="favorite">@color/gbcamera_dark</color>
+    <color name="favorite_dim">@color/gbcamera_light</color>
+    <color name="background_light">#FFFFFFFF</color>
     <color name="background_dark">#292929</color>
     <color name="listview_back">#CCCCCC</color>
     <color name="listview_selected">#AE4F4F</color>
-    <color name="imageview_bg">#EAE9F3</color>
-    <color name="star_color">#C0AD05</color>
+    <color name="imageview_bg">@color/gbcamera_light</color>
+    <color name="star_color">@color/gbcamera_dark</color>
 
     <color name="paper_color_yellow">#F7FADC</color>
     <color name="paper_color_blue">#DCF2FA</color>
     <color name="paper_color_green">#DCFAD2</color>
     <color name="paper_color_pink">#FFDDE8</color>
     <color name="paper_color_purple">#F2E6FF</color>
-    <color name="save_color">#599E5B</color>
-    <color name="update_image_color">#CCEDE8</color>
+    <color name="save_color">@color/action_save</color>
+    <color name="update_image_color">@color/gbcamera_light</color>
     <color name="usb_status_connected">#35C759</color>
     <color name="usb_status_waiting">#FF9F0A</color>
     <color name="usb_status_disconnected">#FF453A</color>
+
+    <!-- Centralized UI palette. Theme-aware entries have night overrides
+         in values-night/colors.xml. Live camera colors are intentionally
+         hardcoded black in their layouts. -->
+
+    <!-- Action buttons (USB Serial reader actions). Semantic colors only:
+         green for save/confirm, red for destructive, gray otherwise. -->
+    <color name="action_save">#FF008C4F</color>
+    <color name="action_positive">@color/action_save</color>
+    <color name="action_destructive">#FFD64141</color>
+    <color name="action_destructive_soft">#FFC34646</color>
+    <color name="action_neutral">@color/gbcamera_dark</color>
+    <color name="action_warning">@color/gbcamera_dark</color>
+    <color name="action_info">@color/gbcamera_dark</color>
+
+    <!-- Grid selection states (palettes, frames, gallery). -->
+    <color name="selection_teal">@color/gbcamera_dark</color>
+    <color name="selection_teal_overlay">#55555555</color>
+    <color name="palette_selected_frame">#FF000000</color>
+    <color name="palette_card_bg">#FFFFFFFF</color>
+    <color name="carousel_stroke_default">#FFE4E6EB</color>
+    <color name="frame_card_bg">@color/gbcamera_light</color>
+    <color name="frame_card_selected">@color/gbcamera_dark</color>
+    <color name="grid_stroke_default">#1F000000</color>
+
+    <!-- Game Boy Camera base palette: the four grayscale shades used by
+         the console UI. Test palette for the app chrome. -->
+    <color name="gbcamera_white">#FFFFFFFF</color>
+    <color name="gbcamera_light">#FFAAAAAA</color>
+    <color name="gbcamera_dark">#FF555555</color>
+    <color name="gbcamera_black">#FF000000</color>
 
 </resources>

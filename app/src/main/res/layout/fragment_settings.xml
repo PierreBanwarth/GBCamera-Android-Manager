@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -9,32 +8,40 @@
 
     <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="match_parent"
+        android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical">
+            android:orientation="vertical"
+            android:paddingBottom="24dp">
+
+            <!-- ==================== Export ==================== -->
+            <TextView
+                style="@style/AppSectionHeader"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/page_padding_horizontal"
+                android:text="@string/settings_section_export" />
 
             <RadioGroup
                 android:id="@+id/rbGroup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_margin="10dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:orientation="vertical">
 
                 <RadioButton
                     android:id="@+id/rbTxt"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="10dp"
                     android:text="@string/export_txt" />
 
                 <RadioButton
                     android:id="@+id/rbPng"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="10dp"
                     android:text="@string/export_png" />
 
             </RadioGroup>
@@ -42,46 +49,40 @@
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/png_size"></TextView>
+                    android:text="@string/png_size" />
 
                 <Spinner
                     android:id="@+id/spExportSize"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"></Spinner>
+                    android:layout_height="wrap_content" />
             </LinearLayout>
 
             <CheckBox
                 android:id="@+id/cbSquare"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:autoSizeMaxTextSize="40sp"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/square_download" />
 
             <CheckBox
                 android:id="@+id/cb_export_metadata"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:autoSizeMaxTextSize="40sp"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/export_metadata" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:layout_marginTop="12dp"
                 android:text="@string/export_location_label" />
 
@@ -89,20 +90,22 @@
                 android:id="@+id/tvExportLocationValue"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:layout_marginTop="4dp"
+                android:textColor="?android:attr/textColorSecondary"
                 android:text="@string/export_location_default_value" />
 
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:layout_marginTop="8dp"
                 android:orientation="horizontal"
                 android:weightSum="2">
 
                 <Button
                     android:id="@+id/btnChooseExportFolder"
+                    style="@style/AppButton.Secondary"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginEnd="4dp"
@@ -111,6 +114,7 @@
 
                 <Button
                     android:id="@+id/btnResetExportFolder"
+                    style="@style/AppButton.Secondary"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="4dp"
@@ -118,166 +122,159 @@
                     android:text="@string/export_location_reset" />
             </LinearLayout>
 
+            <!-- ==================== Gallery ==================== -->
+            <TextView
+                style="@style/AppSectionHeader"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/page_padding_horizontal"
+                android:text="@string/settings_section_gallery" />
+
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/images_page"></TextView>
+                    android:text="@string/images_page" />
 
                 <Spinner
                     android:id="@+id/spImagesPage"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    tools:ignore="MissingConstraints"></Spinner>
+                    tools:ignore="MissingConstraints" />
             </LinearLayout>
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="10dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/language"></TextView>
+                    android:text="@string/language" />
 
                 <Spinner
                     android:id="@+id/spLanguage"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"></Spinner>
+                    android:layout_height="wrap_content" />
             </LinearLayout>
 
             <CheckBox
                 android:id="@+id/cb_always_default_frame"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/always_default_frame" />
 
             <CheckBox
                 android:id="@+id/cbPrint"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/showPrint" />
 
             <CheckBox
                 android:id="@+id/cbPaperize"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/paperize_settings" />
 
             <CheckBox
                 android:id="@+id/cbRotation"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:autoSizeMaxTextSize="40sp"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/rotation_button" />
 
             <CheckBox
                 android:id="@+id/sw_sort_palettes"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:autoSizeMaxTextSize="40sp"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
-                android:text="@string/sw_sort_palettes"></CheckBox>
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:text="@string/sw_sort_palettes" />
 
             <CheckBox
                 android:id="@+id/cb_extra_gallery"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:autoSizeMaxTextSize="40sp"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/settings_show_extra_gallery" />
 
             <CheckBox
                 android:id="@+id/cb_gbstorage"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:autoSizeMaxTextSize="40sp"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/settings_show_gbstorage" />
 
             <CheckBox
                 android:id="@+id/cbMagic"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:autoSizeMaxTextSize="40sp"
-                android:autoSizeMinTextSize="10sp"
-                android:autoSizeTextType="uniform"
-                android:maxLines="1"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/check_magic" />
 
             <LinearLayout
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="4dp"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <TextView
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="@string/sp_date_format"></TextView>
+                    android:text="@string/sp_date_format" />
 
                 <Spinner
                     android:id="@+id/sp_locale_date"
                     android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"></Spinner>
+                    android:layout_height="wrap_content" />
             </LinearLayout>
 
-            <LinearLayout
+            <!-- ==================== Data and backup ==================== -->
+            <TextView
+                style="@style/AppSectionHeader"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_gravity="center"
-                android:layout_marginTop="20dp"
-                android:gravity="center"
+                android:layout_marginStart="@dimen/page_padding_horizontal"
+                android:text="@string/settings_section_data" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:orientation="horizontal"
                 android:weightSum="2">
 
                 <Button
                     android:id="@+id/btnExportDB"
+                    style="@style/AppButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="2dp"
+                    android:layout_marginEnd="4dp"
                     android:layout_weight="1"
-                    android:autoSizeMaxTextSize="30sp"
-                    android:autoSizeMinTextSize="5sp"
-                    android:autoSizeTextType="uniform"
-                    android:text="@string/btn_backup_db"></Button>
+                    android:text="@string/btn_backup_db" />
 
                 <Button
                     android:id="@+id/btnRestoreDB"
+                    style="@style/AppButton"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginHorizontal="2dp"
+                    android:layout_marginStart="4dp"
                     android:layout_weight="1"
-                    android:autoSizeMaxTextSize="30sp"
-                    android:autoSizeMinTextSize="5sp"
-                    android:autoSizeTextType="uniform"
-                    android:text="@string/btn_restore_db"></Button>
+                    android:text="@string/btn_restore_db" />
 
             </LinearLayout>
 
@@ -285,58 +282,69 @@
                 android:id="@+id/cbAutomaticBackup"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="8dp"
                 android:text="@string/automatic_backup_enabled" />
 
             <Button
                 android:id="@+id/btnChooseBackupFolder"
+                style="@style/AppButton.Secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="4dp"
                 android:text="@string/automatic_backup_choose_folder" />
 
             <TextView
                 android:id="@+id/tvAutomaticBackupStatus"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="4dp"
+                android:textColor="?android:attr/textColorSecondary"
                 android:text="@string/automatic_backup_waiting" />
 
             <Button
                 android:id="@+id/btnAutomaticBackupPermissions"
+                style="@style/AppButton.Secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="8dp"
                 android:text="@string/automatic_backup_permissions" />
 
             <Button
                 android:id="@+id/btnAutomaticBackupFolder"
+                style="@style/AppButton.Secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="4dp"
                 android:text="@string/automatic_backup_folder" />
 
-            <Button
-                android:id="@+id/btnSendDiagnosticReport"
-                android:layout_width="match_parent"
+            <!-- ==================== Sync ==================== -->
+            <TextView
+                style="@style/AppSectionHeader"
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="12dp"
-                android:text="@string/diagnostic_report_send" />
+                android:layout_marginStart="@dimen/page_padding_horizontal"
+                android:text="@string/settings_section_sync" />
 
             <Button
                 android:id="@+id/btnConfigureSambaSync"
+                style="@style/AppButton.Secondary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="8dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/samba_sync_configure" />
 
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginHorizontal="20dp"
-                android:layout_marginTop="50dp"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="32dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:textSize="12sp"
                 android:text="@string/save_location_hint" />
         </LinearLayout>
 

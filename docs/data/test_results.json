@@ -1,0 +1,135 @@
+{
+  "_description": "Results of tests actually performed on physical hardware. Each entry describes a real capture session (date, device, reader, firmware, result, evidence = a diagnostic report in bug_report/). status: detected | capture_attempted | capture_partial | capture_ok | failed.",
+  "tests": [
+    {
+      "date": "2026-12-06",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.4.9",
+      "reader": "GBxCart RW or GBFlash on CH340 (unidentified, report v1)",
+      "vid_pid": "0x1A86:0x7523",
+      "result": "detection only, no firmware decode in report v1",
+      "status": "detected",
+      "evidence": "bug_report/2026-12-06/diag_20261206-132534_v1_app1.4.9_hd1903_ch34x.json"
+    },
+    {
+      "date": "2026-12-06",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.4.9",
+      "reader": "GBFlash CDC (16C0:27DD)",
+      "vid_pid": "0x16C0:0x27DD",
+      "result": "detection only, no firmware decode in report v1",
+      "status": "detected",
+      "evidence": "bug_report/2026-12-06/diag_20261206-132717_v1_app1.4.9_hd1903_gbflash-cdc.json"
+    },
+    {
+      "date": "2026-12-06",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.4.9",
+      "reader": "Joey Jr (0483:5740)",
+      "vid_pid": "0x0483:0x5740",
+      "result": "detection only, no firmware decode in report v1",
+      "status": "detected",
+      "evidence": "bug_report/2026-12-06/diag_20261206-132813_v1_app1.4.9_hd1903_joey-jr.json"
+    },
+    {
+      "date": "2026-12-06",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.4.9",
+      "reader": "Game Bub (1209:B010)",
+      "vid_pid": "0x1209:0xB010",
+      "result": "detection only, 7 exceptions captured, no firmware decode in report v1",
+      "status": "detected",
+      "evidence": "bug_report/2026-12-06/diag_20261206-132906_v1_app1.4.9_hd1903_game-bub.json"
+    },
+    {
+      "date": "2026-12-07",
+      "device": "Fairphone FP4 (API 35)",
+      "app_version": "1.4.12",
+      "reader": "CH340 reader (unidentified, report v3)",
+      "vid_pid": "0x1A86:0x7523",
+      "result": "capture attempt stopped at stage camera_status_read, 3 exceptions",
+      "status": "failed",
+      "evidence": "bug_report/2026-12-07/diag_20261207-113527_v3_app1.4.12_fp4_ch34x.json"
+    },
+    {
+      "date": "2026-12-07",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.4.15",
+      "reader": "Game Bub (1209:B010)",
+      "vid_pid": "0x1209:0xB010",
+      "result": "capture attempt stopped at stage reader_connection, 6 exceptions",
+      "status": "failed",
+      "evidence": "bug_report/2026-12-07/diag_20261207-164528_v3_app1.4.15_hd1903_game-bub.json"
+    },
+    {
+      "date": "2026-12-08",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.5.2",
+      "reader": "GBFlash v1.3a CDC (16C0:27DD), firmware 16L, PCB 13",
+      "vid_pid": "0x16C0:0x27DD",
+      "result": "camera profile GBFLASH_V13A_LEGACY, 5 live frames captured, stopped at camera_status_read, 1 exception",
+      "status": "capture_partial",
+      "evidence": "bug_report/2026-12-08/diag_20261208-194155_v5_app1.5.2_hd1903_gbflash-cdc.json"
+    },
+    {
+      "date": "2026-12-08",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.5.2",
+      "reader": "GBxCart RW (1A86:7523), firmware 16L, PCB 6",
+      "vid_pid": "0x1A86:0x7523",
+      "result": "camera profile GBXCART_RW_L16, 5 live frames captured, stopped at camera_clock_generation, 2 exceptions",
+      "status": "capture_partial",
+      "evidence": "bug_report/2026-12-08/diag_20261208-194242_v5_app1.5.2_hd1903_gbxcart-rw.json"
+    },
+    {
+      "date": "2026-12-09",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.5.3",
+      "reader": "GBxCart RW (1A86:7523), firmware 16L, PCB 6",
+      "vid_pid": "0x1A86:0x7523",
+      "result": "5 live frames captured, stopped at frame_sram_read, 7 exceptions",
+      "status": "capture_partial",
+      "evidence": "bug_report/2026-12-09/diag_20261209-113523_v5_app1.5.3_hd1903_gbxcart-rw.json"
+    },
+    {
+      "date": "2026-12-09",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.5.3",
+      "reader": "GBFlash v1.3a CDC (16C0:27DD), firmware 16L, PCB 13",
+      "vid_pid": "0x16C0:0x27DD",
+      "result": "5 live frames captured, reached frame_sram_read with 0 exceptions, profile GBFLASH_V13A_LEGACY",
+      "status": "capture_partial",
+      "evidence": "bug_report/2026-12-09/diag_20261209-113843_v5_app1.5.3_hd1903_gbflash-cdc.json"
+    },
+    {
+      "date": "2026-12-09",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.5.4",
+      "reader": "GBxCart RW (1A86:7523), firmware 16L, PCB 6",
+      "vid_pid": "0x1A86:0x7523",
+      "result": "1 live frame captured, stopped at frame_sram_read, 8 exceptions",
+      "status": "capture_partial",
+      "evidence": "bug_report/2026-12-09/diag_20261209-120855_v5_app1.5.4_hd1903_gbxcart-rw.json"
+    },
+    {
+      "date": "2026-12-09",
+      "device": "OnePlus HD1903 (API 31)",
+      "app_version": "1.5.7",
+      "reader": "GBxCart RW (1A86:7523), firmware 16L, PCB 6",
+      "vid_pid": "0x1A86:0x7523",
+      "result": "stopped at camera_cartridge_check, 2 exceptions, no frames",
+      "status": "failed",
+      "evidence": "bug_report/2026-12-09/diag_20261209-143047_v5_app1.5.7_hd1903_gbxcart-rw.json"
+    },
+    {
+      "date": "2026-12-10",
+      "device": "Pixel 11 Pro (API 37)",
+      "app_version": "1.5.8",
+      "reader": "GBFlash v1.3a CH340 mode (1A86:7523), firmware 14L, PCB 13",
+      "vid_pid": "0x1A86:0x7523",
+      "result": "camera profile GBFLASH_V13A_LEGACY, stopped at camera_clock_generation, 21 exceptions, no frames",
+      "status": "failed",
+      "evidence": "bug_report/2026-12-10/diag_20261210-200830_v5_app1.5.8_pixel-11-pro_gbflash-ch340.json"
+    }
+  ]
+}

@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:layout_margin="1dp"
-    android:backgroundTint="#C7D3D5"
+    android:backgroundTint="@color/frame_card_bg"
     android:padding="10dp"
     app:cardCornerRadius="4dp"
     app:cardElevation="4dp">
@@ -20,7 +20,7 @@
             android:layout_height="match_parent"
             android:layout_centerHorizontal="true"
             android:adjustViewBounds="true"
-            android:background="#C7D3D5"
+            android:background="@color/frame_card_bg"
             android:padding="6dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_as_imported_frame" />

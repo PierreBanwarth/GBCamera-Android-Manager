@@ -1,0 +1,21 @@
+{
+  "comment": "UiCrawlerInstrumentedTest deny-list. A clickable element is never clicked when its resource-id or visible text contains one of these tokens (lowercase). Tokens listed in exact_text must match the whole text. Purpose: prevent the crawler from performing destructive or hardware/state-changing actions while it explores screens.",
+  "deny_text": [
+    "delete", "supprimer", "effacer", "remove", "save", "enregistrer",
+    "sauvegarder", "write", "ecrire", "écrit", "export", "exporter",
+    "share", "partager", "send", "envoyer", "flash", "firmware",
+    "update", "mettre à jour", "install", "installer", "format",
+    "formater", "reset", "réinitialiser", "erase", "overwrite",
+    "écraser", "clear", "vider", "restore", "restaurer", "backup",
+    "sauvegarde", "confirm", "confirmer", "grant", "accorder",
+    "autoriser", "allow", "read from", "write to", "transfer",
+    "transférer", "dump", "lire depuis", "import", "importer",
+    "email", "mail", "detect", "détect", "probe", "test"
+  ],
+  "exact_text": ["ok", "oui", "yes"],
+  "deny_id": [
+    "delete", "remove", "save", "export", "share", "flash", "firmware",
+    "update", "install", "format", "reset", "erase", "send", "backup",
+    "mtrl_picker", "mtrl_calendar"
+  ]
+}

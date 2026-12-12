@@ -185,6 +185,7 @@ App will close now.</string>
     <string name="usb_ch34x_init">Using CH34x compatibility initialization</string>
     <string name="usb_init_failed">USB init failed for %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_idle">GBxCart live camera idle</string>
     <string name="live_camera_stop">Stop Live Camera</string>
     <string name="live_camera_starting">Starting GBxCart live camera...</string>
     <string name="live_camera_stopped">GBxCart live camera stopped</string>
@@ -229,28 +230,8 @@ App will close now.</string>
     <string name="panorama_gallery_badge">Panorama</string>
     <string name="panorama_gallery_preview">Panorama preview: %1$s</string>
     <string name="panorama_gallery_open_error">Could not open panorama preview: %1$s</string>
-    <string name="menu_orientation_diagnostic">Orientation sensors</string>
 
     <string name="menu_settings">Settings</string>
-    <string name="orientation_source">Sensor: %1$s</string>
-    <string name="orientation_source_unavailable">No rotation vector, game rotation vector, or gyroscope is available.</string>
-    <string name="orientation_status_waiting">Waiting for sensor data</string>
-    <string name="orientation_status_uncalibrated">Not calibrated</string>
-    <string name="orientation_status_calibrated">Reference calibrated</string>
-    <string name="orientation_calibrate">Calibrate reference</string>
-    <string name="orientation_accuracy">Accuracy: %1$s</string>
-    <string name="orientation_accuracy_unreliable">Unreliable</string>
-    <string name="orientation_accuracy_low">Low</string>
-    <string name="orientation_accuracy_medium">Medium</string>
-    <string name="orientation_accuracy_high">High</string>
-    <string name="orientation_accuracy_unknown">Unknown</string>
-    <string name="orientation_stability">Stability: %1$s</string>
-    <string name="orientation_stable">Stable</string>
-    <string name="orientation_moving">Moving</string>
-    <string name="orientation_yaw">Yaw: %1$.1f°</string>
-    <string name="orientation_pitch">Pitch: %1$.1f°</string>
-    <string name="orientation_roll">Roll: %1$.1f°</string>
-    <string name="orientation_gyroscope_note">Gyroscope fallback is relative and may drift over time.</string>
 
     <!--Custom_dialog, Gallery Fragment strings-->
     <string name="btn_show_palettes">Show palettes</string>
@@ -276,6 +257,8 @@ App will close now.</string>
     <string name="export_location_choose">Choose folder</string>
     <string name="export_location_reset">Reset to default</string>
     <string name="export_location_default_value">Downloads/GBCamera Manager</string>
+    <string name="date_format_dmy">D-M-Y  e.g. 27-04-2024</string>
+    <string name="date_format_mdy">M-D-Y  e.g. 04-27-2024</string>
     <string name="export_location_custom_value">Custom folder: %1$s</string>
 
     <!--Frames fragment strings-->
@@ -388,6 +371,7 @@ App will close now.</string>
     <string name="picnrec_device_info">Last usable slot: %1$d | max slot: %2$d</string>
     <string name="picnrec_importing_range">Reading PicNRec range %1$d-%2$d...</string>
     <string name="rb_pico_gb_serial">Pico GB Serial</string>
+    <string name="rb_ape">Arduino Printer Emulator</string>
     <string name="pico_gb_serial_mode">Pico GB Serial MODE</string>
     <string name="pico_gb_serial_contacting">Contacting Pico GB Serial...</string>
     <string name="pico_gb_serial_receiving">Receiving mode. Queued: %1$d | last: %2$d bytes | replay: %3$d bytes</string>
@@ -415,6 +399,14 @@ App will close now.</string>
     <string name="dumping_ram_wait">\nDumping RAM, please wait...\n...</string>
     <string name="last_sav_name">\nThe name of the last SAV file is:\u0020</string>
     <string name="size">Size:\u0020</string>
+    <string name="usb_reader_connected_snackbar">USB reader detected</string>
+    <string name="usb_reader_connected_open">Open camera</string>
+    <string name="settings_section_export">Export</string>
+    <string name="settings_section_gallery">Gallery</string>
+    <string name="settings_section_data">Data and backup</string>
+    <string name="settings_section_sync">Sync</string>
+    <string name="error_image_not_ready">Could not load the image, please try again</string>
+    <string name="error_file_read">Could not read the file</string>
     <string name="error_file">Error making file:\u0020</string>
     <string name="saved_to_file">Saved to file</string>
 
@@ -695,4 +687,6 @@ App will close now.</string>
     <string name="firmware_update_success">Firmware updated. Reconnect the live camera to use it.</string>
     <string name="firmware_update_failed">Firmware update failed:</string>
     <string name="firmware_update_not_gbflash">Firmware update is only available on a GBFlash reader.</string>
+    <string name="firmware_update_rescue_hint">The reader may be stuck in bootloader mode — use the Update firmware button to recover it.</string>
+    <string name="firmware_update_wait_connection">A reader connection is already in progress; try again when it finishes.</string>
 </resources>

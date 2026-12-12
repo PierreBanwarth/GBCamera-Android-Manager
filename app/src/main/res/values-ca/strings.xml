@@ -87,6 +87,7 @@
 
     <!--Usb serial fragment xml strings-->
     <string name="rb_print">Imprimir a l\'Arduino - GBP</string>
+    <string name="rb_ape">Emulador d\'impressora Arduino</string>
     <string name="btn_read_rom_name">Llegir nom de ROM</string>
     <string name="btn_read_ram">Llegir i desar Ram</string>
     <string name="btn_dump_photo">Bolcar PHOTO! ROM completa</string>
@@ -286,6 +287,7 @@
     <string name="usb_ch34x_init">S\'està usant la inicialització compatible CH34x</string>
     <string name="usb_init_failed">Ha fallat la init USB per a %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_idle">Càmera en viu GBxCart inactiva</string>
     <string name="live_camera_stop">Atura la càmera en directe</string>
     <string name="live_camera_starting">S\'està iniciant la càmera en directe GBxCart...</string>
     <string name="live_camera_stopped">Càmera en directe GBxCart aturada</string>
@@ -314,4 +316,6 @@
     <string name="firmware_update_success">Firmware actualitzat. Torna a connectar la càmera en directe per utilitzar-la.</string>
     <string name="firmware_update_failed">Ha fallat l\'actualització del firmware:</string>
     <string name="firmware_update_not_gbflash">L\'actualització de firmware només està disponible en un lector GBFlash.</string>
+    <string name="firmware_update_wait_connection">Ja hi ha una connexió amb el lector en curs; torna-ho a provar quan acabi.</string>
+    <string name="firmware_update_rescue_hint">Pot ser que el lector estigui bloquejat en mode bootloader: fes servir el botó «Actualitza el firmware» per recuperar-lo.</string>
 </resources>

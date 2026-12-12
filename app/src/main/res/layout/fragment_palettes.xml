@@ -4,7 +4,9 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="8dp"
+    android:paddingHorizontal="@dimen/page_padding_horizontal"
+    android:paddingTop="@dimen/page_padding_top"
+    android:paddingBottom="@dimen/page_padding_bottom"
     tools:context=".ui.palettes.PalettesFragment">
 
     <LinearLayout
@@ -19,7 +21,7 @@
             android:layout_height="48dp"
             android:layout_marginEnd="6dp"
             android:layout_weight="1"
-            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            style="@style/AppButton.Secondary"
             android:maxLines="1"
             android:text="@string/btn_export_json" />
 
@@ -28,8 +30,7 @@
             android:layout_width="0dp"
             android:layout_height="48dp"
             android:layout_weight="1"
-            style="@style/Widget.MaterialComponents.Button"
-            android:backgroundTint="@color/teal_700"
+            style="@style/AppButton.Accent"
             android:maxLines="1"
             android:text="@string/btn_add_palette" />
 
@@ -38,9 +39,9 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:text="@string/long_press_delete_palette"
-        android:textColor="?attr/colorOnSurface"
-        android:alpha="0.65"
+        android:textColor="?attr/colorOnSurfaceVariant"
         android:textSize="12sp" />
 
     <GridView

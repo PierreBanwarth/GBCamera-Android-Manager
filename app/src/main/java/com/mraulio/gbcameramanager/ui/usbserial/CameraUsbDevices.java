@@ -85,8 +85,12 @@ public final class CameraUsbDevices {
                 device.getDeviceName());
     }
 
-    public static boolean shouldAutoOpen(boolean freshLauncher, boolean showingGallery) {
-        return freshLauncher && showingGallery;
+    /**
+     * Fresh launcher start opens the camera only when a reader is actually connected;
+     * otherwise the gallery stays the home screen.
+     */
+    public static boolean shouldAutoOpen(boolean freshLauncher, boolean showingGallery, boolean readerConnected) {
+        return freshLauncher && showingGallery && readerConnected;
     }
 
     public static boolean hasCandidate(UsbManager manager) {

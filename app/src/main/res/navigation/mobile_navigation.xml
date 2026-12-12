@@ -46,19 +46,18 @@
         android:label="@string/menu_usbserial"
         tools:layout="@layout/fragment_usb_serial" />
     <fragment
-        android:id="@+id/nav_orientation_diagnostic"
-        android:name="com.mraulio.gbcameramanager.ui.sensor.OrientationDiagnosticFragment"
-        android:label="@string/menu_orientation_diagnostic"
-        tools:layout="@layout/fragment_orientation_diagnostic" />
-    <fragment
         android:id="@+id/nav_camera"
-        android:name="com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment"
+        android:name="com.mraulio.gbcameramanager.ui.usbserial.CameraFragment"
         android:label="@string/menu_camera"
         tools:layout="@layout/fragment_usb_serial">
         <argument
             android:name="openLiveCamera"
             app:argType="boolean"
             android:defaultValue="true" />
+        <argument
+            android:name="firmwareOnStart"
+            app:argType="boolean"
+            android:defaultValue="false" />
     </fragment>
     <fragment
         android:id="@+id/nav_savmanager"

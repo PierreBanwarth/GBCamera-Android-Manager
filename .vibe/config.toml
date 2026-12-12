@@ -1,0 +1,7 @@
+# Mistral Vibe project configuration (prudent defaults).
+# Requires the folder to be trusted in Vibe; loaded from .vibe/config.toml.
+# No API keys, secrets or machine-specific values belong in this file.
+
+default_agent = "default"
+default_approval_policy = "ask"
+outside_workdir = "deny"

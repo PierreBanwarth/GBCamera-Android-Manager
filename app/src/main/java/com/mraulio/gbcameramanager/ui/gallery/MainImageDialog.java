@@ -194,6 +194,10 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             lastSeenGalleryImage = globalImageIndex[0];
 
             selectedImage[0] = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
+            if (selectedImage[0] == null) {
+                Utils.toast(context, context.getString(R.string.error_image_not_ready));
+                return;
+            }
 
             gbcImage = filteredGbcImages.get(globalImageIndex[0]);
 
@@ -410,6 +414,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 private final Runnable runnable = new Runnable() {
                     @Override
                     public void run() {
+                        if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
                         //Single tap action
                         BigImageDialog bigImageDialog = new BigImageDialog(filteredGbcImages, context, activity);
                         bigImageDialog.showBigImageDialogSingleImage(globalImageIndex[0], imageView, dialog);
@@ -759,6 +764,11 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         selectedBitmaps.add(Utils.imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()));
                         selectedGbcImages.add(filteredGbcImages.get(i));
                     }
+                    if (selectedImage[0] == null || selectedBitmaps.contains(null)) {
+                        loadingDialog.dismissDialog();
+                        Utils.toast(context, context.getString(R.string.error_image_not_ready));
+                        return;
+                    }
                     selectedImage[0] = rotateBitmap(selectedImage[0], filteredGbcImages.get(globalImageIndex[0]));
 
                     imageView.setImageBitmap(Bitmap.createScaledBitmap(selectedImage[0], selectedImage[0].getWidth() * 6, selectedImage[0].getHeight() * 6, false));
@@ -1001,6 +1011,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         private final Runnable runnable = new Runnable() {
                             @Override
                             public void run() {
+                                if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
                                 //Single tap action
                                 BigImageDialog bigImageDialog = new BigImageDialog(filteredGbcImages, context, activity);
                                 bigImageDialog.showBigImageDialogMultipleImages(selectedImages, imageView, dialog);
@@ -1059,7 +1070,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                     }
                                     selectedImages.clear();
                                     showEditMenuButton = false;
-                                    StaticValues.fab.hide();
+                                    if (StaticValues.fab != null) StaticValues.fab.hide();
                                     selectionMode[0] = false;
                                     activity.invalidateOptionsMenu();
                                 }
@@ -1284,6 +1295,10 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         gbcImage = filteredGbcImages.get(globalImageIndex[0]);
 
         selectedImage[0] = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+        if (selectedImage[0] == null) {
+            Utils.toast(context, context.getString(R.string.error_image_not_ready));
+            return;
+        }
         selectedImage[0] = rotateBitmap(selectedImage[0], gbcImage);
 
         imageView.setImageBitmap(Bitmap.createScaledBitmap(selectedImage[0],
@@ -1657,8 +1672,12 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         hexString = String.format("%0" + (hexString.length() + hexString.length() % 2) + "X", new BigInteger(hexString, 16));
         hexString = hexString.replaceAll("..", "$0 ");//To separate with spaces every hex byte
         String finalHexString = hexString;
-        activity.runOnUiThread(() -> {
-            tvResponseBytes.append(finalHexString);
+        Activity currentActivity = activity;
+        TextView responseView = tvResponseBytes;
+        if (currentActivity == null || currentActivity.isFinishing() || currentActivity.isDestroyed()
+                || responseView == null) return;
+        currentActivity.runOnUiThread(() -> {
+            responseView.append(finalHexString);
         });
     }
 

@@ -4,19 +4,25 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
+    android:paddingTop="4dp"
     tools:context=".ui.frames.FramesFragment">
 
     <TextView
         android:id="@+id/tvNumFrames"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginStart="10dp"></TextView>
+        android:layout_marginStart="16dp"
+        android:layout_marginBottom="8dp"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="12sp"></TextView>
 
     <Spinner
         android:id="@+id/spFrameGroups"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_margin="10dp"></Spinner>
+        android:layout_marginStart="4dp"
+        android:layout_marginEnd="4dp"
+        android:layout_marginBottom="8dp"></Spinner>
 
     <LinearLayout
         android:layout_width="wrap_content"
@@ -25,23 +31,19 @@
 
         <Button
             android:id="@+id/btnExportFramesJson"
+            style="@style/AppButton.Secondary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:autoSizeMaxTextSize="30sp"
-            android:autoSizeMinTextSize="5sp"
-            android:autoSizeTextType="uniform"
+            android:layout_marginStart="16dp"
             android:maxLines="1"
             android:text="@string/btn_export_json"></Button>
 
         <Button
             android:id="@+id/btnExportCurrentGroup"
+            style="@style/AppButton.Secondary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:autoSizeMaxTextSize="30sp"
-            android:autoSizeMinTextSize="5sp"
-            android:autoSizeTextType="uniform"
+            android:layout_marginStart="8dp"
             android:enabled="false"
             android:maxLines="1"
             android:text="@string/btn_export_current_framegroup"></Button>
@@ -51,44 +53,43 @@
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:layout_marginBottom="4dp"
         android:orientation="horizontal">
 
         <Button
             android:id="@+id/btnEditCurrentFrameGroup"
+            style="@style/AppButton.Secondary"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:autoSizeMaxTextSize="30sp"
-            android:autoSizeMinTextSize="5sp"
-            android:autoSizeTextType="uniform"
+            android:layout_marginStart="16dp"
             android:enabled="false"
             android:maxLines="1"
             android:text="@string/btn_edit_current_framegroup"></Button>
 
         <Button
             android:id="@+id/btnDeleteCurrentFrameGroup"
+            style="@style/AppButton.Destructive"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginStart="10dp"
-            android:autoSizeMaxTextSize="30sp"
-            android:autoSizeMinTextSize="5sp"
-            android:autoSizeTextType="uniform"
+            android:layout_marginStart="8dp"
             android:enabled="false"
-            android:backgroundTint="@color/listview_selected"
             android:maxLines="1"
             android:text="@string/btn_edit_delete_framegroup"></Button>
     </LinearLayout>
 
     <GridView
         android:id="@+id/gridViewFrames"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_margin="5dp"
-        android:horizontalSpacing="10dp"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:clipToPadding="false"
+        android:horizontalSpacing="8dp"
         android:numColumns="3"
-        android:padding="2dp"
-        android:scrollbars="horizontal"
+        android:paddingHorizontal="@dimen/page_padding_horizontal"
+        android:paddingTop="4dp"
+        android:scrollbars="vertical"
         android:stretchMode="columnWidth"
-        android:verticalSpacing="10dp" />
+        android:verticalSpacing="8dp" />
 
 </LinearLayout>

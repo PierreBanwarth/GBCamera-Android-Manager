@@ -17,7 +17,6 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import android.os.Bundle;
 
@@ -665,8 +664,8 @@ public class FramesFragment extends Fragment {
         int layoutResourceId;
         private boolean showTextView, checkDuplicate;
         List<GbcFrame> gbcFramesList = new ArrayList<GbcFrame>();
-        int notSelectedColor = Color.parseColor("#C7D3D5");
-        int selectedColor = Color.parseColor("#8C97B3");
+        int notSelectedColor;
+        int selectedColor;
         int lastSelectedPosition = -1; // No selected element initially
         CustomGridViewAdapterFrames customGridViewAdapterFrames;
 
@@ -676,6 +675,8 @@ public class FramesFragment extends Fragment {
             this.layoutResourceId = layoutResourceId;
             this.context = context;
             this.gbcFramesList = data;
+            this.notSelectedColor = context.getColor(R.color.frame_card_bg);
+            this.selectedColor = context.getColor(R.color.frame_card_selected);
             this.showTextView = showTextView;
             this.checkDuplicate = checkDuplicate;
         }

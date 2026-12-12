@@ -20,6 +20,8 @@ import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 
+import com.mraulio.gbcameramanager.ui.usbserial.CameraUsbDevices;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -200,9 +202,37 @@ public final class GBFlashFirmwareUpdater {
         }
         // CH340 clones reject the stock init #1 (0xEC); the tolerant wrapper used by the
         // rest of the app accepts it, the plain prober driver would throw here
-        UsbSerialPort port = com.mraulio.gbcameramanager.ui.usbserial.CameraUsbDevices.openCh34xPort(manager, device);
+        UsbSerialPort port = CameraUsbDevices.openCh34xPort(manager, device);
         port.setParameters(BOOTLOADER_BAUD, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
         return port;
+    }
+
+    /**
+     * Port used to send BOOTLOADER_RESET: the identified app session when it is open,
+     * otherwise a freshly opened reader port. FlashGBX does not rely on a previous
+     * session either — FirmwareUpdater.TryConnect opens the port itself at 2 Mbaud —
+     * so a GBFlash whose app-mode firmware probe failed (e.g. wrong probe baud) can
+     * still be switched to the bootloader.
+     */
+    private static UsbSerialPort openResetPort(Context context, UsbManager manager, UsbSerialPort currentPort) throws Exception {
+        if (currentPort != null && currentPort.isOpen()) return currentPort;
+        for (UsbSerialDriver driver : CameraUsbDevices.findAllDrivers(manager)) {
+            UsbDevice device = driver.getDevice();
+            if (!CameraUsbDevices.isCandidate(device) || driver.getPorts().isEmpty()) continue;
+            if (ReaderProtocols.isCh34x(device.getVendorId(), device.getProductId())) {
+                // tolerant CH34x init (clones reject the stock 0xEC init #1), 2 Mbaud
+                return openBootloaderPort(context, manager, device);
+            }
+            if (!awaitPermission(context, manager, device)) {
+                throw new IOException("USB permission for the reader was not granted");
+            }
+            android.hardware.usb.UsbDeviceConnection connection = manager.openDevice(device);
+            if (connection == null) continue;
+            UsbSerialPort port = driver.getPorts().get(0);
+            port.open(connection);
+            return port;
+        }
+        return null;
     }
 
     /**
@@ -219,28 +249,53 @@ public final class GBFlashFirmwareUpdater {
         };
 
         safe.onProgress("Requesting bootloader mode...", -1);
-        if (currentPort != null && currentPort.isOpen()) {
-            currentPort.write(new byte[] {(byte) BOOTLOADER_RESET}, READ_TIMEOUT_MS);
-            byte[] ack = new byte[1];
-            long deadline = System.currentTimeMillis() + READ_TIMEOUT_MS;
-            int got = 0;
-            while (got == 0 && System.currentTimeMillis() < deadline) {
-                got = currentPort.read(ack, (int) Math.max(1, deadline - System.currentTimeMillis()));
-            }
-            if (got == 1 && ack[0] == 0x01) {
+        UsbSerialPort resetPort = null;
+        try {
+            resetPort = openResetPort(context, manager, currentPort);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not open a port for the bootloader reset: " + e.getMessage());
+        }
+        if (resetPort != null) {
+            try {
+                // FlashGBX sends the reset at 2 Mbaud (FirmwareUpdater.TryConnect opens the
+                // port with baudrate=2000000), even when an app session already exists
                 try {
-                    currentPort.write(new byte[] {0x01}, READ_TIMEOUT_MS);
-                } catch (IOException ignored) {
-                    // the link drops as soon as the bootloader takes over
+                    resetPort.setParameters(BOOTLOADER_BAUD, 8,
+                            UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+                } catch (Exception baudError) {
+                    Log.w(TAG, "Could not set 2 Mbaud for the reset: " + baudError.getMessage());
                 }
-                safe.onProgress("Bootloader mode entered", -1);
-            } else {
-                // an interrupted update can leave the reader in bootloader mode already:
-                // no ACK then, but the query below will confirm the bootloader is alive
-                Log.w(TAG, "No bootloader ACK; assuming the reader is already in bootloader mode");
+                resetPort.write(new byte[] {(byte) BOOTLOADER_RESET}, READ_TIMEOUT_MS);
+                byte[] ack = new byte[1];
+                long deadline = System.currentTimeMillis() + READ_TIMEOUT_MS;
+                int got = 0;
+                while (got == 0 && System.currentTimeMillis() < deadline) {
+                    got = resetPort.read(ack, (int) Math.max(1, deadline - System.currentTimeMillis()));
+                }
+                if (got == 1 && ack[0] == 0x01) {
+                    try {
+                        resetPort.write(new byte[] {0x01}, READ_TIMEOUT_MS);
+                    } catch (IOException ignored) {
+                        // the link drops as soon as the bootloader takes over
+                    }
+                    safe.onProgress("Bootloader mode entered", -1);
+                } else {
+                    // an interrupted update can leave the reader in bootloader mode already:
+                    // no ACK then, but the query below will confirm the bootloader is alive
+                    Log.w(TAG, "No bootloader ACK; assuming the reader is already in bootloader mode");
+                    safe.onProgress("Reader already in bootloader mode", -1);
+                }
+            } catch (IOException e) {
+                Log.w(TAG, "Bootloader reset write failed: " + e.getMessage());
                 safe.onProgress("Reader already in bootloader mode", -1);
+            } finally {
+                try {
+                    resetPort.close();
+                } catch (Exception ignored) {
+                }
             }
-            currentPort.close();
+        } else {
+            safe.onProgress("No reader port available; assuming bootloader mode", -1);
         }
         Thread.sleep(250);
 
@@ -401,5 +456,90 @@ public final class GBFlashFirmwareUpdater {
             }
         } catch (IOException ignored) {
         }
+    }
+
+    /**
+     * Debug-only raw CH340 sweep (adb: am start --es gbcam.action probe): for every
+     * candidate reader and a set of bauds, sends the app-mode firmware query (0xA1),
+     * the bootloader query (0x21) and the bootloader reset (0xF1), logging every byte
+     * received. Used to find out at which baud a given reader/phone combo answers.
+     */
+    public static void probeReader(Context context, UsbManager manager, ProgressListener listener) {
+        Handler main = new Handler(Looper.getMainLooper());
+        ProgressListener safe = (message, percent) -> {
+            Log.i(TAG, message);
+            main.post(() -> listener.onProgress(message, percent));
+        };
+        int[] bauds = {9600, 57600, 115200, 230400, 460800, 921600, 1000000, 1500000, 2000000};
+        List<UsbDevice> devices = findCh34xDevices(manager);
+        if (devices.isEmpty()) {
+            safe.onProgress("probe: no CH34x device enumerated", -1);
+            return;
+        }
+        for (UsbDevice device : devices) {
+            safe.onProgress("probe: sweeping " + device.getDeviceName()
+                    + String.format(java.util.Locale.ROOT, " VID=%04X PID=%04X",
+                    device.getVendorId(), device.getProductId()), -1);
+            for (int baud : bauds) {
+                UsbSerialPort port = null;
+                try {
+                    port = openBootloaderPort(context, manager, device);
+                    port.setParameters(baud, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+                    try {
+                        port.setDTR(true);
+                        port.setRTS(true);
+                    } catch (Exception ignored) {
+                    }
+                    purge(port);
+                    port.write(new byte[] {(byte) 0xA1}, 1000); // app-mode firmware query
+                    logRx(safe, port, baud, "0xA1");
+                    port.write(packPacket(1, CMD_QUERY, new byte[0]), 1000); // bootloader query
+                    logRx(safe, port, baud, "0x21");
+                    port.write(new byte[] {(byte) BOOTLOADER_RESET}, 1000); // bootloader reset
+                    logRx(safe, port, baud, "0xF1");
+                } catch (Exception e) {
+                    safe.onProgress("probe " + baud + " on " + device.getDeviceName()
+                            + " failed: " + e.getMessage(), -1);
+                } finally {
+                    if (port != null) {
+                        try {
+                            port.close();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                }
+                // a working 0xF1 re-enumerates the device; stop sweeping it
+                boolean stillThere = false;
+                for (UsbDevice current : findCh34xDevices(manager)) {
+                    if (current.getDeviceName().equals(device.getDeviceName())) stillThere = true;
+                }
+                if (!stillThere) {
+                    safe.onProgress("probe: device re-enumerated after 0xF1 at " + baud + " baud", -1);
+                    break;
+                }
+            }
+        }
+        safe.onProgress("probe: sweep done", -1);
+    }
+
+    private static void logRx(ProgressListener safe, UsbSerialPort port, int baud, String label) throws IOException {
+        long deadline = System.currentTimeMillis() + 600;
+        ByteArrayOutputStream rx = new ByteArrayOutputStream();
+        while (System.currentTimeMillis() < deadline) {
+            byte[] chunk = new byte[64];
+            int n = port.read(chunk, (int) Math.max(1, deadline - System.currentTimeMillis()));
+            if (n > 0) rx.write(chunk, 0, n);
+        }
+        byte[] bytes = rx.toByteArray();
+        if (bytes.length == 0) {
+            safe.onProgress("probe " + baud + " after " + label + ": no answer", -1);
+            return;
+        }
+        StringBuilder hex = new StringBuilder();
+        for (int i = 0; i < bytes.length && i < 64; i++) {
+            hex.append(String.format(java.util.Locale.ROOT, "%02X ", bytes[i]));
+        }
+        safe.onProgress("probe " + baud + " after " + label + ": RX " + bytes.length
+                + " byte(s): " + hex, -1);
     }
 }

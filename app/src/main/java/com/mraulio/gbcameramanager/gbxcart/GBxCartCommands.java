@@ -20,7 +20,7 @@ import android.util.Log;
 import android.view.View;
 import android.widget.ImageView;
 import android.widget.TextView;
-import com.hoho.android.usbserial.driver.UsbSerialPort;
+import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 import com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment;
@@ -116,7 +116,7 @@ public class GBxCartCommands {
             };
             private static final int[] DITHER_PATTERN_MIX_MIDDLE = new int[] {0x00, 0x08, 0x04, 0x0C, 0x0D, 0x01, 0x09, 0x05, 0x06, 0x0E, 0x02, 0x0A, 0x0B, 0x07, 0x0F, 0x03};
             private static final int[] DITHER_PATTERN_MIX_HIGH = new int[] {0x00, 0x0A, 0x07, 0x0D, 0x01, 0x0B, 0x04, 0x0E, 0x02, 0x08, 0x05, 0x0F, 0x03, 0x09, 0x06, 0x0C};
-    private static final Map<UsbSerialPort, DeviceSession> DEVICE_SESSIONS =
+    private static final Map<SerialLink, DeviceSession> DEVICE_SESSIONS =
             Collections.synchronizedMap(new WeakHashMap<>());
 
     static final class DeviceSession {
@@ -369,18 +369,17 @@ public class GBxCartCommands {
         return 0;
     }
 
-    public static boolean readFirmwareInfo(UsbSerialPort port) {
+    public static boolean readFirmwareInfo(SerialLink port) {
         forgetDeviceSession(port);
         try {
             if (port == null || !port.isOpen()) {
                 throw new IOException("Cannot query firmware: serial port is not open");
             }
-            android.hardware.usb.UsbDevice usbDevice = port.getDriver() == null
-                ? null : port.getDriver().getDevice();
-            int vendorId = usbDevice == null ? -1 : usbDevice.getVendorId();
-            int productId = usbDevice == null ? -1 : usbDevice.getProductId();
+            SerialLink.SerialIdentity usbDevice = port.identity();
+            int vendorId = usbDevice == null ? -1 : usbDevice.vendorId;
+            int productId = usbDevice == null ? -1 : usbDevice.productId;
             int probeBaudRate = firmwareProbeBaudRate(vendorId, productId);
-            port.setParameters(probeBaudRate, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+            port.setParameters(probeBaudRate, 8, SerialLink.STOPBITS_1, SerialLink.PARITY_NONE);
             if (ReaderProtocols.forProbe(vendorId, productId).needsJoeyHandshake()) {
                 prepareJoeyJr(port);
             }
@@ -416,7 +415,7 @@ public class GBxCartCommands {
         return ReaderProtocols.probeBaudRateFor(vendorId, productId);
     }
 
-    private static FirmwareProbeResult queryFirmwarePayloadWithBaudFallback(UsbSerialPort port,
+    private static FirmwareProbeResult queryFirmwarePayloadWithBaudFallback(SerialLink port,
                                                                              int initialBaudRate)
             throws Exception {
         try {
@@ -424,44 +423,57 @@ public class GBxCartCommands {
             return new FirmwareProbeResult(queryFirmwarePayloadAtCurrentBaud(port),
                     initialBaudRate);
         } catch (Exception normalBaudError) {
-            int fastBaudRate = fastProbeBaudRate(port);
-            if (fastBaudRate <= 0 || fastBaudRate == initialBaudRate) {
-                throw normalBaudError;
-            }
-            diagnostic(Log.WARN, "Firmware", "Retrying firmware probe at " + fastBaudRate + " baud", normalBaudError);
-            try {
-                port.setParameters(fastBaudRate, 8,
-                        UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-                synchronizeCh34xReader(port);
-                return new FirmwareProbeResult(queryFirmwarePayloadAtCurrentBaud(port),
-                        fastBaudRate);
-            } catch (Exception fastBaudError) {
+            for (int fallbackBaudRate : fallbackProbeBaudRates(port, initialBaudRate)) {
+                diagnostic(Log.WARN, "Firmware", "Retrying firmware probe at " + fallbackBaudRate + " baud", normalBaudError);
                 try {
-                    port.setParameters(GBxCartConstants.BAUDRATE, 8,
-                            UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-                } catch (Exception restoreError) {
-                    fastBaudError.addSuppressed(restoreError);
+                    port.setParameters(fallbackBaudRate, 8,
+                            SerialLink.STOPBITS_1, SerialLink.PARITY_NONE);
+                    synchronizeCh34xReader(port);
+                    return new FirmwareProbeResult(queryFirmwarePayloadAtCurrentBaud(port),
+                            fallbackBaudRate);
+                } catch (Exception fallbackError) {
+                    normalBaudError.addSuppressed(fallbackError);
                 }
-                normalBaudError.addSuppressed(fastBaudError);
-                throw normalBaudError;
             }
+            try {
+                port.setParameters(GBxCartConstants.BAUDRATE, 8,
+                        SerialLink.STOPBITS_1, SerialLink.PARITY_NONE);
+            } catch (Exception restoreError) {
+                normalBaudError.addSuppressed(restoreError);
+            }
+            throw normalBaudError;
         }
     }
 
-    private static boolean isCh34xReader(UsbSerialPort port) {
-        android.hardware.usb.UsbDevice device = port == null || port.getDriver() == null
-                ? null : port.getDriver().getDevice();
-        return device != null && ReaderProtocols.isCh34x(device.getVendorId(), device.getProductId());
+    /**
+     * CH340 readers answer at different bauds depending on the firmware: GBxCart RW at
+     * 1.5 Mbaud, GBFlash at 2 Mbaud (FlashGBX hw_GBFlash.Initialize connects with
+     * max_baud=2000000, firmware query included), so every known fallback is tried.
+     */
+    private static List<Integer> fallbackProbeBaudRates(SerialLink port, int initialBaudRate) {
+        List<Integer> rates = new ArrayList<>();
+        int fastBaudRate = fastProbeBaudRate(port);
+        if (fastBaudRate > 0 && fastBaudRate != initialBaudRate) rates.add(fastBaudRate);
+        if (isCh34xReader(port)
+                && GBxCartConstants.LK_CDC_FAST_BAUDRATE != initialBaudRate
+                && !rates.contains(GBxCartConstants.LK_CDC_FAST_BAUDRATE)) {
+            rates.add(GBxCartConstants.LK_CDC_FAST_BAUDRATE);
+        }
+        return rates;
     }
 
-    private static int fastProbeBaudRate(UsbSerialPort port) {
-        android.hardware.usb.UsbDevice device = port == null || port.getDriver() == null
-                ? null : port.getDriver().getDevice();
+    private static boolean isCh34xReader(SerialLink port) {
+        SerialLink.SerialIdentity device = port == null ? null : port.identity();
+        return device != null && ReaderProtocols.isCh34x(device.vendorId, device.productId);
+    }
+
+    private static int fastProbeBaudRate(SerialLink port) {
+        SerialLink.SerialIdentity device = port == null ? null : port.identity();
         if (device == null || !isCh34xReader(port)) return -1;
-        return ReaderProtocols.forProbe(device.getVendorId(), device.getProductId()).fastBaudRate();
+        return ReaderProtocols.forProbe(device.vendorId, device.productId).fastBaudRate();
     }
 
-    private static void synchronizeCh34xReader(UsbSerialPort port) throws Exception {
+    private static void synchronizeCh34xReader(SerialLink port) throws Exception {
         if (!isCh34xReader(port)) return;
         DeviceSession session = deviceSessionForPort(port);
         if (session != null) session.ackState.setEnabled(false);
@@ -478,7 +490,7 @@ public class GBxCartCommands {
         diagnostic(Log.DEBUG, "Firmware", "Synchronized CH34x serial framing", null);
     }
 
-    private static byte[] queryFirmwarePayloadAtCurrentBaud(UsbSerialPort port) throws Exception {
+    private static byte[] queryFirmwarePayloadAtCurrentBaud(SerialLink port) throws Exception {
         Integer commandValue = GBxCartConstants.DEVICE_CMD.get("QUERY_FW_INFO");
         byte[] command = new byte[]{(byte) (commandValue & 0xFF)};
         diagnostic(Log.INFO, "Firmware", "TX query 0x"
@@ -562,12 +574,11 @@ public class GBxCartCommands {
                 powerControlSupport, bootloaderResetSupport, bootloaderResetStatus);
     }
 
-    private static DeviceSession configureDeviceSession(FirmwareMetadata metadata, UsbSerialPort port) {
-        android.hardware.usb.UsbDevice usbDevice = port.getDriver() == null
-                ? null : port.getDriver().getDevice();
-        int vendorId = usbDevice == null ? -1 : usbDevice.getVendorId();
-        int productId = usbDevice == null ? -1 : usbDevice.getProductId();
-        String usbProduct = usbDevice == null ? null : usbDevice.getProductName();
+    private static DeviceSession configureDeviceSession(FirmwareMetadata metadata, SerialLink port) {
+        SerialLink.SerialIdentity usbDevice = port.identity();
+        int vendorId = usbDevice == null ? -1 : usbDevice.vendorId;
+        int productId = usbDevice == null ? -1 : usbDevice.productId;
+        String usbProduct = usbDevice == null ? null : usbDevice.productName;
         ReaderProtocol protocol = ReaderProtocols.resolve(vendorId, productId, usbProduct,
                 metadata.deviceName);
         CameraClockProfile profile = protocol.clockProfile(metadata.deviceName,
@@ -579,7 +590,7 @@ public class GBxCartCommands {
                 protocol, profile, compatibilityIssue);
     }
 
-    private static void configureCameraSerialBaudRate(UsbSerialPort port, DeviceSession session,
+    private static void configureCameraSerialBaudRate(SerialLink port, DeviceSession session,
                                                       int currentBaudRate) throws IOException {
         int targetBaudRate = session.protocol.fastBaudRate();
         int command = session.protocol.fastBaudSwitchCommand();
@@ -591,7 +602,7 @@ public class GBxCartCommands {
         }
         try {
             port.setParameters(targetBaudRate, 8,
-                    UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+                    SerialLink.STOPBITS_1, SerialLink.PARITY_NONE);
         } catch (Exception e) {
             throw new IOException("Could not switch " + session.deviceName + " to "
                     + targetBaudRate + " baud", e);
@@ -600,7 +611,7 @@ public class GBxCartCommands {
                 + targetBaudRate + " for " + session.deviceName, null);
     }
 
-    private static void configureGbxRwAckTransport(UsbSerialPort port, DeviceSession session)
+    private static void configureGbxRwAckTransport(SerialLink port, DeviceSession session)
             throws IOException {
         if (!isCh34xReader(port)
                 || !session.protocol.supportsAckTransport(session.firmwareVersion,
@@ -638,7 +649,7 @@ public class GBxCartCommands {
         }
     }
 
-    private static void setGbxRwAckMode(UsbSerialPort port, DeviceSession session, boolean enabled)
+    private static void setGbxRwAckMode(SerialLink port, DeviceSession session, boolean enabled)
             throws IOException {
         if (!session.ackState.isSupported()) return;
         boolean wasEnabled = session.ackState.isEnabled();
@@ -684,13 +695,12 @@ public class GBxCartCommands {
         }
     }
 
-    private static void prepareJoeyJr(UsbSerialPort port) throws Exception {
-        android.hardware.usb.UsbDevice device = port.getDriver() == null
-                ? null : port.getDriver().getDevice();
+    private static void prepareJoeyJr(SerialLink port) throws Exception {
+        SerialLink.SerialIdentity device = port.identity();
         if (device == null) {
             return;
         }
-        if (!ReaderProtocols.forProbe(device.getVendorId(), device.getProductId()).needsJoeyHandshake()) {
+        if (!ReaderProtocols.forProbe(device.vendorId, device.productId).needsJoeyHandshake()) {
             return;
         }
 
@@ -721,9 +731,8 @@ public class GBxCartCommands {
         }
     }
 
-    private static void writeToDevice(UsbSerialPort port, byte[] data, int timeout) throws IOException {
-        android.hardware.usb.UsbDevice device = port.getDriver() == null
-                ? null : port.getDriver().getDevice();
+    private static void writeToDevice(SerialLink port, byte[] data, int timeout) throws IOException {
+        SerialLink.SerialIdentity device = port.identity();
         DeviceSession session = deviceSessionForPort(port);
         if (session != null && session.ackState.isEnabled()) {
             port.write(escapeGbxRwAckPayload(data), timeout);
@@ -731,8 +740,8 @@ public class GBxCartCommands {
         }
         boolean splitAt64 = session != null
                 ? session.protocol.splitWritesAt64ByteBoundary()
-                : device != null && ReaderProtocols.forProbe(device.getVendorId(),
-                        device.getProductId()).splitWritesAt64ByteBoundary();
+                : device != null && ReaderProtocols.forProbe(device.vendorId,
+                        device.productId).splitWritesAt64ByteBoundary();
         if (splitAt64 && data.length > 1 && data.length % 64 == 0) {
             port.write(Arrays.copyOf(data, data.length - 1), timeout);
             port.write(new byte[]{data[data.length - 1]}, timeout);
@@ -750,11 +759,11 @@ public class GBxCartCommands {
         return escaped.toByteArray();
     }
 
-    private static void writeRawToDevice(UsbSerialPort port, byte[] data, int timeout) throws IOException {
+    private static void writeRawToDevice(SerialLink port, byte[] data, int timeout) throws IOException {
         port.write(data, timeout);
     }
 
-    private static int readFromDevice(UsbSerialPort port, byte[] buffer, int timeout) throws Exception {
+    private static int readFromDevice(SerialLink port, byte[] buffer, int timeout) throws Exception {
         DeviceSession session = deviceSessionForPort(port);
         if (session == null || !session.ackState.isEnabled()) {
             return port.read(buffer, timeout);
@@ -774,7 +783,7 @@ public class GBxCartCommands {
         return read;
     }
 
-    private static byte[] readRawExact(UsbSerialPort port, int length, int timeout) throws IOException {
+    private static byte[] readRawExact(SerialLink port, int length, int timeout) throws IOException {
         byte[] output = new byte[length];
         int offset = 0;
         long deadline = System.currentTimeMillis() + timeout;
@@ -793,7 +802,7 @@ public class GBxCartCommands {
         return output;
     }
 
-    private static void purgeRawInput(UsbSerialPort port) throws IOException {
+    private static void purgeRawInput(SerialLink port) throws IOException {
         try {
             port.purgeHwBuffers(false, true);
         } catch (UnsupportedOperationException ignored) {
@@ -814,7 +823,7 @@ public class GBxCartCommands {
         return Arrays.copyOfRange(payload, offset, payload.length);
     }
 
-    private static boolean waitForAck(UsbSerialPort port) {
+    private static boolean waitForAck(SerialLink port) {
         byte[] ack = new byte[64];
         long deadline = System.currentTimeMillis() + TIMEOUT;
         int received = 0;
@@ -859,15 +868,15 @@ public class GBxCartCommands {
         } catch (InterruptedException ignored) {}
     }
 
-    public static boolean powerOff(UsbSerialPort port, Context context) {
+    public static boolean powerOff(SerialLink port, Context context) {
         return setPowerState(false, port);
     }
 
-    public static boolean powerOn(UsbSerialPort port, Context context) {
+    public static boolean powerOn(SerialLink port, Context context) {
         return setPowerState(true, port);
     }
 
-    private static boolean setPowerState(boolean enabled, UsbSerialPort port) {
+    private static boolean setPowerState(boolean enabled, SerialLink port) {
         String state = enabled ? "ON" : "OFF";
         DeviceSession session = null;
         boolean ackWasEnabled = false;
@@ -940,7 +949,7 @@ public class GBxCartCommands {
         return commandSucceeded;
     }
 
-    public static boolean setCartType(UsbSerialPort port, Context context) {
+    public static boolean setCartType(SerialLink port, Context context) {
         diagnostic(Log.INFO, "Mode", "Configuring DMG mode and 5V supply", null);
         try {
             int firmwareVersion = requireDeviceSession(port).firmwareVersion;
@@ -963,7 +972,7 @@ public class GBxCartCommands {
         }
     }
 
-    private static boolean setFwVariable(String key, int value, UsbSerialPort port, Context context) {
+    private static boolean setFwVariable(String key, int value, SerialLink port, Context context) {
         int firmwareVersion;
         try {
             firmwareVersion = requireDeviceSession(port).firmwareVersion;
@@ -1035,7 +1044,7 @@ public class GBxCartCommands {
         }
     }
 
-    private static int getFwVariable(String key, UsbSerialPort port) throws Exception {
+    private static int getFwVariable(String key, SerialLink port) throws Exception {
         int firmwareVersion = requireDeviceSession(port).firmwareVersion;
         if (firmwareVersion < 10) return 0;
         int size = 0;
@@ -1063,7 +1072,7 @@ public class GBxCartCommands {
         return value;
     }
 
-    private static boolean CartRead_ROM(int length, UsbSerialPort port, Context context, TextView tv) {
+    private static boolean CartRead_ROM(int length, SerialLink port, Context context, TextView tv) {
         int max_length = 64;
         if (length > max_length) {
             length = max_length;
@@ -1088,7 +1097,7 @@ public class GBxCartCommands {
         }
     }
 
-    public static String ReadRomName(UsbSerialPort port, Context context, TextView tv) {
+    public static String ReadRomName(SerialLink port, Context context, TextView tv) {
         diagnostic(Log.INFO, "ROM Name", "Starting 16-byte cartridge title read at 0x0134", null);
         try {
             String maskedTitleCandidate = null;
@@ -1173,7 +1182,7 @@ public class GBxCartCommands {
         return title.length() >= 3 ? title : null;
     }
 
-    private static boolean writeCommandWithAck(String commandName, UsbSerialPort port, String tag) {
+    private static boolean writeCommandWithAck(String commandName, SerialLink port, String tag) {
         int command = GBxCartConstants.DEVICE_CMD.get(commandName);
         diagnostic(Log.INFO, tag, commandName + " TX 0x"
                 + String.format(Locale.ROOT, "%02X", command & 0xFF), null);
@@ -1190,7 +1199,7 @@ public class GBxCartCommands {
         }
     }
 
-    public static void Cart_write(int address, int value, UsbSerialPort port, Context context) {
+    public static void Cart_write(int address, int value, SerialLink port, Context context) {
 
         byte[] buffer = new byte[6];
         buffer[0] = (byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_WRITE") & 0xFF);
@@ -1211,7 +1220,7 @@ public class GBxCartCommands {
         }
     }
 
-    public static void CartRead_RAM(int address, int length, UsbSerialPort port, Context context) {
+    public static void CartRead_RAM(int address, int length, SerialLink port, Context context) {
 
         byte[] commandByte = new byte[1];
 
@@ -1227,7 +1236,7 @@ public class GBxCartCommands {
         }
     }
 
-    private static void writeRomRegister(int address, int value, UsbSerialPort port, Context context) throws Exception {
+    private static void writeRomRegister(int address, int value, SerialLink port, Context context) throws Exception {
         int firmwareVersion = requireDeviceSession(port).firmwareVersion;
         if (!setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)) {
             throw new IOException("Could not configure ROM register write");
@@ -1243,7 +1252,7 @@ public class GBxCartCommands {
         }
     }
 
-    private static void writeSramWindow(int address, byte[] data, UsbSerialPort port, Context context) throws Exception {
+    private static void writeSramWindow(int address, byte[] data, SerialLink port, Context context) throws Exception {
         DeviceSession session = requireDeviceSession(port);
         int firmwareVersion = session.firmwareVersion;
         int chunkSize = cameraRegisterWriteChunkSize(session.cameraClockProfile, data.length);
@@ -1279,12 +1288,12 @@ public class GBxCartCommands {
         return length;
     }
 
-    private static byte[] readSramWindow(int address, int length, UsbSerialPort port, Context context) throws Exception {
+    private static byte[] readSramWindow(int address, int length, SerialLink port, Context context) throws Exception {
         return readSramWindow(address, length, port, context,
                 -1, null, 0, 0, 0, 0, 0L);
     }
 
-    private static byte[] readSramWindow(int address, int length, UsbSerialPort port, Context context,
+    private static byte[] readSramWindow(int address, int length, SerialLink port, Context context,
                                          int cameraCaptureNumber, LiveCameraSettings cameraSettings,
                                          int cameraStatus, int statusReadCount, int clockToggles,
                                          int clockFrequencyMhz, long captureDurationMs) throws Exception {
@@ -1365,11 +1374,11 @@ public class GBxCartCommands {
         throw new IOException("Could not read camera SRAM window");
     }
 
-    private static byte readSramByte(int address, UsbSerialPort port, Context context) throws Exception {
+    private static byte readSramByte(int address, SerialLink port, Context context) throws Exception {
         return readSramWindow(address, 1, port, context)[0];
     }
 
-    private static void toggleClock(int count, int frequencyMhz, UsbSerialPort port) throws Exception {
+    private static void toggleClock(int count, int frequencyMhz, SerialLink port) throws Exception {
         int firmwareVersion = requireDeviceSession(port).firmwareVersion;
         if (firmwareVersion < 12) {
             writeToDevice(port, createLegacyClockToggleCommand(count), CAMERA_TIMEOUT);
@@ -1438,7 +1447,7 @@ public class GBxCartCommands {
                 .clockProfile(name, pcbVersion, vendorId, productId, usbProduct);
     }
 
-    public static String liveCameraCompatibilityIssue(UsbSerialPort port) {
+    public static String liveCameraCompatibilityIssue(SerialLink port) {
         DeviceSession session = deviceSessionForPort(port);
         if (session == null) {
             return "Reader firmware has not been identified and configured";
@@ -1446,7 +1455,7 @@ public class GBxCartCommands {
         return session.cameraCompatibilityIssue;
     }
 
-    private static void prepareCameraRegisterBank(UsbSerialPort port, Context context) throws Exception {
+    private static void prepareCameraRegisterBank(SerialLink port, Context context) throws Exception {
         writeRomRegister(0x0000, 0x0A, port, context);
         writeRomRegister(0x4000, 0x10, port, context);
     }
@@ -1455,7 +1464,7 @@ public class GBxCartCommands {
         return cartridgeType == 0xFC;
     }
 
-    private static int readGameBoyCameraCartridgeType(UsbSerialPort port, Context context) throws Exception {
+    private static int readGameBoyCameraCartridgeType(SerialLink port, Context context) throws Exception {
         DeviceSession session = requireDeviceSession(port);
         if (session.firmwareVersion >= 15) {
             int switchCommand = GBxCartConstants.DEVICE_CMD.get("GET_SWITCH_STATE");
@@ -1494,7 +1503,7 @@ public class GBxCartCommands {
         return header[0x147] & 0xFF;
     }
 
-    private static byte[] readRomWindow(int address, int length, UsbSerialPort port,
+    private static byte[] readRomWindow(int address, int length, SerialLink port,
                                         Context context, int transferSize) throws Exception {
         if (!setFwVariable("TRANSFER_SIZE", Math.min(transferSize, length), port, context)
                 || !setFwVariable("ADDRESS", address, port, context)
@@ -1534,7 +1543,7 @@ public class GBxCartCommands {
     }
 
     private static LiveCameraFirmwareState prepareLiveCameraFirmwareState(
-            UsbSerialPort port, Context context) throws Exception {
+            SerialLink port, Context context) throws Exception {
         LiveCameraFirmwareState previous = new LiveCameraFirmwareState(
                 getFwVariable("AUTO_POWEROFF_TIME", port),
                 getFwVariable("AUTO_POWEROFF_ENABLED", port),
@@ -1554,7 +1563,7 @@ public class GBxCartCommands {
         }
     }
 
-    private static void restoreLiveCameraFirmwareState(UsbSerialPort port, Context context,
+    private static void restoreLiveCameraFirmwareState(SerialLink port, Context context,
                                                         LiveCameraFirmwareState previous) {
         boolean wasInterrupted = Thread.interrupted();
         try {
@@ -1567,35 +1576,35 @@ public class GBxCartCommands {
         }
     }
 
-    private static void restoreFirmwareVariable(String key, int value, UsbSerialPort port, Context context) {
+    private static void restoreFirmwareVariable(String key, int value, SerialLink port, Context context) {
         if (!setFwVariable(key, value, port, context)) {
             diagnostic(Log.WARN, "Camera", "Could not restore firmware variable " + key, null);
         }
     }
 
-    public static String deviceName(UsbSerialPort port) throws IOException {
+    public static String deviceName(SerialLink port) throws IOException {
         return requireDeviceSession(port).deviceName;
     }
 
-    static DeviceSession deviceSessionForPort(UsbSerialPort port) {
+    static DeviceSession deviceSessionForPort(SerialLink port) {
         synchronized (DEVICE_SESSIONS) {
             return DEVICE_SESSIONS.get(port);
         }
     }
 
     /** True when this port runs the GBFlash firmware (bootloader update is possible). */
-    public static boolean isGbFlashPort(UsbSerialPort port) {
+    public static boolean isGbFlashPort(SerialLink port) {
         DeviceSession session = deviceSessionForPort(port);
         return session != null && session.protocol.id().startsWith("gbflash");
     }
 
     /** Protocol id of the identified session, or null when the firmware was not identified. */
-    public static String deviceProtocolId(UsbSerialPort port) {
+    public static String deviceProtocolId(SerialLink port) {
         DeviceSession session = deviceSessionForPort(port);
         return session == null ? null : session.protocol.id();
     }
 
-    private static DeviceSession requireDeviceSession(UsbSerialPort port) throws IOException {
+    private static DeviceSession requireDeviceSession(SerialLink port) throws IOException {
         DeviceSession session = deviceSessionForPort(port);
         if (session == null) {
             throw new IOException("Firmware has not been identified for this USB serial port");
@@ -1603,7 +1612,7 @@ public class GBxCartCommands {
         return session;
     }
 
-    static void rememberDeviceSession(UsbSerialPort port, DeviceSession session) {
+    static void rememberDeviceSession(SerialLink port, DeviceSession session) {
         if (port == null || session == null) {
             throw new IllegalArgumentException("A USB port and firmware session are required");
         }
@@ -1612,25 +1621,24 @@ public class GBxCartCommands {
         }
     }
 
-    public static void forgetDeviceSession(UsbSerialPort port) {
+    public static void forgetDeviceSession(SerialLink port) {
         synchronized (DEVICE_SESSIONS) {
             DEVICE_SESSIONS.remove(port);
         }
     }
 
-    public static void forgetDeviceSessionsForDevice(android.hardware.usb.UsbDevice device) {
-        if (device == null) {
+    public static void forgetDeviceSessionsForDeviceName(String deviceName) {
+        if (deviceName == null) {
             return;
         }
-        String deviceName = device.getDeviceName();
         synchronized (DEVICE_SESSIONS) {
-            Iterator<Map.Entry<UsbSerialPort, DeviceSession>> sessions =
+            Iterator<Map.Entry<SerialLink, DeviceSession>> sessions =
                     DEVICE_SESSIONS.entrySet().iterator();
             while (sessions.hasNext()) {
-                UsbSerialPort port = sessions.next().getKey();
-                if (port != null && port.getDriver() != null) {
-                    android.hardware.usb.UsbDevice portDevice = port.getDriver().getDevice();
-                    if (portDevice != null && deviceName.equals(portDevice.getDeviceName())) {
+                SerialLink port = sessions.next().getKey();
+                if (port != null) {
+                    SerialLink.SerialIdentity portIdentity = port.identity();
+                    if (portIdentity != null && deviceName.equals(portIdentity.deviceName)) {
                         sessions.remove();
                     }
                 }
@@ -1648,14 +1656,14 @@ public class GBxCartCommands {
         return clocks;
     }
 
-    private static void initializeLiveCamera(UsbSerialPort port, Context context, LiveCameraSettings settings) throws Exception {
+    private static void initializeLiveCamera(SerialLink port, Context context, LiveCameraSettings settings) throws Exception {
         prepareCameraRegisterBank(port, context);
         writeSramWindow(0xA001, settings.constrain().toParameterRegisters(), port, context);
         writeSramWindow(0xA006, settings.constrain().createDitherPatternRegisters(), port, context);
         writeRomRegister(0x0000, 0x00, port, context);
     }
 
-    private static byte[] captureLiveCameraFrame(UsbSerialPort port, Context context, LiveCameraSettings settings,
+    private static byte[] captureLiveCameraFrame(SerialLink port, Context context, LiveCameraSettings settings,
                                                   byte[] previousParameters, byte[] previousDither,
                                                   int captureNumber) throws Exception {
         DeviceSession deviceSession = requireDeviceSession(port);
@@ -1769,11 +1777,11 @@ public class GBxCartCommands {
                 android.os.SystemClock.elapsedRealtime() - captureStartedAt);
     }
 
-    private static byte[] readExact(UsbSerialPort port, int length, int timeout) throws Exception {
+    private static byte[] readExact(SerialLink port, int length, int timeout) throws Exception {
         return readExact(port, length, timeout, null);
     }
 
-    private static byte[] readExact(UsbSerialPort port, int length, int timeout,
+    private static byte[] readExact(SerialLink port, int length, int timeout,
                                     List<Integer> observedReadSizes) throws Exception {
         byte[] output = new byte[length];
         int offset = 0;
@@ -1824,7 +1832,7 @@ public class GBxCartCommands {
         }
     }
 
-    private static void purgeInput(UsbSerialPort port) {
+    private static void purgeInput(SerialLink port) {
         try {
             diagnostic(Log.DEBUG, "USB", "Purging pending input bytes", null);
             DeviceSession session = deviceSessionForPort(port);
@@ -1840,7 +1848,7 @@ public class GBxCartCommands {
         }
     }
 
-    private static void recoverGbxRwAckTransport(UsbSerialPort port) throws Exception {
+    private static void recoverGbxRwAckTransport(SerialLink port) throws Exception {
         DeviceSession session = deviceSessionForPort(port);
         if (session == null || !session.ackState.isEnabled()) return;
         synchronizeCh34xReader(port);
@@ -2036,7 +2044,7 @@ public class GBxCartCommands {
     }
 
     public static class LiveCameraAsyncTask extends AppTask<Void, LiveCameraProgress, Void> {
-        private final UsbSerialPort port;
+        private final SerialLink port;
         private final Context context;
         private final LiveCameraSettingsController settingsController;
         private final LiveCameraProgressListener progressListener;
@@ -2073,7 +2081,7 @@ public class GBxCartCommands {
             }
         }
 
-        public LiveCameraAsyncTask(UsbSerialPort port, Context context, LiveCameraSettingsController settingsController,
+        public LiveCameraAsyncTask(SerialLink port, Context context, LiveCameraSettingsController settingsController,
                                    LiveCameraProgressListener progressListener, LiveCameraRecording recording) {
             this.port = port;
             this.context = context;
@@ -2348,11 +2356,11 @@ public class GBxCartCommands {
     public static class ReadPHOTORomAsyncTask extends AppTask<Void, Integer, Void> {
         private Context context;
         private TextView tv;
-        private UsbSerialPort port;
+        private SerialLink port;
         List<File> fullRomFileList;
         List<byte[]> fullRomFileBytes;
 
-        public ReadPHOTORomAsyncTask(UsbSerialPort port, Context context, TextView tv, List<File> fullRomFileList, List<byte[]> fullRomFileBytes) {
+        public ReadPHOTORomAsyncTask(SerialLink port, Context context, TextView tv, List<File> fullRomFileList, List<byte[]> fullRomFileBytes) {
             this.port = port;
             this.context = context;
             this.tv = tv;
@@ -2528,11 +2536,11 @@ public class GBxCartCommands {
     public static class ReadRamAsyncTask extends AppTask<Void, Integer, Void> {
         private Context context;
         private TextView tv;
-        private UsbSerialPort port;
+        private SerialLink port;
         File latestFile;
         byte[] savedData;
 
-        public ReadRamAsyncTask(UsbSerialPort port, Context context, TextView tv, File latestFile) {
+        public ReadRamAsyncTask(SerialLink port, Context context, TextView tv, File latestFile) {
             this.port = port;
             this.context = context;
             this.tv = tv;

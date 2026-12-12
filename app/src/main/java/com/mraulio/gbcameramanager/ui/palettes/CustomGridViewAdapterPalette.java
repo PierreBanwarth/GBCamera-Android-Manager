@@ -8,7 +8,6 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.graphics.Color;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -84,11 +83,11 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
     public View getView(int position, View convertView, ViewGroup parent) {
         View row = convertView;
         RecordHolder holder = null;
-        int notSelectedColor = Color.parseColor("#FFFFFF");
-        int selectedImageColor = Color.parseColor("#008577");
-        int selectedFrameColor = Color.parseColor("#E58A2B");
-        int sameSelectedPalette = Color.parseColor("#AE4F4F");
-        int defaultStrokeColor = Color.parseColor("#1F161C2E");
+        int notSelectedColor = context.getColor(R.color.palette_card_bg);
+        int selectedImageColor = context.getColor(R.color.selection_teal);
+        int selectedFrameColor = context.getColor(R.color.palette_selected_frame);
+        int sameSelectedPalette = context.getColor(R.color.listview_selected);
+        int defaultStrokeColor = context.getColor(R.color.grid_stroke_default);
         String id = data.get(position).getPaletteId();
 
         if (row == null) {
