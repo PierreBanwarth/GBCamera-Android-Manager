@@ -291,6 +291,9 @@
     <string name="usb_ch34x_init">CH34x-kompatible Initialisierung wird verwendet</string>
     <string name="usb_init_failed">USB-Init für %1$s fehlgeschlagen: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_simulate">Simulieren (Telefonkamera)</string>
+    <string name="live_camera_simulation_failed">Fehler der simulierten Kamera: %1$s</string>
+    <string name="live_camera_phone_permission_denied">Kameraberechtigung verweigert. Die simulierte Live-Kamera benötigt die Telefonkamera.</string>
     <string name="live_camera_idle">GBxCart-Live-Kamera inaktiv</string>
     <string name="live_camera_stop">Live-Kamera stoppen</string>
     <string name="live_camera_starting">GBxCart-Live-Kamera wird gestartet...</string>
@@ -313,6 +316,9 @@
     <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
     <string name="usb_readers_detected">%1$d kompatible(s) Lesegerät(e) erkannt: %2$s</string>
     <string name="usb_reader_selected">USB-Lesegerät ausgewählt: %1$s</string>
+    <string name="live_source_picker_title">Aufnahmequelle wählen</string>
+    <string name="live_source_phone_camera">Handykamera (simulierte GB Camera)</string>
+    <string name="live_source_selected_phone_camera">Aufnahmequelle: Handykamera</string>
     <string name="firmware_update_button">Firmware aktualisieren</string>
     <string name="firmware_update_confirm_title">Reader-Firmware aktualisieren?</string>
     <string name="firmware_update_confirm_message">Die gebündelte GBFlash-Firmware (L16) wird auf den Reader geflasht. Ziehen Sie den Reader während der Aktualisierung nicht ab und schließen Sie die App nicht. Der USB-Berechtigungsdialog kann erscheinen.</string>

@@ -1,0 +1,454 @@
+package com.mraulio.gbcameramanager.gbxcart;
+
+import android.annotation.SuppressLint;
+import android.content.Context;
+import android.graphics.ImageFormat;
+import android.hardware.camera2.CameraCaptureSession;
+import android.hardware.camera2.CameraCharacteristics;
+import android.hardware.camera2.CameraDevice;
+import android.hardware.camera2.CameraManager;
+import android.hardware.camera2.CameraMetadata;
+import android.hardware.camera2.CaptureRequest;
+import android.hardware.camera2.params.StreamConfigurationMap;
+import android.media.Image;
+import android.media.ImageReader;
+import android.util.Log;
+import android.util.Size;
+import android.view.Display;
+import android.view.WindowManager;
+
+import androidx.annotation.NonNull;
+
+import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
+
+import java.nio.ByteBuffer;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Feeds the simulated GBxCart reader with frames captured by the phone's own
+ * camera, so the live camera works without any reader hardware. Frames are
+ * captured with Camera2 (YUV_420_888, back camera, no preview surface needed),
+ * reduced to the 128x112 Game Boy Camera sensor grid and encoded to the raw
+ * sensor format by {@link GbCameraFrameEncoder}, applying the exposure/gain
+ * and dither registers the app staged in the simulated cartridge SRAM.
+ */
+public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSource {
+
+    private static final String TAG = "PhoneCameraSimulator";
+    private static final int TARGET_WIDTH = GbCameraFrameEncoder.WIDTH;
+    private static final int TARGET_HEIGHT = GbCameraFrameEncoder.HEIGHT;
+    /** Minimum interval between produced frames (~30 fps ceiling; the camera
+     * sensor rate and the capture loop usually limit below this). */
+    private static final long MIN_FRAME_INTERVAL_MS = 33;
+    private static final long NEW_FRAME_WAIT_MS = 250;
+    /**
+     * Exposure time ceiling for the phone sensor while emulating the Game Boy Camera:
+     * staying at or below ~1/3 of the 33 ms frame interval keeps the ~30 fps cadence,
+     * and longer Game Boy exposures are emulated with digital gain in the encoder.
+     */
+    private static final int MAX_PHONE_EXPOSURE_US = 10_000;
+    private static final int MIN_PHONE_EXPOSURE_US = 50;
+    private static final int MANUAL_SENSITIVITY = 200;
+    /** Re-arm the manual request when the wanted exposure moved by more than this. */
+    private static final int EXPOSURE_REAPPLY_TOLERANCE_US = 50;
+
+    private final Object lock = new Object();
+    private android.os.HandlerThread cameraThread;
+    private android.os.Handler handler;
+    private CameraDevice camera;
+    private CameraCaptureSession session;
+    private ImageReader imageReader;
+    private CameraCharacteristics characteristics;
+    private volatile boolean started;
+    private volatile boolean failed;
+    private volatile boolean manualExposureFailed;
+    private volatile int phoneExposureUs;
+    private byte[] luma;
+    private long lumaGeneration;
+    private long lastFrameProducedMs;
+
+    /** Starts the camera; must be called with the CAMERA permission granted. */
+    @SuppressLint("MissingPermission")
+    public void start(Context context) throws Exception {
+        CameraManager manager = context.getSystemService(CameraManager.class);
+        String cameraId = selectBackCamera(manager);
+        if (cameraId == null) throw new IllegalStateException("No back camera available");
+        CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraId);
+        this.characteristics = characteristics;
+        StreamConfigurationMap map = characteristics.get(
+                CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
+        Size captureSize = selectCaptureSize(map);
+        int sensorOrientation = characteristics.get(
+                CameraCharacteristics.SENSOR_ORIENTATION) != null
+                ? characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) : 90;
+        int displayDegrees = displayRotationDegrees(context);
+        final int rotation = ((sensorOrientation - displayDegrees) % 360 + 360) % 360;
+
+        cameraThread = new android.os.HandlerThread("GbCameraSimulator");
+        cameraThread.start();
+        handler = new android.os.Handler(cameraThread.getLooper());
+
+        imageReader = ImageReader.newInstance(captureSize.getWidth(), captureSize.getHeight(),
+                ImageFormat.YUV_420_888, 2);
+        imageReader.setOnImageAvailableListener(reader -> {
+            Image image = null;
+            try {
+                image = reader.acquireLatestImage();
+                if (image != null) processImage(image, rotation);
+            } catch (Exception error) {
+                failed = true;
+            } finally {
+                if (image != null) image.close();
+            }
+        }, handler);
+
+        android.os.Handler handlerRef = handler;
+        manager.openCamera(cameraId, new CameraDevice.StateCallback() {
+            @Override
+            public void onOpened(@NonNull CameraDevice device) {
+                camera = device;
+                try {
+                    device.createCaptureSession(Collections.singletonList(imageReader.getSurface()),
+                            new CameraCaptureSession.StateCallback() {
+                                @Override
+                                public void onConfigured(@NonNull CameraCaptureSession captureSession) {
+                                    session = captureSession;
+                                    try {
+                                        CaptureRequest.Builder builder = device.createCaptureRequest(
+                                                CameraDevice.TEMPLATE_PREVIEW);
+                                        builder.addTarget(imageReader.getSurface());
+                                        applyFrameRateRange(builder, characteristics);
+                                        captureSession.setRepeatingRequest(builder.build(), null, handlerRef);
+                                        started = true;
+                                    } catch (Exception error) {
+                                        failed = true;
+                                    }
+                                }
+
+                                @Override
+                                public void onConfigureFailed(@NonNull CameraCaptureSession captureSession) {
+                                    failed = true;
+                                }
+                            }, handlerRef);
+                } catch (Exception error) {
+                    failed = true;
+                }
+            }
+
+            @Override
+            public void onDisconnected(@NonNull CameraDevice device) {
+                failed = true;
+                device.close();
+            }
+
+            @Override
+            public void onError(@NonNull CameraDevice device, int error) {
+                failed = true;
+                device.close();
+            }
+        }, handler);
+    }
+
+    public void stop() {
+        started = false;
+        manualExposureFailed = false;
+        phoneExposureUs = 0;
+        synchronized (lock) {
+            lock.notifyAll();
+        }
+        if (session != null) {
+            try {
+                session.close();
+            } catch (Exception ignored) {
+            }
+            session = null;
+        }
+        if (camera != null) {
+            try {
+                camera.close();
+            } catch (Exception ignored) {
+            }
+            camera = null;
+        }
+        if (imageReader != null) {
+            try {
+                imageReader.close();
+            } catch (Exception ignored) {
+            }
+            imageReader = null;
+        }
+        if (cameraThread != null) {
+            cameraThread.quitSafely();
+            cameraThread = null;
+        }
+        handler = null;
+    }
+    @Override
+    public byte[] nextFrame(byte[] parameterRegisters, byte[] ditherRegisters) {
+        byte[] current;
+        long generationAtStart;
+        synchronized (lock) {
+            generationAtStart = lumaGeneration;
+            long deadline = System.currentTimeMillis() + NEW_FRAME_WAIT_MS;
+            while (started && !failed && generationAtStart == lumaGeneration) {
+                long remaining = deadline - System.currentTimeMillis();
+                if (remaining <= 0) break;
+                try {
+                    lock.wait(remaining);
+                } catch (InterruptedException error) {
+                    Thread.currentThread().interrupt();
+                    return null;
+                }
+            }
+            current = luma;
+        }
+        if (current == null) return null;
+        long now = System.currentTimeMillis();
+        long sinceLast = now - lastFrameProducedMs;
+        if (sinceLast >= 0 && sinceLast < MIN_FRAME_INTERVAL_MS) {
+            try {
+                Thread.sleep(MIN_FRAME_INTERVAL_MS - sinceLast);
+            } catch (InterruptedException error) {
+                Thread.currentThread().interrupt();
+                return null;
+            }
+        }
+        lastFrameProducedMs = System.currentTimeMillis();
+        int exposureUs = applyPhoneExposure(parameterRegisters);
+        return GbCameraFrameEncoder.encode(current, parameterRegisters, ditherRegisters, exposureUs);
+    }
+
+    /**
+     * Drives the phone sensor to integrate the exposure the Game Boy registers ask
+     * for (optical emulation) with the phone auto exposure switched off, so the
+     * phone camera no longer fights the Game Boy auto exposure over the same scene
+     * brightness. Returns the exposure actually applied, or 0 when manual sensor
+     * control is unavailable and the auto request stays in place (the encoder then
+     * falls back to the purely digital brightness mapping).
+     */
+    private int applyPhoneExposure(byte[] parameterRegisters) {
+        int requestedUs = GbCameraFrameEncoder.exposureRegisterMicroseconds(parameterRegisters);
+        int targetUs = Math.max(MIN_PHONE_EXPOSURE_US, Math.min(MAX_PHONE_EXPOSURE_US, requestedUs));
+        if (manualExposureFailed) return 0;
+        CameraDevice device = camera;
+        CameraCaptureSession captureSession = session;
+        ImageReader reader = imageReader;
+        if (device == null || captureSession == null || reader == null) return 0;
+        int applied = phoneExposureUs;
+        if (applied != 0 && Math.abs(applied - targetUs) <= EXPOSURE_REAPPLY_TOLERANCE_US) return applied;
+        try {
+            CaptureRequest.Builder builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            builder.addTarget(reader.getSurface());
+            builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
+            builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
+            builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, targetUs * 1000L);
+            builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedSensitivity());
+            captureSession.setRepeatingRequest(builder.build(), null, handler);
+            if (phoneExposureUs == 0) {
+                String message = "Manual sensor exposure active: " + targetUs
+                        + " us at sensitivity " + builder.get(CaptureRequest.SENSOR_SENSITIVITY)
+                        + " (phone auto exposure off)";
+                DiagnosticSession.recordLog("SimCamera", message);
+                Log.i(TAG, message);
+            }
+            phoneExposureUs = targetUs;
+            return targetUs;
+        } catch (Exception error) {
+            manualExposureFailed = true;
+            String message = "Manual sensor control unavailable; falling back to phone auto exposure";
+            DiagnosticSession.recordLog("SimCamera", message);
+            Log.i(TAG, message);
+            restoreAutoRequest(device, captureSession, reader);
+            return 0;
+        }
+    }
+
+    private int clampedSensitivity() {
+        if (characteristics == null) return MANUAL_SENSITIVITY;
+        android.util.Range<Integer> range = characteristics.get(
+                CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
+        if (range == null) return MANUAL_SENSITIVITY;
+        return Math.max(range.getLower(), Math.min(range.getUpper(), MANUAL_SENSITIVITY));
+    }
+
+    /** Falls back to the historical auto-exposure request when manual sensor control fails. */
+    private void restoreAutoRequest(CameraDevice device, CameraCaptureSession captureSession,
+                                    ImageReader reader) {
+        try {
+            CaptureRequest.Builder builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+            builder.addTarget(reader.getSurface());
+            applyFrameRateRange(builder, characteristics);
+            captureSession.setRepeatingRequest(builder.build(), null, handler);
+        } catch (Exception ignored) {
+            // The session is failing anyway; the capture loop reports it separately.
+        }
+    }
+
+    // ------------------------------------------------------------- internals
+
+    private void processImage(Image image, int rotation) {
+        Image.Plane plane = image.getPlanes()[0];
+        ByteBuffer buffer = plane.getBuffer();
+        int width = image.getWidth();
+        int height = image.getHeight();
+        int rowStride = plane.getRowStride();
+        int pixelStride = plane.getPixelStride();
+        byte[] source = new byte[width * height];
+        for (int row = 0; row < height; row++) {
+            int rowStart = row * rowStride;
+            for (int col = 0; col < width; col++) {
+                source[row * width + col] = buffer.get(rowStart + col * pixelStride);
+            }
+        }
+        byte[] upright = rotate(source, width, height, rotation);
+        int rotatedWidth = rotation % 180 == 0 ? width : height;
+        int rotatedHeight = rotation % 180 == 0 ? height : width;
+        byte[] downsampled = cropAndDownscale(upright, rotatedWidth, rotatedHeight,
+                TARGET_WIDTH, TARGET_HEIGHT);
+        synchronized (lock) {
+            luma = downsampled;
+            lumaGeneration++;
+            lock.notifyAll();
+        }
+    }
+
+    private static String selectBackCamera(CameraManager manager) {
+        try {
+            for (String id : manager.getCameraIdList()) {
+                Integer facing = manager.getCameraCharacteristics(id)
+                        .get(CameraCharacteristics.LENS_FACING);
+                if (facing != null && facing == CameraMetadata.LENS_FACING_BACK) return id;
+            }
+            String[] ids = manager.getCameraIdList();
+            return ids.length > 0 ? ids[0] : null;
+        } catch (Exception error) {
+            return null;
+        }
+    }
+
+    /** Smallest YUV size large enough that downscaling averages several pixels. */
+    private static Size selectCaptureSize(StreamConfigurationMap map) {
+        Size best = null;
+        if (map != null) {
+            List<Size> sizes = new ArrayList<>(Arrays.asList(map.getOutputSizes(ImageFormat.YUV_420_888)));
+            Collections.sort(sizes, (a, b) -> Long.compare((long) a.getWidth() * a.getHeight(),
+                    (long) b.getWidth() * b.getHeight()));
+            for (Size size : sizes) {
+                if (size.getWidth() >= 176) {
+                    best = size;
+                    break;
+                }
+            }
+            if (best == null && !sizes.isEmpty()) best = sizes.get(sizes.size() - 1);
+        }
+        if (best == null) best = new Size(320, 240);
+        return best;
+    }
+
+    private static void applyFrameRateRange(CaptureRequest.Builder builder,
+                                            CameraCharacteristics characteristics) {
+        android.util.Range<Integer>[] ranges = characteristics.get(
+                CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
+        if (ranges == null) return;
+        // Prefer a fixed ~30 fps range so the simulated camera is not the capture
+        // bottleneck and does not slow down with auto exposure in a dark scene;
+        // MIN_FRAME_INTERVAL_MS still caps production at ~30 fps.
+        for (android.util.Range<Integer> range : ranges) {
+            if (range.getLower() >= 25 && range.getLower() == range.getUpper()
+                    && range.getUpper() <= 30) {
+                builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range);
+                return;
+            }
+        }
+        for (android.util.Range<Integer> range : ranges) {
+            if (range.getLower() >= 5 && range.getUpper() >= 25 && range.getUpper() <= 30) {
+                builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range);
+                return;
+            }
+        }
+        for (android.util.Range<Integer> range : ranges) {
+            if (range.getLower() >= 8 && range.getUpper() <= 20) {
+                builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range);
+                return;
+            }
+        }
+    }
+
+    private static int displayRotationDegrees(Context context) {
+        try {
+            WindowManager windowManager = context.getSystemService(WindowManager.class);
+            Display display = windowManager != null ? windowManager.getDefaultDisplay() : null;
+            return display != null ? display.getRotation() * 90 : 0;
+        } catch (Exception error) {
+            return 0;
+        }
+    }
+
+    private static byte[] rotate(byte[] source, int width, int height, int degrees) {
+        int rotation = ((degrees % 360) + 360) % 360;
+        if (rotation == 0) return source;
+        byte[] output = new byte[source.length];
+        switch (rotation) {
+            case 90:
+                // dst(x,y) = src(y, height-1-x); dst is height x width
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        output[x * height + (height - 1 - y)] = source[y * width + x];
+                    }
+                }
+                break;
+            case 180:
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        output[(height - 1 - y) * width + (width - 1 - x)] = source[y * width + x];
+                    }
+                }
+                break;
+            case 270:
+                // dst(x,y) = src(height-1-y, x); dst is height x width
+                for (int y = 0; y < height; y++) {
+                    for (int x = 0; x < width; x++) {
+                        output[(width - 1 - x) * height + y] = source[y * width + x];
+                    }
+                }
+                break;
+            default:
+                return source;
+        }
+        return output;
+    }
+
+    /** Center-crops to the sensor aspect (8:7) then box-averages to the target grid. */
+    private static byte[] cropAndDownscale(byte[] source, int width, int height,
+                                           int targetWidth, int targetHeight) {
+        int cropWidth = Math.min(width, (int) ((long) height * targetWidth / targetHeight));
+        int cropHeight = Math.min(height, (int) ((long) width * targetHeight / targetWidth));
+        int cropX = (width - cropWidth) / 2;
+        int cropY = (height - cropHeight) / 2;
+        byte[] output = new byte[targetWidth * targetHeight];
+        for (int ty = 0; ty < targetHeight; ty++) {
+            int srcY0 = cropY + ty * cropHeight / targetHeight;
+            int srcY1 = cropY + (ty + 1) * cropHeight / targetHeight;
+            if (srcY1 <= srcY0) srcY1 = srcY0 + 1;
+            for (int tx = 0; tx < targetWidth; tx++) {
+                int srcX0 = cropX + tx * cropWidth / targetWidth;
+                int srcX1 = cropX + (tx + 1) * cropWidth / targetWidth;
+                if (srcX1 <= srcX0) srcX1 = srcX0 + 1;
+                int sum = 0;
+                int count = 0;
+                for (int sy = srcY0; sy < srcY1; sy++) {
+                    int row = sy * width;
+                    for (int sx = srcX0; sx < srcX1; sx++) {
+                        sum += source[row + sx] & 0xFF;
+                        count++;
+                    }
+                }
+                output[ty * targetWidth + tx] = (byte) (count > 0 ? sum / count : 0);
+            }
+        }
+        return output;
+    }
+}

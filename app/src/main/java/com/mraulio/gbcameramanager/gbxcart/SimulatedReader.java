@@ -52,6 +52,8 @@ public final class SimulatedReader implements SerialLink {
     private static final int CMD_SET_MODE_AGB = GBxCartConstants.DEVICE_CMD.get("SET_MODE_AGB");
     private static final int CMD_SET_VOLTAGE_3_3V = GBxCartConstants.DEVICE_CMD.get("SET_VOLTAGE_3_3V");
     private static final int CMD_OFW_USART_1_5M_SPEED = GBxCartConstants.DEVICE_CMD.get("OFW_USART_1_5M_SPEED");
+    private static final int CMD_DISABLE_PULLUPS = GBxCartConstants.DEVICE_CMD.get("DISABLE_PULLUPS");
+    private static final int CMD_DMG_MBC_RESET = GBxCartConstants.DEVICE_CMD.get("DMG_MBC_RESET");
 
     /** Camera SRAM window of the cartridge: 8 KB at 0xA000 (0xA000-0xBFFF). */
     private static final int SRAM_BASE = 0xA000;
@@ -65,10 +67,27 @@ public final class SimulatedReader implements SerialLink {
     private final SerialIdentity identity = new SerialIdentity(
             CH340_VENDOR_ID, CH340_PRODUCT_ID, "GBxCart RW", "simulated:gbxcart-rw");
 
+    /**
+     * Live frame provider for a simulated camera (e.g. the phone camera in
+     * {@code PhoneCameraSimulator}). When set, each trigger write at 0xA000
+     * pulls a freshly captured frame instead of walking the seeded queue.
+     */
+    public interface CameraFrameSource {
+        /**
+         * Returns the next raw sensor frame (3584 bytes) or null if none is
+         * available yet; called on the capture thread, may block briefly.
+         * The parameter registers (5 bytes, as written at 0xA001) and dither
+         * threshold registers (48 bytes, as written at 0xA006) let the source
+         * apply the exposure/gain/dither settings the app selected.
+         */
+        byte[] nextFrame(byte[] parameterRegisters, byte[] ditherRegisters);
+    }
+
     /** Camera SRAM image; frames the simulated camera exposes at 0xA000. */
     private final List<byte[]> cameraFrames = new ArrayList<>();
     private int nextFrameIndex;
     private int busyPollsBeforeReady = 1;
+    private volatile CameraFrameSource frameSource;
 
     private boolean open;
     private int baudRate = -1;
@@ -86,6 +105,8 @@ public final class SimulatedReader implements SerialLink {
     private int ackWindowRemaining = GbxRwAckState.WINDOW_SIZE;
     private int ackSequence;
     private boolean awaitingAck;
+    /** The queued '~' mode response is a raw transport byte, outside the ACK window. */
+    private boolean pendingModeResponse;
 
     private final java.util.Map<Integer, Integer> variables = new java.util.HashMap<>();
     private boolean cartPower;
@@ -113,6 +134,11 @@ public final class SimulatedReader implements SerialLink {
 
     public void setBusyPollsBeforeReady(int polls) {
         this.busyPollsBeforeReady = polls;
+    }
+
+    /** Routes the camera trigger to a live frame source (phone camera). */
+    public void setCameraFrameSource(CameraFrameSource source) {
+        this.frameSource = source;
     }
 
     public List<String> txLog() {
@@ -164,7 +190,7 @@ public final class SimulatedReader implements SerialLink {
     public synchronized int read(byte[] dest, int timeoutMs) {
         int delivered = 0;
         while (delivered < dest.length) {
-            if (ackEnabled) {
+            if (ackEnabled && !pendingModeResponse) {
                 if (awaitingAck) return delivered;
                 int limit = Math.min(dest.length - delivered, ackWindowRemaining);
                 if (limit <= 0) return delivered;
@@ -172,7 +198,9 @@ public final class SimulatedReader implements SerialLink {
             Byte next = output.poll();
             if (next == null) return delivered;
             dest[delivered++] = next;
-            if (ackEnabled) {
+            if (pendingModeResponse) {
+                pendingModeResponse = false;
+            } else if (ackEnabled) {
                 ackWindowRemaining--;
                 if (ackWindowRemaining == 0) {
                     awaitingAck = true;
@@ -184,9 +212,30 @@ public final class SimulatedReader implements SerialLink {
 
     @Override
     public synchronized void write(byte[] source, int timeoutMs) {
+        // CH34x framing-sync pairs (0xFF 0x18) are consumed by the USB-UART chip
+        // itself and never reach the reader firmware (synchronizeCh34xReader);
+        // escaped ACK payloads cannot start with a lone FF 18 pair (0xFF doubles).
+        int start = 0;
+        while (start + 1 < source.length
+                && (source[start] & 0xFF) == 0xFF && (source[start + 1] & 0xFF) == 0x18) {
+            start += 2;
+        }
+        if (start > 0) {
+            if (start == source.length) return;
+            byte[] payload = new byte[source.length - start];
+            System.arraycopy(source, start, payload, 0, payload.length);
+            source = payload;
+        }
         if (ackEnabled && awaitingAck) {
-            handleAcknowledgement(source);
-            return;
+            if (source.length >= 3 && (source[0] & 0xFF) == 0xFF
+                    && (source[1] & 0xFF) == 0x06) {
+                handleAcknowledgement(source);
+                return;
+            }
+            // not an ACK: the host is resynchronising (e.g. the '~' recovery
+            // handshake), accept the command instead of swallowing it
+            awaitingAck = false;
+            ackWindowRemaining = GbxRwAckState.WINDOW_SIZE;
         }
         txLog.add(toHex(source));
         byte[] data = ackEnabled ? unescape(source) : source;
@@ -218,6 +267,7 @@ public final class SimulatedReader implements SerialLink {
             } else if (command == 0x7E /* '~' mode command */) {
                 int mode = data[offset++] & 0xFF;
                 enqueue(new byte[]{0x06});
+                pendingModeResponse = true;
                 if (mode == 1) {
                     ackEnabled = true;
                     ackWindowRemaining = GbxRwAckState.WINDOW_SIZE;
@@ -239,11 +289,32 @@ public final class SimulatedReader implements SerialLink {
                     transferSize = value;
                 }
                 enqueue(new byte[]{0x01});
+            } else if (command == CMD_GET_VARIABLE) {
+                // GET_VARIABLE: 1 size byte + 4-byte key; the firmware always
+                // answers with a 4-byte big-endian value (GBxCartCommands.getFwVariable)
+                @SuppressWarnings("unused")
+                int width = data[offset++] & 0xFF;
+                int variable = ByteBuffer.wrap(data, offset, 4).getInt();
+                offset += 4;
+                Integer boxed = variables.get(variable);
+                int value = boxed == null ? 0 : boxed;
+                enqueue(new byte[]{(byte) (value >>> 24), (byte) (value >>> 16),
+                        (byte) (value >>> 8), (byte) value});
             } else if (command == CMD_DMG_CART_READ) {
                 handleCartRead();
             } else if (command == CMD_DMG_CART_WRITE) {
-                int value = data[offset++] & 0xFF;
-                writeToSram(value);
+                // Real wire format (Cart_write / writeRomRegister): B2 + 4-byte
+                // big-endian inline address + data byte(s). A data-only form
+                // with the address pre-set through SET_VARIABLE (variable 0)
+                // is also accepted.
+                int writeAddress = address;
+                if (data.length - offset >= 5) {
+                    writeAddress = ByteBuffer.wrap(data, offset, 4).getInt();
+                    offset += 4;
+                }
+                while (offset < data.length) {
+                    writeToSramAt(writeAddress++, data[offset++] & 0xFF);
+                }
                 enqueue(new byte[]{0x01});
             } else if (command == CMD_DMG_CART_WRITE_SRAM) {
                 sramWritePending = true;
@@ -269,8 +340,11 @@ public final class SimulatedReader implements SerialLink {
             } else if (command == CMD_CLK_TOGGLE || command == CMD_CLK_LOW
                     || command == CMD_SET_MODE_DMG || command == CMD_SET_MODE_AGB
                     || command == CMD_SET_VOLTAGE_5V || command == CMD_SET_VOLTAGE_3_3V
-                    || command == CMD_OFW_USART_1_5M_SPEED) {
+                    || command == CMD_OFW_USART_1_5M_SPEED
+                    || command == CMD_DISABLE_PULLUPS || command == CMD_DMG_MBC_RESET) {
                 // single-byte commands: modelled as acknowledged no-ops
+                // (DISABLE_PULLUPS / DMG_MBC_RESET are part of the live-camera
+                // setup sequence but do not change the modelled camera state)
                 enqueue(new byte[]{0x01});
             } else {
                 throw new IllegalStateException(
@@ -290,6 +364,19 @@ public final class SimulatedReader implements SerialLink {
     }
 
     private void handleCartRead() {
+        if (address < SRAM_BASE) {
+            // ROM region: the app reads the cartridge type at 0x0147 during
+            // camera setup; model a Game Boy Camera (MMM01, type 0xFC) header.
+            int count = Math.min(transferSize, 0x8000 - address);
+            byte[] window = new byte[count];
+            for (int i = 0; i < count; i++) {
+                int romAddress = address + i;
+                window[i] = romAddress == 0x0147 ? (byte) 0xFC : 0x00;
+            }
+            address += count;
+            enqueue(window);
+            return;
+        }
         if (address == SRAM_BASE + CAMERA_STATUS_OFFSET && transferSize == 1) {
             // camera status register: busy until the frame is ready
             boolean busy = statusPollsDone < busyPollsBeforeReady;
@@ -311,28 +398,54 @@ public final class SimulatedReader implements SerialLink {
     }
 
     private void writeToSram(int value) {
-        int offset = address - SRAM_BASE;
+        writeToSramAt(address, value);
+        address++;
+    }
+
+    private void writeToSramAt(int writeAddress, int value) {
+        if (writeAddress < SRAM_BASE) {
+            // ROM/MBC register write (bank switching, e.g. writeRomRegister
+            // 0x0000/0x4000 during frame bank select): not modelled, acked.
+            return;
+        }
+        int offset = writeAddress - SRAM_BASE;
         if (offset < 0 || offset >= SRAM_SIZE) {
             throw new IllegalStateException("SimulatedReader: write outside the camera SRAM "
-                    + "window (address 0x" + Integer.toHexString(address) + ")");
+                    + "window (address 0x" + Integer.toHexString(writeAddress) + ")");
         }
         if (offset == CAMERA_STATUS_OFFSET) {
             triggerExposure();
         } else {
             sram[offset] = (byte) value;
         }
-        address++;
     }
 
     /**
      * A trigger write at 0xA000 (captureLiveCameraFrame) exposes the next
      * captured frame in the SRAM bank at 0xA100, where the app reads it.
+     * With a live {@link CameraFrameSource} the frame comes from the source
+     * with the camera registers currently staged in SRAM; otherwise the next
+     * seeded frame from the captured queue is exposed.
      */
     private void triggerExposure() {
         statusPollsDone = 0;
-        if (cameraFrames.isEmpty()) return;
-        byte[] frame = cameraFrames.get(nextFrameIndex % cameraFrames.size());
-        nextFrameIndex++;
+        byte[] frame = null;
+        CameraFrameSource source = frameSource;
+        if (source != null) {
+            byte[] parameters = new byte[5];
+            System.arraycopy(sram, 0x001, parameters, 0, parameters.length);
+            byte[] dither = new byte[48];
+            System.arraycopy(sram, 0x006, dither, 0, dither.length);
+            try {
+                frame = source.nextFrame(parameters, dither);
+            } catch (RuntimeException error) {
+                frame = null;
+            }
+        } else if (!cameraFrames.isEmpty()) {
+            frame = cameraFrames.get(nextFrameIndex % cameraFrames.size());
+            nextFrameIndex++;
+        }
+        if (frame == null || frame.length != CAMERA_FRAME_SIZE) return;
         System.arraycopy(frame, 0, sram, CAMERA_FRAME_OFFSET,
                 Math.min(CAMERA_FRAME_SIZE, SRAM_SIZE - CAMERA_FRAME_OFFSET));
     }

@@ -161,6 +161,16 @@ public class GBxCartCommands {
 
     private static volatile DiagnosticListener diagnosticListener;
 
+    /**
+     * The simulated reader is an in-process loopback: its transport has none of the
+     * real CH34x quirks, so per-chunk transport debug logging and polling delays are
+     * skipped to keep the simulated live camera fast. Error/WARN/INFO logs and the
+     * full diagnostic report stay enabled for real hardware and the simulated link.
+     */
+    private static boolean isSimulatedLink(SerialLink port) {
+        return port instanceof SimulatedReader;
+    }
+
     public static void setDiagnosticListener(DiagnosticListener listener) {
         diagnosticListener = listener;
     }
@@ -897,20 +907,23 @@ public class GBxCartCommands {
         byte[] ack = new byte[64];
         long deadline = System.currentTimeMillis() + TIMEOUT;
         int received = 0;
+        boolean transportLogs = Log.isLoggable(TAG, Log.DEBUG) && !isSimulatedLink(port);
         try {
-            diagnostic(Log.DEBUG, "ACK", "Waiting for 0x01 or 0x03 (timeout=" + TIMEOUT + "ms)", null);
+            if (transportLogs) {
+                diagnostic(Log.DEBUG, "ACK", "Waiting for 0x01 or 0x03 (timeout=" + TIMEOUT + "ms)", null);
+            }
             while (System.currentTimeMillis() < deadline) {
                 int remaining = Math.max(1, (int) (deadline - System.currentTimeMillis()));
                 int len = readFromDevice(port, ack, remaining);
                 if (len > 0) {
                     received += len;
-                    if (Log.isLoggable(TAG, Log.DEBUG)) {
+                    if (transportLogs) {
                         diagnostic(Log.DEBUG, "ACK", "RX packet " + bytesToHex(ack, len), null);
                     }
                     for (int index = 0; index < len; index++) {
                         int value = ack[index] & 0xFF;
                         if (value == 0x01 || value == 0x03) {
-                            if (Log.isLoggable(TAG, Log.DEBUG)) {
+                            if (transportLogs) {
                                 diagnostic(Log.DEBUG, "ACK", "Valid ACK 0x"
                                         + String.format(Locale.ROOT, "%02X", value) + " at byte " + index, null);
                             }
@@ -1050,7 +1063,7 @@ public class GBxCartCommands {
             diagnostic(Log.ERROR, "Variable", "Firmware is not identified for this USB port", e);
             return false;
         }
-        if (Log.isLoggable(TAG, Log.DEBUG)) {
+        if (Log.isLoggable(TAG, Log.DEBUG) && !isSimulatedLink(port)) {
             diagnostic(Log.DEBUG, "Variable", "Set " + key + " = 0x" + String.format(Locale.ROOT, "%08X", value), null);
         }
         int size = 0;
@@ -1086,7 +1099,7 @@ public class GBxCartCommands {
         bb.putInt(keyInt);
         bb.putInt(value);
         byte[] byteArray = bb.array();
-        if (Log.isLoggable(TAG, Log.DEBUG)) {
+        if (Log.isLoggable(TAG, Log.DEBUG) && !isSimulatedLink(port)) {
             diagnostic(Log.DEBUG, "Variable", "TX " + bytesToHex(byteArray, byteArray.length)
                     + " (key=0x" + String.format(Locale.ROOT, "%02X", keyInt) + ", bytes=" + size
                     + ", firmware=" + firmwareVersion + ")", null);
@@ -1827,7 +1840,7 @@ public class GBxCartCommands {
                 DiagnosticSession.setCameraStage("camera_clock_generation");
                 toggleClock(clockProfile.clockTogglesPerPoll, clockProfile.clockFrequencyMhz, port);
                 totalClockToggles += clockProfile.clockTogglesPerPoll;
-            } else {
+            } else if (!isSimulatedLink(port)) {
                 Thread.sleep(100L);
             }
         }
@@ -1856,7 +1869,10 @@ public class GBxCartCommands {
         byte[] output = new byte[length];
         int offset = 0;
         long deadline = System.currentTimeMillis() + timeout;
-        diagnostic(Log.DEBUG, "Read", "Waiting for exactly " + length + " byte(s)", null);
+        boolean transportLogs = Log.isLoggable(TAG, Log.DEBUG) && !isSimulatedLink(port);
+        if (transportLogs) {
+            diagnostic(Log.DEBUG, "Read", "Waiting for exactly " + length + " byte(s)", null);
+        }
         while (offset < length) {
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("Live camera capture interrupted");
@@ -1867,7 +1883,7 @@ public class GBxCartCommands {
                     Math.max(1, (int) (deadline - System.currentTimeMillis())));
             if (read > 0) {
                 if (observedReadSizes != null) observedReadSizes.add(read);
-                if (Log.isLoggable(TAG, Log.DEBUG)) {
+                if (transportLogs) {
                     diagnostic(Log.DEBUG, "Read", "RX chunk " + read + " byte(s) at offset " + offset
                             + ": " + bytesToHex(buffer, read), null);
                 }
@@ -1907,6 +1923,15 @@ public class GBxCartCommands {
             diagnostic(Log.DEBUG, "USB", "Purging pending input bytes", null);
             DeviceSession session = deviceSessionForPort(port);
             if (session != null && session.ackState.isEnabled()) {
+                if (port instanceof SimulatedReader) {
+                    // In-memory link: the ACK renegotiation below would add the
+                    // CH34x 200 ms settling sleep to every purge (the simulated
+                    // capture purges several times per frame). There is no UART
+                    // to resynchronise, so just drop any pending device output
+                    // and keep the negotiated ACK state.
+                    port.purgeHwBuffers(true, false);
+                    return;
+                }
                 recoverGbxRwAckTransport(port);
                 return;
             }
@@ -2281,6 +2306,7 @@ public class GBxCartCommands {
                 }
                 DiagnosticSession.setCameraStage("camera_register_setup");
                 initializeLiveCamera(port, context, settings);
+                }
                 byte[] previousParameters = settings.toParameterRegisters();
                 byte[] previousDither = settings.createDitherPatternRegisters();
                 long fpsStart = android.os.SystemClock.elapsedRealtime();
@@ -2310,8 +2336,12 @@ public class GBxCartCommands {
                         }
                         byte[] frame;
                         try {
-                            frame = captureLiveCameraFrame(port, context, settings, previousParameters,
-                                    previousDither, captureNumber);
+                            frame = operatorLive
+                                    ? operatorCommands.cameraCapture(
+                                            settings.constrain().exposureMicroseconds >> 4,
+                                            GAIN_REGISTER_VALUES[settings.constrain().gainIndex])
+                                    : captureLiveCameraFrame(port, context, settings, previousParameters,
+                                            previousDither, captureNumber);
                         } catch (Exception error) {
                             if (captureRequestId != null) {
                                 publishProgress(LiveCameraProgress.captureFailure(captureRequestId,
@@ -2388,9 +2418,18 @@ public class GBxCartCommands {
                 if (firmwareState != null) {
                     restoreLiveCameraFirmwareState(port, context, firmwareState);
                 }
-                try {
-                    powerOff(port, context);
-                } catch (Exception ignored) {
+                if (operatorLive) {
+                    if (operatorCommands != null) {
+                        try {
+                            operatorCommands.cameraStop();
+                        } catch (Exception ignored) {
+                        }
+                    }
+                } else {
+                    try {
+                        powerOff(port, context);
+                    } catch (Exception ignored) {
+                    }
                 }
             }
             return null;

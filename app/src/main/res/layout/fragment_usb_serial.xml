@@ -229,6 +229,19 @@
             </LinearLayout>
 
             <Button
+                android:id="@+id/btnLiveCameraSimulate"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="5dp"
+                android:autoSizeMaxTextSize="15sp"
+                android:autoSizeMinTextSize="8sp"
+                android:autoSizeTextType="uniform"
+                android:backgroundTint="@color/action_neutral"
+                android:maxLines="1"
+                android:text="@string/live_camera_simulate"
+                android:visibility="gone"></Button>
+
+            <Button
                 android:id="@+id/btnReadPicNRec"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -619,7 +632,7 @@
                         android:layout_height="36dp"
                         android:background="@drawable/live_control_button"
                         android:backgroundTint="@null"
-                        android:contentDescription="@string/usb_reader_picker_title"
+                        android:contentDescription="@string/live_source_picker_title"
                         android:padding="8dp"
                         android:src="@drawable/ic_usb" />
                     <androidx.appcompat.widget.AppCompatImageButton

@@ -188,6 +188,9 @@ App will close now.</string>
     <string name="usb_ch34x_init">Using CH34x compatibility initialization</string>
     <string name="usb_init_failed">USB init failed for %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_simulate">Simulate (phone camera)</string>
+    <string name="live_camera_simulation_failed">Simulated camera error: %1$s</string>
+    <string name="live_camera_phone_permission_denied">Camera permission denied. The simulated live camera needs access to the phone camera.</string>
     <string name="live_camera_idle">GBxCart live camera idle</string>
     <string name="live_camera_stop">Stop Live Camera</string>
     <string name="live_camera_starting">Starting GBxCart live camera...</string>
@@ -689,6 +692,9 @@ App will close now.</string>
     <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
     <string name="usb_readers_detected">%1$d compatible reader(s) detected: %2$s</string>
     <string name="usb_reader_selected">USB reader selected: %1$s</string>
+    <string name="live_source_picker_title">Select capture source</string>
+    <string name="live_source_phone_camera">Phone camera (simulated GB Camera)</string>
+    <string name="live_source_selected_phone_camera">Capture source: phone camera</string>
     <string name="firmware_update_button">Update firmware</string>
     <string name="firmware_update_confirm_title">Update reader firmware?</string>
     <string name="firmware_update_confirm_message">This flashes the bundled GBFlash firmware (L16) onto the reader. Do not unplug the reader or close the app during the update. The USB permission dialog may appear.</string>

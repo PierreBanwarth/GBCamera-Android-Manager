@@ -98,6 +98,9 @@ import com.mraulio.gbcameramanager.gbxcart.GBFlashFirmwareUpdater;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.gbxcart.LiveEffect;
 import com.mraulio.gbcameramanager.gbxcart.LiveExposureFormat;
+import com.mraulio.gbcameramanager.gbxcart.PhoneCameraSimulator;
+import com.mraulio.gbcameramanager.gbxcart.SerialLink;
+import com.mraulio.gbcameramanager.gbxcart.SimulatedReader;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.model.PanoramaFrame;
@@ -187,6 +190,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     public static Button btnSave, btnReadRomName, btnReadRam, btnFullRom, btnPrintBanner, btnAddImages, btnDelSav, btnDecode, btnDelete, btnReadPicNRec;
     static Button btnFirmwareUpdate;
     Button btnGbxCartLiveCamera;
+    Button btnLiveCameraSimulate;
     Button btnSaveGbxCartLiveCameraFrame;
     Button btnRecordGbxCartLiveCamera;
     Button btnImportPicoGbSerialBuffer;
@@ -271,6 +275,20 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private GBxCartCommands.LiveCameraAsyncTask gbxCartLiveCameraTask;
     private LiveCameraRecording gbxCartLiveCameraRecording;
     private boolean gbxCartRecordingActive;
+    /** Simulated GBxCart fed by the phone camera (live camera without hardware). */
+    private SimulatedReader simulatedLiveReader;
+    private PhoneCameraSimulator simulatedPhoneCamera;
+    private final ActivityResultLauncher<String> cameraPermissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(), granted -> {
+                if (!isAdded() || getView() == null) return;
+                if (!granted) {
+                    toast(requireContext(), getString(R.string.live_camera_phone_permission_denied));
+                    DiagnosticSession.setCameraStatus("camera permission denied");
+                    stopGbxCartLiveCamera(false);
+                } else {
+                    continueStartSimulatedLiveCamera();
+                }
+            });
     private final ActivityResultLauncher<String> microphonePermission = registerForActivityResult(
             new ActivityResultContracts.RequestPermission(), granted -> {
                 if (!isAdded() || getView() == null) return;
@@ -517,6 +535,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         });
         btnFullRom = view.findViewById(R.id.btnFullRom);
         btnGbxCartLiveCamera = view.findViewById(R.id.btnGbxCartLiveCamera);
+        btnLiveCameraSimulate = view.findViewById(R.id.btnLiveCameraSimulate);
         btnSaveGbxCartLiveCameraFrame = view.findViewById(R.id.btnSaveGbxCartLiveCameraFrame);
         btnRecordGbxCartLiveCamera = view.findViewById(R.id.btnRecordGbxCartLiveCamera);
         setupPanoramaSessionControls(view);
@@ -752,6 +771,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 stopGbxCartLiveCamera(true);
             } else {
                 startGbxCartLiveCamera();
+            }
+        });
+        btnLiveCameraSimulate.setOnClickListener(v -> {
+            if (gbxCartLiveCameraTask != null) {
+                stopGbxCartLiveCamera(true);
+            } else {
+                startSimulatedLiveCamera();
             }
         });
         btnSaveGbxCartLiveCameraFrame.setOnClickListener(v -> captureGbxCartLiveCameraPhoto());
@@ -1666,6 +1692,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         spSaveType.setVisibility(View.VISIBLE);
         btnReadRomName.setVisibility(View.VISIBLE);
         btnGbxCartLiveCamera.setVisibility(View.VISIBLE);
+        btnLiveCameraSimulate.setVisibility(View.VISIBLE);
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
     }
 
@@ -1686,6 +1713,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
         btnFullRom.setVisibility(View.GONE);
         btnGbxCartLiveCamera.setVisibility(View.GONE);
+        btnLiveCameraSimulate.setVisibility(View.GONE);
         spSaveType.setVisibility(View.GONE);
         btnAddImages.setVisibility(View.GONE);
         btnDelSav.setText(getString(R.string.picnrec_clear_button));
@@ -1712,6 +1740,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
         btnFullRom.setVisibility(View.GONE);
         btnGbxCartLiveCamera.setVisibility(View.GONE);
+        btnLiveCameraSimulate.setVisibility(View.GONE);
         btnReadPicNRec.setVisibility(View.GONE);
         spSaveType.setVisibility(View.GONE);
         btnAddImages.setVisibility(View.GONE);
@@ -1992,6 +2021,72 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         });
     }
 
+    /**
+     * Live camera without reader hardware: a simulated GBxCart (SimulatedReader)
+     * whose frames come from the phone's own camera, fed through the exact same
+     * wire protocol and LiveCameraAsyncTask pipeline as a real reader.
+     */
+    private void startSimulatedLiveCamera() {
+        stopGbxCartLiveCamera(false);
+        cameraWanted = true;
+        cameraFailure = null;
+        DiagnosticSession.setCameraStatus("initializing");
+        DiagnosticSession.setCameraStage("simulated_reader_setup");
+        setGbxCartLiveCameraLayout(true);
+        lastGbxCartLiveCameraFrame = null;
+        lastFramePalette = null;
+        btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
+        btnSaveGbxCartLiveCameraFrame.setEnabled(false);
+        btnRecordGbxCartLiveCamera.setEnabled(false);
+        tvGbxCartLiveCameraStatus.setText(R.string.live_camera_connecting);
+        requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.GONE);
+        if (ContextCompat.checkSelfPermission(requireContext(), android.Manifest.permission.CAMERA)
+                != PackageManager.PERMISSION_GRANTED) {
+            DiagnosticSession.setCameraStatus("waiting for camera permission");
+            tvGbxCartLiveCameraStatus.setText(R.string.live_camera_waiting_usb);
+            cameraPermissionLauncher.launch(android.Manifest.permission.CAMERA);
+            return;
+        }
+        continueStartSimulatedLiveCamera();
+    }
+
+    private void continueStartSimulatedLiveCamera() {
+        View view = getView();
+        if (view == null || !isAdded()) return;
+        Context appContext = requireContext().getApplicationContext();
+        new Thread(() -> {
+            PhoneCameraSimulator simulator = new PhoneCameraSimulator();
+            SimulatedReader reader = new SimulatedReader();
+            try {
+                reader.connect();
+                reader.setCameraFrameSource(simulator);
+                simulator.start(appContext);
+                if (!GBxCartCommands.readFirmwareInfo(reader)) {
+                    throw new IOException("Simulated reader identification failed");
+                }
+                ui(() -> {
+                    if (!isAdded() || getView() == null || !cameraWanted) {
+                        simulator.stop();
+                        return;
+                    }
+                    simulatedPhoneCamera = simulator;
+                    simulatedLiveReader = reader;
+                    continueStartGbxCartLiveCamera();
+                });
+            } catch (Exception error) {
+                simulator.stop();
+                DiagnosticSession.recordException("Simulated live camera", error);
+                ui(() -> {
+                    stopGbxCartLiveCamera(false);
+                    if (isAdded() && tvGbxCartLiveCameraStatus != null) {
+                        tvGbxCartLiveCameraStatus.setText(getString(
+                                R.string.live_camera_simulation_failed, error.getMessage()));
+                    }
+                });
+            }
+        }, "GbCameraSimulatorStart").start();
+    }
+
     private void continueStartGbxCartLiveCamera() {
         String paletteId = livePreferences.values().getString("palette", "bw");
         GbcPalette defaultPalette = Utils.hashPalettes.get(paletteId);
@@ -2040,7 +2135,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         gbxCartRecordingActive = false;
         setRecordingButtonState(R.string.live_video_start, false);
         btnRecordGbxCartLiveCamera.setEnabled(false);
-        gbxCartLiveCameraTask = new GBxCartCommands.LiveCameraAsyncTask(UsbSerialLink.wrap(port), getContext(), new GBxCartCommands.LiveCameraSettingsController() {
+        SerialLink liveCameraLink = simulatedLiveReader != null
+                ? simulatedLiveReader : UsbSerialLink.wrap(port);
+        gbxCartLiveCameraTask = new GBxCartCommands.LiveCameraAsyncTask(liveCameraLink, getContext(), new GBxCartCommands.LiveCameraSettingsController() {
             @Override
             public GBxCartCommands.LiveCameraSettings getSettings() {
                 return gbxCartLiveCameraSettings;
@@ -2174,6 +2271,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (gbxCartLiveCameraTask != null) {
             gbxCartLiveCameraTask.cancel(true);
             gbxCartLiveCameraTask = null;
+        }
+        if (simulatedLiveReader != null) {
+            GBxCartCommands.forgetDeviceSession(simulatedLiveReader);
+            simulatedLiveReader = null;
+        }
+        if (simulatedPhoneCamera != null) {
+            PhoneCameraSimulator simulator = simulatedPhoneCamera;
+            simulatedPhoneCamera = null;
+            simulator.stop();
         }
         if (ivGbxCartLiveCameraPreview != null) {
             ivGbxCartLiveCameraPreview.setImageDrawable(null);
@@ -3474,34 +3580,43 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private void showUsbReaderPicker() {
         Context context = getContext();
         if (context == null || manager == null || !isAdded()) return;
+        boolean phoneCameraActive = simulatedPhoneCamera != null;
         List<UsbSerialDriver> drivers = CameraUsbDevices.findAllDrivers(manager);
-        if (drivers.isEmpty()) {
-            toast(context, getString(R.string.usb_no_reader_none));
-            return;
-        }
-        List<UsbSerialDriver> candidates = CameraUsbDevices.findAllCandidates(drivers);
+        List<UsbSerialDriver> candidates = drivers.isEmpty()
+                ? new ArrayList<>() : CameraUsbDevices.findAllCandidates(drivers);
         final List<UsbSerialDriver> ordered = new ArrayList<>(candidates);
         for (UsbSerialDriver driver : drivers) {
             if (!ordered.contains(driver)) ordered.add(driver);
         }
         String remembered = rememberedCameraDeviceName(context);
-        String[] items = new String[ordered.size()];
-        for (int i = 0; i < ordered.size(); i++) {
-            UsbDevice device = ordered.get(i).getDevice();
+        final List<String> items = new ArrayList<>();
+        for (UsbSerialDriver driver : ordered) {
+            UsbDevice device = driver.getDevice();
             String type = CameraUsbDevices.isCandidate(device)
                     ? getString(R.string.usb_reader_type_camera)
                     : getString(R.string.usb_reader_type_other);
             String permission = manager.hasPermission(device)
                     ? getString(R.string.usb_reader_permission_ok)
                     : getString(R.string.usb_reader_permission_pending);
-            String current = remembered != null && remembered.equals(device.getDeviceName())
+            String current = !phoneCameraActive && remembered != null && remembered.equals(device.getDeviceName())
                     ? " " + getString(R.string.usb_reader_current) : "";
-            items[i] = getString(R.string.usb_reader_item,
-                    CameraUsbDevices.describe(ordered.get(i)), type, permission, current);
+            items.add(getString(R.string.usb_reader_item,
+                    CameraUsbDevices.describe(driver), type, permission, current));
         }
+        //The phone camera simulating the GB Camera sensor is offered as a live
+        //source even when no USB reader is enumerated.
+        final int phoneCameraIndex = items.size();
+        items.add(getString(R.string.live_source_phone_camera)
+                + (phoneCameraActive ? " " + getString(R.string.usb_reader_current) : ""));
         new AlertDialog.Builder(context)
-                .setTitle(R.string.usb_reader_picker_title)
-                .setItems(items, (dialog, which) -> {
+                .setTitle(R.string.live_source_picker_title)
+                .setItems(items.toArray(new String[0]), (dialog, which) -> {
+                    if (which == phoneCameraIndex) {
+                        DiagnosticSession.recordLog("USB", "Live source selected: phone camera (simulated)");
+                        toast(context, getString(R.string.live_source_selected_phone_camera));
+                        startSimulatedLiveCamera();
+                        return;
+                    }
                     UsbSerialDriver chosen = ordered.get(which);
                     UsbDevice chosenDevice = chosen.getDevice();
                     context.getSharedPreferences(PREFS_USB_READER, Context.MODE_PRIVATE)
@@ -3509,8 +3624,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                             .putString(PREF_CAMERA_USB_DEVICE_NAME, chosenDevice.getDeviceName())
                             .apply();
                     DiagnosticSession.recordLog("USB", "Reader selected: " + CameraUsbDevices.describe(chosen));
-                    toast(context, getString(R.string.usb_reader_selected, items[which]));
-                    if (!firmwareUpdateInProgress && pendingPermissionDevice != null
+                    toast(context, getString(R.string.usb_reader_selected, items.get(which)));
+                    if (gbxCartLiveCameraTask != null) {
+                        // the live camera is running on the previous source: restart
+                        // its capture pipeline on the newly chosen reader
+                        closeCurrentUsbConnection();
+                        startGbxCartLiveCamera();
+                    } else if (!firmwareUpdateInProgress && pendingPermissionDevice != null
                             && !chosenDevice.getDeviceName().equals(pendingPermissionDevice.getDeviceName())) {
                         // a different reader was chosen: drop the current connection and reconnect
                         // (skipped during a firmware update: the flasher owns the port)

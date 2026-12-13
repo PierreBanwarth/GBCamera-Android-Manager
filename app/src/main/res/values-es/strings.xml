@@ -292,6 +292,9 @@
     <string name="usb_ch34x_init">Usando inicialización compatible CH34x</string>
     <string name="usb_init_failed">Falló la init USB para %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_simulate">Simular (cámara del teléfono)</string>
+    <string name="live_camera_simulation_failed">Error de la cámara simulada: %1$s</string>
+    <string name="live_camera_phone_permission_denied">Permiso de cámara denegado. La cámara en vivo simulada necesita la cámara del teléfono.</string>
     <string name="live_camera_idle">Cámara en vivo GBxCart inactiva</string>
     <string name="live_camera_stop">Detener cámara en vivo</string>
     <string name="live_camera_starting">Iniciando cámara en vivo GBxCart...</string>
@@ -314,6 +317,9 @@
     <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
     <string name="usb_readers_detected">%1$d lector(es) compatible(s) detectado(s): %2$s</string>
     <string name="usb_reader_selected">Lector USB seleccionado: %1$s</string>
+    <string name="live_source_picker_title">Elegir la fuente de captura</string>
+    <string name="live_source_phone_camera">Cámara del teléfono (GB Camera simulada)</string>
+    <string name="live_source_selected_phone_camera">Fuente de captura: cámara del teléfono</string>
     <string name="firmware_update_button">Actualizar firmware</string>
     <string name="firmware_update_confirm_title">¿Actualizar el firmware del lector?</string>
     <string name="firmware_update_confirm_message">Se flasheará el firmware GBFlash incluido (L16) en el lector. No desconectes el lector ni cierres la aplicación durante la actualización. Puede aparecer el diálogo de permiso USB.</string>

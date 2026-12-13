@@ -291,6 +291,9 @@
     <string name="usb_ch34x_init">S\'està usant la inicialització compatible CH34x</string>
     <string name="usb_init_failed">Ha fallat la init USB per a %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
+    <string name="live_camera_simulate">Simula (càmera del telèfon)</string>
+    <string name="live_camera_simulation_failed">Error de la càmera simulada: %1$s</string>
+    <string name="live_camera_phone_permission_denied">Permís de càmera denegat. La càmera en directe simulada necessita la càmera del telèfon.</string>
     <string name="live_camera_idle">Càmera en viu GBxCart inactiva</string>
     <string name="live_camera_stop">Atura la càmera en directe</string>
     <string name="live_camera_starting">S\'està iniciant la càmera en directe GBxCart...</string>
@@ -313,6 +316,9 @@
     <string name="usb_reader_item">%1$s (%2$s, %3$s)%4$s</string>
     <string name="usb_readers_detected">%1$d lector(s) compatible(s) detectat(s): %2$s</string>
     <string name="usb_reader_selected">Lector USB seleccionat: %1$s</string>
+    <string name="live_source_picker_title">Tria la font de captura</string>
+    <string name="live_source_phone_camera">Càmera del telèfon (GB Camera simulada)</string>
+    <string name="live_source_selected_phone_camera">Font de captura: càmera del telèfon</string>
     <string name="firmware_update_button">Actualitza el firmware</string>
     <string name="firmware_update_confirm_title">Vols actualitzar el firmware del lector?</string>
     <string name="firmware_update_confirm_message">Es flaixarà el firmware GBFlash inclòs (L16) al lector. No desconnectis el lector ni tancis l\'aplicació durant l\'actualització. Pot aparèixer el diàleg de permís USB.</string>
