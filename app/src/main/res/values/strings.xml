@@ -191,6 +191,10 @@ App will close now.</string>
     <string name="live_camera_simulate">Simulate (phone camera)</string>
     <string name="live_camera_simulation_failed">Simulated camera error: %1$s</string>
     <string name="live_camera_phone_permission_denied">Camera permission denied. The simulated live camera needs access to the phone camera.</string>
+<string name="live_camera_issue_firmware">Live camera needs custom firmware L16 or newer on this reader (detected %1$s). Flash the LK firmware with FlashGBX — or use Update firmware for a GBFlash — then retry.</string>
+<string name="live_camera_issue_clk_pin">The live camera needs a connected CLK pin: this %1$s board revision does not expose one (%2$s). Check the board revision and the CLK connection (PCB 5, 6 or 101 Mini).</string>
+<string name="live_camera_issue_camera_commands">This GB Operator firmware does not expose the camera commands (%1$s). Update the reader with the Epilogue Playback app (10.1.0 or newer), then retry.</string>
+<string name="joeyjr_lk_firmware_hint">A Joey Jr was detected but did not answer the LK firmware query: the live camera needs Lesserkuma\'s LK custom firmware (L16 or newer) flashed with FlashGBX.</string>
     <string name="live_camera_idle">GBxCart live camera idle</string>
     <string name="live_camera_stop">Stop Live Camera</string>
     <string name="live_camera_starting">Starting GBxCart live camera...</string>

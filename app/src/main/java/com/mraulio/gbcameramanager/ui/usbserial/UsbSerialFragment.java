@@ -92,6 +92,7 @@ import com.mraulio.gbcameramanager.ui.importFile.HexToTileData;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.gameboycameralib.constants.IndexedPalette;
 import com.mraulio.gbcameramanager.gameboycameralib.saveExtractor.SaveImageExtractor;
+import com.mraulio.gbcameramanager.gbxcart.CameraCompatibility;
 import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
 import com.mraulio.gbcameramanager.gbxcart.UsbSerialLink;
 import com.mraulio.gbcameramanager.gbxcart.GBFlashFirmwareUpdater;
@@ -260,6 +261,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private LiveCameraPreferences livePreferences;
     private boolean cameraWanted;
     private String cameraFailure;
+    /** Localized message when the live camera is blocked by a reader incompatibility. */
+    private String cameraCompatibilityMessage;
     private final Handler cameraRetryHandler = new Handler(android.os.Looper.getMainLooper());
     private final Runnable cameraRetry = () -> {
         if (!cameraWanted || !isResumed() || getView() == null || this.gbxCartLiveCameraTask != null
@@ -1436,6 +1439,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 // point the user at the rescue button instead of a bare error
                 if (isFirmwareUpdateAvailable()) {
                     ui(() -> tv.append("\n" + getString(R.string.firmware_update_rescue_hint)));
+                } else if (probedJoeyJrWithoutLkFirmware(portsToProbe)) {
+                    // a Joey Jr on stock firmware answers neither QUERY_FW_INFO nor the
+                    // LK handshake: tell the user what firmware it needs
+                    ui(() -> tv.append("\n" + getString(R.string.joeyjr_lk_firmware_hint)));
                 }
                 throw new IOException(getString(R.string.gbx_firmware_identification_failed));
             }
@@ -1444,7 +1451,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (compatibilityIssue != null) {
                     DiagnosticSession.setCameraStage("live_camera_compatibility_check");
                     DiagnosticSession.recordLog("Camera", "Live camera blocked: " + compatibilityIssue);
-                    throw new IOException(compatibilityIssue);
+                    throw new CameraCompatibility.CompatibilityException(
+                            localizedCameraCompatibilityMessage(compatibilityIssue));
                 }
             }
             DiagnosticSession.setSerialStatus("connected; firmware identified");
@@ -1459,6 +1467,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             return true;
         } catch (SecurityException e) {
             handleUsbSecurityException(e);
+            return false;
+        } catch (CameraCompatibility.CompatibilityException e) {
+            // hard incompatibility (old firmware, missing CLK pin): the message is
+            // already localized and actionable, retrying cannot fix it
+            DiagnosticSession.recordException("GBxCart connection", e);
+            DiagnosticSession.setSerialStatus("connected; live camera not compatible");
+            pendingUsbAction = PendingUsbAction.NONE;
+            cameraCompatibilityMessage = e.getMessage();
+            ui(() -> tv.append("\n" + e.getMessage()));
             return false;
         } catch (IllegalStateException e) {
             DiagnosticSession.recordException("GBxCart connection", e);
@@ -1995,6 +2012,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         stopGbxCartLiveCamera(false);
         cameraWanted = true;
         cameraFailure = null;
+        cameraCompatibilityMessage = null;
         DiagnosticSession.setCameraStatus("initializing");
         DiagnosticSession.setCameraStage("reader_connection");
         setGbxCartLiveCameraLayout(true);
@@ -2014,6 +2032,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 DiagnosticSession.setCameraStatus("waiting for USB permission");
                 DiagnosticSession.setCameraStage("usb_permission");
                 tvGbxCartLiveCameraStatus.setText(R.string.live_camera_waiting_usb);
+            } else if (cameraCompatibilityMessage != null) {
+                // permanent reader incompatibility: show the actionable message and
+                // keep the manual retry button, without the 5 s auto-retry loop
+                DiagnosticSession.setCameraStatus("reader not compatible");
+                showManualCameraRetry(cameraCompatibilityMessage);
             } else {
                 DiagnosticSession.setCameraStatus("reader connection failed");
                 scheduleCameraRetry(tv.getText().toString());
@@ -2030,6 +2053,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         stopGbxCartLiveCamera(false);
         cameraWanted = true;
         cameraFailure = null;
+        cameraCompatibilityMessage = null;
         DiagnosticSession.setCameraStatus("initializing");
         DiagnosticSession.setCameraStage("simulated_reader_setup");
         setGbxCartLiveCameraLayout(true);
@@ -2319,6 +2343,48 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
         View retryButton = getView() == null ? null : getView().findViewById(R.id.btnLiveCameraRetry);
         if (retryButton != null) retryButton.setVisibility(View.VISIBLE);
+    }
+
+    /**
+     * Localized, actionable text for a reader compatibility issue reported by
+     * {@link GBxCartCommands#liveCameraCompatibilityIssue}: what is wrong, what
+     * was detected and what to do before retrying.
+     */
+    private String localizedCameraCompatibilityMessage(String issue) {
+        CameraCompatibility.Kind kind = CameraCompatibility.kindOf(issue);
+        String detail = CameraCompatibility.detailOf(issue);
+        switch (kind) {
+            case FIRMWARE_TOO_OLD:
+                return getString(R.string.live_camera_issue_firmware,
+                        detail.isEmpty() ? "?" : detail);
+            case CLK_PIN_MISSING:
+                return getString(R.string.live_camera_issue_clk_pin,
+                        CameraCompatibility.readerIdOf(issue).isEmpty()
+                                ? "GBxCart RW" : CameraCompatibility.readerIdOf(issue),
+                        detail.isEmpty() ? "unknown PCB" : detail);
+            case CAMERA_COMMANDS_MISSING:
+                return getString(R.string.live_camera_issue_camera_commands,
+                        detail.isEmpty() ? "unknown capabilities" : detail);
+            default:
+                return issue;
+        }
+    }
+
+    /** True when one of the probed ports is a Joey Jr, which needs the LK custom firmware. */
+    private boolean probedJoeyJrWithoutLkFirmware(List<UsbSerialPort> portsToProbe) {
+        if (pendingPermissionDevice != null
+                && CameraUsbDevices.isJoeyJr(pendingPermissionDevice.getVendorId(),
+                        pendingPermissionDevice.getProductId())) {
+            return true;
+        }
+        for (UsbSerialPort candidate : portsToProbe) {
+            UsbDevice device = candidate.getDevice();
+            if (device != null && CameraUsbDevices.isJoeyJr(device.getVendorId(),
+                    device.getProductId())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void setupGbxCartLiveCameraControls(View view) {

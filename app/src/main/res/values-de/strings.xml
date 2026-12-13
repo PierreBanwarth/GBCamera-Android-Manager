@@ -294,6 +294,10 @@
     <string name="live_camera_simulate">Simulieren (Telefonkamera)</string>
     <string name="live_camera_simulation_failed">Fehler der simulierten Kamera: %1$s</string>
     <string name="live_camera_phone_permission_denied">Kameraberechtigung verweigert. Die simulierte Live-Kamera benötigt die Telefonkamera.</string>
+<string name="live_camera_issue_firmware">Die Live-Kamera benötigt eine individuelle Firmware L16 oder neuer auf diesem Lesegerät (erkannt: %1$s). Flashe die LK-Firmware mit FlashGBX — oder verwende Firmware aktualisieren bei einem GBFlash — und versuche es erneut.</string>
+<string name="live_camera_issue_clk_pin">Die Live-Kamera benötigt einen verbundenen CLK-Pin: diese Board-Revision von %1$s führt ihn nicht heraus (%2$s). Prüfe die Board-Revision und den CLK-Anschluss (PCB 5, 6 oder 101 Mini).</string>
+<string name="live_camera_issue_camera_commands">Diese GB-Operator-Firmware stellt die Kamerabefehle nicht bereit (%1$s). Aktualisiere das Lesegerät mit der Epilogue-Playback-App (10.1.0 oder neuer) und versuche es erneut.</string>
+<string name="joeyjr_lk_firmware_hint">Ein Joey Jr wurde erkannt, antwortete aber nicht auf die LK-Firmware-Abfrage: Die Live-Kamera benötigt Lesserkumas individuelle LK-Firmware (L16 oder neuer), geflasht mit FlashGBX.</string>
     <string name="live_camera_idle">GBxCart-Live-Kamera inaktiv</string>
     <string name="live_camera_stop">Live-Kamera stoppen</string>
     <string name="live_camera_starting">GBxCart-Live-Kamera wird gestartet...</string>

@@ -458,6 +458,10 @@
     <string name="live_camera_simulate">Simuler (caméra du téléphone)</string>
     <string name="live_camera_simulation_failed">Erreur de la caméra simulée : %1$s</string>
     <string name="live_camera_phone_permission_denied">Autorisation caméra refusée. La live caméra simulée a besoin de la caméra du téléphone.</string>
+<string name="live_camera_issue_firmware">La live caméra exige un firmware personnalisé L16 ou plus récent sur ce lecteur (détecté : %1$s). Flashez le firmware LK avec FlashGBX — ou utilisez Mettre à jour le firmware pour un GBFlash — puis réessayez.</string>
+<string name="live_camera_issue_clk_pin">La live caméra nécessite une broche CLK connectée : cette révision de carte %1$s n\'en expose pas (%2$s). Vérifiez la révision de la carte et le raccordement CLK (PCB 5, 6 ou 101 Mini).</string>
+<string name="live_camera_issue_camera_commands">Ce firmware de GB Operator n\'expose pas les commandes caméra (%1$s). Mettez à jour le lecteur avec l\'application Epilogue Playback (10.1.0 ou plus récente), puis réessayez.</string>
+<string name="joeyjr_lk_firmware_hint">Un Joey Jr a été détecté mais n\'a pas répondu à la requête de firmware LK : la live caméra exige le firmware personnalisé LK de Lesserkuma (L16 ou plus récent), à flasher avec FlashGBX.</string>
     <string name="live_camera_idle">Caméra live GBxCart inactive</string>
     <string name="live_camera_stop">Arrêter la caméra live</string>
     <string name="live_camera_starting">Démarrage de la caméra live GBxCart...</string>
