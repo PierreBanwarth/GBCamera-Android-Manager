@@ -29,9 +29,12 @@ import android.database.sqlite.SQLiteDatabase;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Matrix;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.util.Log;
 import android.util.LruCache;
+import android.util.TypedValue;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
@@ -449,6 +452,28 @@ public class Utils {
             }
         }
         return transparentPixelPositions;
+    }
+
+    /**
+     * Theme surface background behind frame previews: the transparent areas of
+     * a frame simply show the app's normal background (light in day mode,
+     * dark at night).
+     */
+    public static Drawable framePreviewBackground(Context context) {
+        TypedValue value = new TypedValue();
+        boolean resolved = context.getTheme().resolveAttribute(
+                com.google.android.material.R.attr.colorSurface, value, true);
+        int color = resolved ? value.data
+                : context.getResources().getColor(android.R.color.background_light);
+        return new ColorDrawable(color);
+    }
+
+    /** Frame preview bitmap with the registered transparent positions applied on a private copy. */
+    public static Bitmap transparentFramePreview(GbcFrame gbcFrame) {
+        Bitmap source = gbcFrame.getFrameBitmap();
+        if (source == null) return null;
+        Bitmap copy = source.copy(Bitmap.Config.ARGB_8888, true);
+        return transparentBitmap(copy, gbcFrame);
     }
 
     public static HashSet<int[]> generateDefaultTransparentPixelPositions(Bitmap bitmap, int imageMargin) {

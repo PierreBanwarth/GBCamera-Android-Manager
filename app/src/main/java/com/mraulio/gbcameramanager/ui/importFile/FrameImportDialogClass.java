@@ -97,6 +97,7 @@ public class FrameImportDialogClass {
         LayoutInflater inflater = LayoutInflater.from(context);
         View view = inflater.inflate(R.layout.frame_import_dialog, null);
         ImageView ivFrame = view.findViewById(R.id.ivFrame);
+        ivFrame.setBackground(Utils.framePreviewBackground(context));
         if (gbcFrame == null) {
             gbcFrame = new GbcFrame();
             gbcFrame.setImageMargin(imageMargin);
@@ -600,7 +601,7 @@ public class FrameImportDialogClass {
         Bitmap resultBitmap = Bitmap.createBitmap(
                 originalBitmap.getWidth(),
                 originalBitmap.getHeight(),
-                originalBitmap.getConfig());
+                Bitmap.Config.ARGB_8888);
 
         Canvas canvas = new Canvas(resultBitmap);
 
@@ -608,7 +609,11 @@ public class FrameImportDialogClass {
         greenPaint.setColor(Color.GREEN);
         greenPaint.setAlpha(64);
 
-        canvas.drawBitmap(originalBitmap, 0, 0, null);
+        // Draw the frame with its transparency applied so the photo area shows
+        // through (the checkerboard behind the view completes the effect).
+        Bitmap transparentFrame = transparentBitmap(
+                originalBitmap.copy(Bitmap.Config.ARGB_8888, true), gbcFrame);
+        canvas.drawBitmap(transparentFrame, 0, 0, null);
 
         int width = 128;
         int height = 112;

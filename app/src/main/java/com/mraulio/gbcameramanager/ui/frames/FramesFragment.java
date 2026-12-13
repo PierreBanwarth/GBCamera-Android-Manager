@@ -183,7 +183,8 @@ public class FramesFragment extends Fragment {
                     ImageView imageView = new ImageView(getContext());
                     imageView.setAdjustViewBounds(true);
                     imageView.setPadding(30, 10, 30, 10);
-                    imageView.setImageBitmap(selectedFrame.getFrameBitmap());
+                    imageView.setBackground(Utils.framePreviewBackground(getContext()));
+                    imageView.setImageBitmap(Utils.transparentFramePreview(selectedFrame));
 
                     builder.setView(imageView);
 
@@ -737,6 +738,7 @@ public class FramesFragment extends Fragment {
                 name = gbcFrame.getFrameName();
                 id = gbcFrame.getFrameId();
             }
+            holder.imageItem.setBackground(Utils.framePreviewBackground(context));
             if (checkDuplicate) {
                 for (GbcFrame objeto : Utils.framesList) {
                     if (objeto.getFrameId().equals(id)) {
@@ -747,7 +749,7 @@ public class FramesFragment extends Fragment {
 
             holder.txtTitle.setText(gbcFrame != null ? name : context.getResources().getString(R.string.as_imported_frame));
             if (gbcFrame != null) {
-                holder.imageItem.setImageBitmap(image);
+                holder.imageItem.setImageBitmap(Utils.transparentFramePreview(gbcFrame));
             } else{
                 holder.imageItem.setImageResource(R.drawable.ic_as_imported_frame);
             }
