@@ -47,11 +47,11 @@ unique reports (2026-12-06 → 2026-12-10) covering GBxCart RW, GBFlash
 ## Tooling
 
 - `scripts/adb-test.ps1` — debug driver for the headless test hook
-  (`com.mraulio.gbcameramanager.isolatedtest`): actions
+  (`com.mraulio.gbcameramanager`): actions
   `start|live|usb|firmware|tap|report|logcat`, uiautomator taps, pulls the
   diagnostic report with `run-as` and filtered logcat.
 - `scripts/update-phone.ps1` — data-preserving reinstall (`adb install -r`) of
-  the isolated debug package.
+  the single installed package.
 - A debug-only `probeReader()` in `GBFlashFirmwareUpdater` sweeps baud rates
   per CH34x device and logs all RX for USB bring-up diagnosis.
 

@@ -1,4 +1,0 @@
-gradle.projectsEvaluated {
-    def android = gradle.rootProject.project(':app').extensions.getByName('android')
-    android.buildTypes.getByName('debug').applicationIdSuffix = '.isolatedtest'
-}

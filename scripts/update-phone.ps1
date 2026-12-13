@@ -3,7 +3,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$package = 'com.mraulio.gbcameramanager.isolatedtest'
+$package = 'com.mraulio.gbcameramanager'
 $root = Split-Path -Parent $PSScriptRoot
 
 if (-not $env:JAVA_HOME) {
@@ -49,7 +49,7 @@ if ($installed -notcontains "package:$package") {
 Write-Host "Building $package for $Device..."
 Push-Location $root
 try {
-    & (Join-Path $root 'gradlew.bat') -I (Join-Path $PSScriptRoot 'isolated-debug.gradle') ':app:assembleDebug'
+    & (Join-Path $root 'gradlew.bat') ':app:assembleDebug'
     if ($LASTEXITCODE -ne 0) { throw 'Build failed; the installed app was not changed.' }
 } finally {
     Pop-Location

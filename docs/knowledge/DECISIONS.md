@@ -58,14 +58,30 @@ not a FlashGBX citation. Confidence: verified (app behavior) / hypothesis
 **Evidence:** `GBFlashProtocol.java`; `context/FlashGBX-master/FlashGBX/hw_GBFlash.py`,
 `FlashGBX_GUI.py` (LimitBaudRate default).
 
-## 6. Debug builds use an isolated application id
+## 6. Debug builds use an isolated application id (SUPERSEDED 2026-12-14)
 
-**Decision:** debug builds installed on the owner's phone use the
+**Decision (2026-12-14, owner's explicit requirement):** ONE app only.
+Debug builds are installed on the owner's phone under the plain application id
+`com.mraulio.gbcameramanager` and updated in place with `adb install -r`
+(never uninstalled). Installing the app under any other application id on the
+owner's device is forbidden. `scripts/isolated-debug.gradle` and the
+`.isolatedtest` suffix were removed on 2026-12-14 after the isolated copy left
+two app icons on the owner's device; `scripts/update-phone.ps1`,
+`scripts/adb-test.ps1`, `scripts/run-ui-tests.ps1`, `scripts/run-ui-crawler.ps1`
+and `scripts/panorama_lab.py` now target `com.mraulio.gbcameramanager`.
+**Why:** the owner rejected the duplicate app icon created by the parallel
+install. Instrumented tests and the crawler now run against the app holding the
+real gallery data, so test runs must be checked for data mutations first
+(see AGENTS.md §6).
+**Evidence:** `scripts/update-phone.ps1`, `AGENTS.md` §6.
+
+<details><summary>Superseded decision (2026-12-13, historical)</summary>
+
+Debug builds installed on the owner's phone used the
 `com.mraulio.gbcameramanager.isolatedtest` suffix (`scripts/isolated-debug.gradle`)
-and are updated in place with `adb install -r` (never uninstalled).
-**Why:** parallel install protects release data while keeping a fast,
-data-preserving debug loop.
-**Evidence:** `scripts/adb-test.ps1`, `scripts/update-phone.ps1`.
+and were updated in place with `adb install -r` (never uninstalled), to protect
+release data while keeping a fast, data-preserving debug loop.
+</details>
 
 ## 7. Diagnostics are manual and sanitized
 

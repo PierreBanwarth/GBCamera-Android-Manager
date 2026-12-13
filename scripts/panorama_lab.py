@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 
-PACKAGE_DEFAULT = "com.mraulio.gbcameramanager.isolatedtest"
+PACKAGE_DEFAULT = "com.mraulio.gbcameramanager"
 CAMERA_WIDTH = 160
 CAMERA_HEIGHT = 144
 CORE_LEFT = 16

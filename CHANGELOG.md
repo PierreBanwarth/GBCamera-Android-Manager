@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- Single-app deployment: the development scripts (`update-phone.ps1`, `adb-test.ps1`, `run-ui-tests.ps1`, `run-ui-crawler.ps1`, `panorama_lab.py`) now target the plain application id `com.mraulio.gbcameramanager`, and the isolated `.isolatedtest` build mechanism was removed. Device updates stay in-place (`adb install -r`, data preserved); installing the app under a second application id is no longer supported.
+
 ### Added
 - The crash report share now attaches the full application log: when a saved crash is shared from the start-up dialog, the complete rotating log (rotated .1 plus current capture, the same export as the Settings "share logs" button) is exported off the UI thread and joined to the email as an attachment; the in-text 200-line tail stays as a fallback when the export fails.
 - Actionable onboarding for reader compatibility issues: when the live camera cannot run on the connected reader (LK firmware older than L16, GBxCart RW without a connected CLK pin, GB Operator firmware without the SDK camera commands), the USB log shows a localized message naming the detected detail and the fix (flash LK firmware, check the CLK connection, update with the Epilogue Playback app) instead of a raw protocol error; the manual Retry button stays and no automatic retry loop runs on a hard incompatibility. A Joey Jr that answers nothing to the LK firmware query now gets a hint pointing to Lesserkuma's LK firmware. Classification is unit-tested (CameraCompatibilityTest). Strings translated in fr, es, de, pt-rBR, ca.

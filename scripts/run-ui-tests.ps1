@@ -18,7 +18,7 @@ param(
 # the whole suite), so a single test round-trip takes seconds instead of minutes.
 
 $ErrorActionPreference = 'Stop'
-$appPackage = 'com.mraulio.gbcameramanager.isolatedtest'
+$appPackage = 'com.mraulio.gbcameramanager'
 $testPackage = "${appPackage}.test"
 $root = Split-Path -Parent $PSScriptRoot
 
@@ -66,10 +66,10 @@ if ($needBuild) {
     if (-not $env:JAVA_HOME -or -not (Test-Path -LiteralPath (Join-Path $env:JAVA_HOME 'bin\java.exe') -PathType Leaf)) {
         throw 'Set JAVA_HOME to a Java 17 installation.'
     }
-    Write-Host 'Building app + androidTest APKs (isolated debug)...'
+    Write-Host 'Building app + androidTest APKs (debug)...'
     Push-Location $root
     try {
-        & (Join-Path $root 'gradlew.bat') -I (Join-Path $PSScriptRoot 'isolated-debug.gradle') ':app:assembleDebug' ':app:assembleDebugAndroidTest'
+        & (Join-Path $root 'gradlew.bat') ':app:assembleDebug' ':app:assembleDebugAndroidTest'
         if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     } finally {
         Pop-Location

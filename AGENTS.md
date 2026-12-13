@@ -24,13 +24,13 @@ Facts about hardware and USB protocols carry an explicit confidence level — se
 | Language | Java (source/target compatibility Java 17) |
 | Build | Gradle 9.4.1 (wrapper), Android Gradle Plugin 9.2.1 |
 | SDK | compileSdk 36, minSdk 23, targetSdk 35 |
-| Version | 1.5.8 (versionCode 35) — `gradle.properties` (`app.versionName`, `app.versionCode`) |
+| Version | 1.7.0 (versionCode 37) — `gradle.properties` (`app.versionName`, `app.versionCode`) |
 | CI JDK | Temurin 21 (`.github/workflows/android-release.yml`) |
 | Persistence | Room 2.5.0, database version 10 (`db/AppDatabase.java`), schemas in `app/schemas/` |
 | USB serial | `com.github.mik3y:usb-serial-for-android:3.10.0` (JitPack) |
 | UI | View binding, Material 1.10.0, Navigation 2.5.3, single activity (`MainActivity`) + fragments |
 | Tests | JUnit 4.13.2 (unit, `app/src/test`), Espresso/androidx.test (instrumented, `app/src/androidTest`) |
-| Package | `com.mraulio.gbcameramanager`; debug builds get `.isolatedtest` suffix when `scripts/isolated-debug.gradle` is applied |
+| Package | `com.mraulio.gbcameramanager` — exactly ONE app on the owner's device, see §6 |
 
 Key source roots (under `app/src/main/java/com/mraulio/gbcameramanager/`):
 
@@ -94,23 +94,39 @@ Key source roots (under `app/src/main/java/com/mraulio/gbcameramanager/`):
 
 ## 6. Device deployment (adb debugging)
 
-- The owner debugs on a Fairphone over **wireless adb**.
+- The owner debugs on a Fairphone over **wireless adb** (mDNS discovery via
+  `adb mdns services`, or `adb connect <ip:port>` with the address shown in the
+  phone's Wireless debugging screen; the port changes on every re-toggle).
+- **One app rule (owner's explicit requirement):** exactly ONE GBCamera app may
+  be installed on the owner's device, under `com.mraulio.gbcameramanager`.
+  NEVER install a build under a different applicationId on the owner's device —
+  no suffix builds, no clone packages, no "test copy". A second installed copy
+  (`com.mraulio.gbcameramanager.isolatedtest`) existed from 2026-12-13 to
+  2026-12-14 and the owner explicitly rejected it; `scripts/isolated-debug.gradle`
+  was deleted for that reason. Do not recreate it.
 - When installing a build on the device, **always update the existing app**:
   use `adb install -r <apk>` (never uninstall/reinstall, which wipes data).
-- Only target the relevant packages — the debug package is
-  `com.mraulio.gbcameramanager.isolatedtest` (see `scripts/isolated-debug.gradle`).
-  Do not reinstall or touch unrelated packages on the device.
+  `scripts/update-phone.ps1` builds, installs and checksum-verifies the single
+  package in one command.
+- Only target `com.mraulio.gbcameramanager` (and its `.test` instrumentation
+  package when running instrumented tests). Do not reinstall or touch unrelated
+  packages on the device.
 - Keep the debug loop fast and fluid: prefer `scripts/adb-test.ps1` (actions
   `start|live|usb|firmware|tap|report|logcat`, `-NoBuild` to skip build+install)
   and `scripts/update-phone.ps1` for data-preserving reinstalls.
 - For instrumented (UI) tests, prefer `scripts/run-ui-tests.ps1` over
   `connectedDebugAndroidTest`: it installs the app + test APKs once, then runs
   `am instrument -w -e class <Class>#<method>` directly on
-  `com.mraulio.gbcameramanager.isolatedtest.test`, so one test round-trip takes
+  `com.mraulio.gbcameramanager.test`, so one test round-trip takes
   seconds. Options: `-Class`, `-Method`, `-Device` (wireless serial), `-Build`
   (force rebuild), `-NoInstall`, `-List`. Screen-level tests live in
   `MainActivityNavigationInstrumentedTest` and drive `MainActivity` through the
   debug-only `gbcam.action` extra (never active in release builds).
+- Because there is only one installed app, instrumented tests, the UI crawler
+  and `panorama_lab.py` run against the app that holds the owner's REAL gallery
+  data. Before running any of them, check what the test mutates; never run a
+  test that creates or deletes media on the owner's device without asking, and
+  prefer the emulator for destructive test cases.
 
 ## 7. Documentation map
 

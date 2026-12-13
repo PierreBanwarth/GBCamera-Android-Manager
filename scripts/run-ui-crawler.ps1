@@ -11,7 +11,7 @@ param(
 # README-referenced documentation images (live-camera*.png) are preserved.
 
 $ErrorActionPreference = 'Stop'
-$appPackage = 'com.mraulio.gbcameramanager.isolatedtest'
+$appPackage = 'com.mraulio.gbcameramanager'
 $testPackage = "${appPackage}.test"
 $testClass = 'com.mraulio.gbcameramanager.UiCrawlerInstrumentedTest'
 $root = Split-Path -Parent $PSScriptRoot
@@ -31,7 +31,7 @@ if (-not $states) { throw "Device $Device is not connected and authorized." }
 if ($Build -or -not (Test-Path (Join-Path $root 'app\build\outputs\apk\debug'))) {
     Push-Location $root
     try {
-        & (Join-Path $root 'gradlew.bat') -I (Join-Path $PSScriptRoot 'isolated-debug.gradle') `
+        & (Join-Path $root 'gradlew.bat') `
             ':app:assembleDebug' ':app:assembleDebugAndroidTest'
         if ($LASTEXITCODE -ne 0) { throw 'Build failed.' }
     } finally { Pop-Location }

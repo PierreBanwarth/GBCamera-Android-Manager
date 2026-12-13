@@ -138,8 +138,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\update-phone.ps1
 ```
 
 - **Choose a device:** if more than one is connected, pass `-Device <adb serial>` from `adb devices`.
-- **What it updates:** the already installed, enabled `com.mraulio.gbcameramanager.isolatedtest` debug app only. It builds the current working tree and verifies the installed APK checksum.
-- **Safety:** it never uninstalls or installs a missing app. Keep the same debug keystore and version code; Android rejects incompatible updates. The original app, signed differently, is not modified.
+- **What it updates:** the already installed, enabled `com.mraulio.gbcameramanager` debug app only — the single GBCamera app on the device. It builds the current working tree and verifies the installed APK checksum.
+- **Safety:** it never uninstalls or installs a missing app. Keep the same debug keystore and version code; Android rejects incompatible updates. Never install the app under a second application id: the device must hold exactly one GBCamera app.
 
 An in-place update normally preserves app data, but it is not a backup: keep independent backups, particularly before database migrations, and avoid updating while a recording is in progress. This command is manual and does not watch files or automatically retry a failed update.
 

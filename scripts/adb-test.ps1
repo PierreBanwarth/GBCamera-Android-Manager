@@ -4,7 +4,7 @@ param(
     [string]$Action = 'start',
     # resource-id suffix to tap, e.g. btnFirmwareUpdateLive, btnGbxCartLiveCamera, button1 (dialog positive)
     [string]$TapId,
-    [string]$Package = 'com.mraulio.gbcameramanager.isolatedtest',
+    [string]$Package = 'com.mraulio.gbcameramanager',
     # skip the build + `adb install -r` (the installed app and its data are kept as-is)
     [switch]$NoBuild
 )
