@@ -2534,7 +2534,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             protected SaveImageAsyncTask doInBackground(Void... params) {
                 try {
-                    byte[] frame = Utils.ensureGbcImageHasBlackBorder(Arrays.copyOf(sourceFrame, sourceFrame.length));
+                    // Saved as captured: no default frame is added around live photos.
+                    byte[] frame = Arrays.copyOf(sourceFrame, sourceFrame.length);
                     GbcImage gbcImage = new GbcImage();
                     gbcImage.setPaletteId(palette.id);
                     gbcImage.setImageBytes(frame);
