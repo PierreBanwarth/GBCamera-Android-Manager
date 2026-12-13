@@ -1183,6 +1183,11 @@ public class Utils {
                 Environment.DIRECTORY_MOVIES + "/" + MAIN_FOLDER_NAME + "/", displayName, "video/mp4");
     }
 
+    public static SavedExportEntry saveLiveRawArchiveToDeviceGallery(Context context, InputStream input, String displayName) throws IOException {
+        return writeFileToSharedMedia(context, input, MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
+                Environment.DIRECTORY_MOVIES + "/" + MAIN_FOLDER_NAME + "/", displayName, "application/octet-stream");
+    }
+
     public static SavedExportEntry saveLiveFrameToDeviceGallery(Context context, InputStream input, String displayName) throws IOException {
         return writeFileToSharedMedia(context, input, MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY),
                 Environment.DIRECTORY_PICTURES + "/" + MAIN_FOLDER_NAME + "/", displayName, "image/png");

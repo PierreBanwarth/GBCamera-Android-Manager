@@ -16,7 +16,7 @@ The live camera works with the original Nintendo Game Boy Camera cartridge when 
 - **Work with hardware:** use GBxCart, [Arduino Printer Emulator](https://github.com/mofosyne/arduino-gameboy-printer-emulator), compatible serial readers and a Game Boy Printer.
 - **Extract a video image:** seek to a frame and save a PNG to the phone.
 
-Photos and live videos share one newest-first gallery grid. Video frames are encoded with the active palette; changing the palette of a saved video is not yet available. Extracted PNGs retain the encoded colors and are not editable Game Boy photos in the app.
+Photos and live videos share one newest-first gallery grid. Video frames are encoded with the active palette; when the optional raw-frame archive is enabled, a saved video can be re-encoded with another palette from the video editor. Extracted PNGs retain the encoded colors and are not editable Game Boy photos in the app.
 
 ## Getting started
 
@@ -186,7 +186,7 @@ Press the red shutter to start recording; press it again to stop and save the MP
 
 **Palette**
 
-Choose a four-color palette from the quick controls. The preview changes on the next captured frame; recorded frames use the palette active when each frame arrives. Saved MP4s cannot be recolored in place.
+Choose a four-color palette from the quick controls. The preview changes on the next captured frame; recorded frames use the palette active when each frame arrives. With **Archive raw frames** enabled in Settings, the recording also writes a `.gbcamraw` sidecar next to the MP4 (about 1.4 MB per 10 seconds) holding every 2-bit capture; the video editor then offers **Recolor with a palette** to re-encode the saved video with the chosen palette. Recordings without the sidecar cannot be recolored.
 
 **Photo shutter**
 
@@ -229,7 +229,7 @@ The camera source is 128 × 112 pixels with an 8:7 aspect ratio.
 
 - **Scaling:** choose the largest supported integer scale (4×, 2× or 1×). A device supporting 4× records 512 × 448 without a smoothing resize.
 - **Codec:** H.264 YUV 4:2:0 at a higher bitrate for pixel art. It is still lossy, not a copy of the original 2-bit data.
-- **Palette:** each frame uses the palette active at capture time. Palette changes affect later frames; saved MP4s cannot be recolored in place.
+- **Palette:** each frame uses the palette active at capture time. Palette changes affect later frames; with the raw-frame archive enabled, the video editor can re-encode a saved recording with another palette.
 
 ### Microphone gain
 

@@ -73,6 +73,12 @@
     <string name="live_video_frame_save">Save image</string>
     <string name="live_video_frame_saved">Image saved: %1$s</string>
     <string name="live_video_frame_error">Could not extract image: %1$s</string>
+    <string name="live_video_archive_raw">Archive raw frames (lets you re-encode a saved video with another palette)</string>
+    <string name="live_video_recolor">Recolor with a palette</string>
+    <string name="live_video_recolor_title">Choose a palette</string>
+    <string name="live_video_recolor_progress">Re-encoding video</string>
+    <string name="live_video_recolor_saved">Re-encoded video saved: %1$s</string>
+    <string name="live_video_recolor_error">Could not re-encode video: %1$s</string>
     <string name="live_videos_empty">No live videos found.</string>
     <string name="live_videos_load_error">Could not load videos: %1$s</string>
     <string name="live_videos_open_error">Could not open video: %1$s</string>

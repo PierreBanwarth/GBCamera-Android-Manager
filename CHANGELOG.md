@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Actionable onboarding for reader compatibility issues: when the live camera cannot run on the connected reader (LK firmware older than L16, GBxCart RW without a connected CLK pin, GB Operator firmware without the SDK camera commands), the USB log shows a localized message naming the detected detail and the fix (flash LK firmware, check the CLK connection, update with the Epilogue Playback app) instead of a raw protocol error; the manual Retry button stays and no automatic retry loop runs on a hard incompatibility. A Joey Jr that answers nothing to the LK firmware query now gets a hint pointing to Lesserkuma's LK firmware. Classification is unit-tested (CameraCompatibilityTest). Strings translated in fr, es, de, pt-rBR, ca.
+- Video recoloring from raw captures: Settings gains an optional "Archive raw frames" checkbox; when enabled, a recording writes a .gbcamraw sidecar next to the saved MP4 (every 2-bit capture with its timestamp, about 1.4 MB per 10 seconds). The video editor shows a "Recolor with a palette" action for videos that have a sidecar: pick a palette and the video is re-encoded from the archived 2-bit captures (every frame at its capture timestamp, no preview effects). The sidecar is deleted together with its video. Strings translated in fr (other locales fall back to English, as the existing video editor strings).
+
 ## v1.7.0 - 2026-12-13
 
 ### Added

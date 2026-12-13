@@ -9,13 +9,13 @@ import java.io.FileInputStream;
 import java.io.IOException;
 
 @UnstableApi
-final class LiveRawVideoRenderer {
+public final class LiveRawVideoRenderer {
     /** Re-render cadence for raw archives; recordings themselves keep every captured frame. */
     private static final int FPS = 30;
 
     private LiveRawVideoRenderer() {}
 
-    static void render(File archive, File output, GBxCartCommands.LivePalette palette) throws IOException {
+    public static void render(File archive, File output, GBxCartCommands.LivePalette palette) throws IOException {
         int width = GBxCartCommands.CAMERA_LIVE_FRAME_WIDTH;
         int height = GBxCartCommands.CAMERA_LIVE_FRAME_HEIGHT;
         byte[] raw = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];

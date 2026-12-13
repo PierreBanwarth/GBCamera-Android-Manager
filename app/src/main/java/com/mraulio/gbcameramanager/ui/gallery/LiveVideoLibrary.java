@@ -8,6 +8,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.provider.MediaStore;
+import android.util.Log;
 
 import androidx.core.content.FileProvider;
 import androidx.documentfile.provider.DocumentFile;
@@ -31,6 +32,7 @@ public final class LiveVideoLibrary {
     private static final String LEGACY_PATH = Environment.DIRECTORY_DOWNLOADS + "/GBCamera Manager/Images/";
     private static final String MIGRATED = "migrated";
     private static final String DELETED = "deleted_names";
+    private static final String RAW_SUFFIX = ".gbcamraw";
 
     public static final class Video {
         public final String name;
@@ -118,6 +120,50 @@ public final class LiveVideoLibrary {
         return name != null && name.contains(PREFIX) && name.endsWith(".mp4");
     }
 
+    /** Sidecar file name holding the raw 2-bit captures of a saved live video, or null. */
+    static String rawArchiveNameFor(String videoName) {
+        if (videoName == null || !videoName.endsWith(".mp4")) return null;
+        return videoName.substring(0, videoName.length() - 4) + RAW_SUFFIX;
+    }
+
+    /** Finds the raw archive of a live video in the primary Movies folder, or null. */
+    public static synchronized Uri findRawArchive(Context context, String videoName) {
+        String name = rawArchiveNameFor(videoName);
+        if (name == null) return null;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            Uri collection = MediaStore.Files.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+            String selection = MediaStore.Files.FileColumns.DISPLAY_NAME + "=? AND "
+                    + MediaStore.Files.FileColumns.RELATIVE_PATH + "=? AND "
+                    + MediaStore.Files.FileColumns.IS_PENDING + "=0";
+            try (Cursor cursor = context.getContentResolver().query(collection,
+                    new String[]{MediaStore.Files.FileColumns._ID}, selection,
+                    new String[]{name, MOVIES_PATH}, null)) {
+                if (cursor != null && cursor.moveToFirst()) {
+                    return ContentUris.withAppendedId(collection, cursor.getLong(0));
+                }
+            } catch (RuntimeException error) {
+                return null;
+            }
+            return null;
+        }
+        File directory = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+        File file = directory == null ? null : new File(directory, name);
+        if (file != null && file.isFile()) {
+            return FileProvider.getUriForFile(context, context.getPackageName() + ".fileprovider", file);
+        }
+        return null;
+    }
+
+    private static void deleteRawArchive(Context context, String videoName) {
+        Uri rawArchive = findRawArchive(context, videoName);
+        if (rawArchive == null) return;
+        try {
+            context.getContentResolver().delete(rawArchive, null, null);
+        } catch (RuntimeException error) {
+            Log.w("LiveVideoLibrary", "Could not delete the raw archive of " + videoName, error);
+        }
+    }
+
     static synchronized void setDeleted(Context context, String name, boolean deleted) throws IOException {
         SharedPreferences preferences = context.getSharedPreferences("live_video_library", Context.MODE_PRIVATE);
         Set<String> names = new HashSet<>(preferences.getStringSet(DELETED, Collections.emptySet()));
@@ -142,5 +188,6 @@ public final class LiveVideoLibrary {
             }
             throw error;
         }
+        deleteRawArchive(context, video.name);
     }
 }

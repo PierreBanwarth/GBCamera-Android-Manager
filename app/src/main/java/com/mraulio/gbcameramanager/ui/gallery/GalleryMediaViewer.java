@@ -13,6 +13,8 @@ import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
 import android.media.MediaPlayer;
 import android.media.PlaybackParams;
+import android.os.Build;
+import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -35,15 +37,25 @@ import androidx.media3.common.util.UnstableApi;
 import com.canhub.cropper.CropImageView;
 import com.google.android.material.slider.RangeSlider;
 import com.mraulio.gbcameramanager.R;
+import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
+import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
+import com.mraulio.gbcameramanager.gbxcart.LiveRawVideoRenderer;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.Utils;
 
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.io.IOException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 import static android.view.View.GONE;
 import static android.view.View.VISIBLE;
@@ -75,6 +87,7 @@ final class GalleryMediaViewer {
     private final ViewGroup photoTools;
     private final View mediaActions;
     private final View extractButton;
+    private final View recolorButton;
     private final View playButton;
     private final View editButton;
     private final View shareButton;
@@ -134,6 +147,8 @@ final class GalleryMediaViewer {
         photoTools = root.findViewById(R.id.galleryViewerPhotoTools);
         mediaActions = root.findViewById(R.id.galleryViewerMediaActions);
         extractButton = root.findViewById(R.id.btnGalleryVideoExtract);
+        recolorButton = root.findViewById(R.id.btnGalleryVideoRecolor);
+        recolorButton.setOnClickListener(view -> showRecolorDialog());
         playButton = root.findViewById(R.id.btnGalleryPlayVideo);
         editButton = root.findViewById(R.id.btnGalleryViewerEdit);
         shareButton = root.findViewById(R.id.btnGalleryViewerShare);
@@ -487,6 +502,8 @@ final class GalleryMediaViewer {
             videoEditor.setVisibility(VISIBLE);
             videoView.requestFocus();
             videoController.show(0);
+            recolorButton.setVisibility(GONE);
+            checkRawArchive(item);
         } else if (imageView.getVisibility() != VISIBLE) {
             return;
         } else if (item.isPanoramaImage()) {
@@ -563,6 +580,145 @@ final class GalleryMediaViewer {
         titleView.setText(activity.getString(R.string.gallery_viewer_position,
                 currentIndex + 1, items.size(), name == null ? "" : name));
         return true;
+    }
+
+    /** Shows the recolor action only when the video has a raw capture archive. */
+    private void checkRawArchive(GalleryTimeline.Item item) {
+        Context appContext = activity.getApplicationContext();
+        int generation = renderGeneration;
+        new AppTask<Void, Void, Uri>() {
+            @Override
+            protected Uri doInBackground(Void... params) {
+                return LiveVideoLibrary.findRawArchive(appContext, item.video.name);
+            }
+
+            @Override
+            protected void onPostExecute(Uri uri) {
+                if (!editing || root.getVisibility() != VISIBLE || generation != renderGeneration) return;
+                if (currentItem() != item || uri == null) return;
+                recolorButton.setVisibility(VISIBLE);
+            }
+
+            @Override
+            protected void onError(Throwable error) {
+                Log.w("GalleryMediaViewer", "Could not look up the raw archive of " + item.video.name, error);
+            }
+        }.execute();
+    }
+
+    private void showRecolorDialog() {
+        GalleryTimeline.Item item = currentItem();
+        if (busy || item == null || !item.isVideo()) return;
+        Utils.sortPalettes();
+        List<GbcPalette> palettes = new ArrayList<>(Utils.sortedPalettes);
+        if (palettes.isEmpty()) {
+            Utils.toast(activity, activity.getString(R.string.live_camera_no_palettes));
+            return;
+        }
+        String[] names = new String[palettes.size()];
+        for (int index = 0; index < palettes.size(); index++) {
+            String name = palettes.get(index).getPaletteName();
+            names[index] = name == null || name.isEmpty()
+                    ? palettes.get(index).getPaletteId() : name;
+        }
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.live_video_recolor_title)
+                .setItems(names, (dialog, which) -> startRecolor(item, palettes.get(which)))
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void startRecolor(GalleryTimeline.Item item, GbcPalette palette) {
+        videoRestorePositionMs = videoView.getCurrentPosition();
+        videoView.stopPlayback();
+        videoPlayer = null;
+        if (videoController != null) videoController.hide();
+        busy = true;
+        videoEditor.setVisibility(GONE);
+        progressBar.setVisibility(VISIBLE);
+        titleView.setText(R.string.live_video_recolor_progress);
+        titleView.setVisibility(VISIBLE);
+        Context appContext = activity.getApplicationContext();
+        GBxCartCommands.LivePalette livePalette =
+                new GBxCartCommands.LivePalette(palette.getPaletteId(), palette.getPaletteColorsInt());
+        int generation = renderGeneration;
+        new AppTask<Void, Void, String>() {
+            @Override
+            protected String doInBackground(Void... params) {
+                File archive = null;
+                File output = null;
+                try {
+                    archive = File.createTempFile("gbcamera-raw-", ".gbcamraw", appContext.getCacheDir());
+                    try (InputStream input = appContext.getContentResolver()
+                            .openInputStream(LiveVideoLibrary.findRawArchive(appContext, item.video.name));
+                         FileOutputStream copy = new FileOutputStream(archive)) {
+                        if (input == null) throw new IOException("Raw archive is unavailable");
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        while ((count = input.read(buffer)) != -1) copy.write(buffer, 0, count);
+                    }
+                    output = File.createTempFile("gbcamera-recolor-", ".mp4", appContext.getCacheDir());
+                    LiveRawVideoRenderer.render(archive, output, livePalette);
+                    String name = "GBCamera_Live_" + new SimpleDateFormat("yyyyMMdd_HHmmss", Locale.ROOT)
+                            .format(new Date()) + "_recolor_" + UUID.randomUUID().toString()
+                            .substring(0, 8) + ".mp4";
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        try (FileInputStream saved = new FileInputStream(output)) {
+                            Utils.saveLiveVideoToDeviceGallery(appContext, saved, name);
+                        }
+                        return Environment.DIRECTORY_MOVIES + "/GBCamera Manager/" + name;
+                    }
+                    File directory = appContext.getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+                    if (directory == null || (!directory.isDirectory() && !directory.mkdirs())) {
+                        throw new IOException("Video directory is unavailable");
+                    }
+                    File destination = new File(directory, name);
+                    try (FileInputStream saved = new FileInputStream(output);
+                         FileOutputStream export = new FileOutputStream(destination)) {
+                        byte[] buffer = new byte[8192];
+                        int count;
+                        while ((count = saved.read(buffer)) != -1) export.write(buffer, 0, count);
+                    }
+                    return destination.getAbsolutePath();
+                } catch (IOException error) {
+                    throw new IllegalStateException(error);
+                } finally {
+                    if (archive != null && !archive.delete()) {
+                        Log.w("GalleryMediaViewer", "Could not delete temporary raw archive " + archive);
+                    }
+                    if (output != null && !output.delete()) {
+                        Log.w("GalleryMediaViewer", "Could not delete temporary video " + output);
+                    }
+                }
+            }
+
+            @Override
+            protected void onPostExecute(String location) {
+                busy = false;
+                if (root.getVisibility() != VISIBLE || generation != renderGeneration) return;
+                progressBar.setVisibility(GONE);
+                titleView.setVisibility(GONE);
+                appContext.sendBroadcast(new Intent(LiveCameraRecording.ACTION_VIDEO_SAVED)
+                        .setPackage(appContext.getPackageName()));
+                Utils.toast(activity, activity.getString(R.string.live_video_recolor_saved, location));
+                closeEditor();
+            }
+
+            @Override
+            protected void onError(Throwable error) {
+                busy = false;
+                Log.e("GalleryMediaViewer", "Video recolor failed", error);
+                if (root.getVisibility() != VISIBLE || generation != renderGeneration) return;
+                progressBar.setVisibility(GONE);
+                titleView.setVisibility(GONE);
+                titleView.setText(R.string.gallery_viewer_edit);
+                videoEditor.setVisibility(VISIBLE);
+                showVideo(item.video, generation);
+                Throwable cause = error.getCause() == null ? error : error.getCause();
+                Utils.toast(activity, activity.getString(R.string.live_video_recolor_error,
+                        cause.getMessage() == null ? cause.getClass().getSimpleName() : cause.getMessage()));
+            }
+        }.execute();
     }
 
     private int trimStartMs() {

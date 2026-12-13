@@ -58,6 +58,12 @@
     <string name="live_video_frame_save">Enregistrer l’image</string>
     <string name="live_video_frame_saved">Image enregistrée : %1$s</string>
     <string name="live_video_frame_error">Impossible d’extraire l’image : %1$s</string>
+    <string name="live_video_archive_raw">Archiver les frames brutes (permet de ré-encoder une vidéo sauvegardée avec une autre palette)</string>
+    <string name="live_video_recolor">Recolorier avec une palette</string>
+    <string name="live_video_recolor_title">Choisir une palette</string>
+    <string name="live_video_recolor_progress">Ré-encodage de la vidéo</string>
+    <string name="live_video_recolor_saved">Vidéo ré-encodée sauvegardée : %1$s</string>
+    <string name="live_video_recolor_error">Impossible de ré-encoder la vidéo : %1$s</string>
     <string name="gallery_viewer_grid">Grille</string>
     <string name="gallery_navigation">Ouvrir la navigation</string>
     <string name="gallery_tools">Outils de la galerie</string>

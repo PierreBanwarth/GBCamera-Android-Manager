@@ -51,9 +51,13 @@ public final class LiveCameraRecording {
         Thread audioThread;
         long firstFrameUs;
         final boolean microphone;
+        final boolean archiveRaw;
+        LiveRawArchive.Writer archive;
+        File archiveFile;
 
-        Session(boolean microphone) {
+        Session(boolean microphone, boolean archiveRaw) {
             this.microphone = microphone;
+            this.archiveRaw = archiveRaw;
         }
     }
 
@@ -77,12 +81,16 @@ public final class LiveCameraRecording {
     }
 
     public synchronized boolean start() {
-        return start(false);
+        return start(false, false);
     }
 
     public synchronized boolean start(boolean microphone) {
+        return start(microphone, false);
+    }
+
+    public synchronized boolean start(boolean microphone, boolean archiveRaw) {
         if (session != null) return false;
-        Session current = new Session(microphone);
+        Session current = new Session(microphone, archiveRaw);
         session = current;
         new Thread(() -> runEncoder(current), "gbcamera-video-encoder").start();
         return true;
@@ -210,6 +218,9 @@ public final class LiveCameraRecording {
                     next = current.frames.poll();
                 }
                 if (next == null) break;
+                if (current.archiveRaw && next.raw != null) {
+                    archiveFrame(current, next, next.captureTimeUs - firstUs);
+                }
                 int width = next.bitmap != null ? next.bitmap.getWidth() : GBxCartCommands.CAMERA_LIVE_FRAME_WIDTH;
                 int height = next.bitmap != null ? next.bitmap.getHeight() : GBxCartCommands.CAMERA_LIVE_FRAME_HEIGHT;
                 if (output == null) {
@@ -232,6 +243,36 @@ public final class LiveCameraRecording {
         } finally {
             if (output != null) output.recycle();
         }
+    }
+
+    /** Archives the raw 2-bit captures next to the recording so it can be re-encoded with another palette. */
+    private void archiveFrame(Session current, Frame frame, long relativeTimeUs) {
+        try {
+            if (current.archive == null) {
+                current.archiveFile = File.createTempFile("gbcamera-live-", ".gbcamraw", context.getCacheDir());
+                // Recordings never bake the live-view effects in, so the archive re-renders without them.
+                current.archive = new LiveRawArchive.Writer(new FileOutputStream(current.archiveFile),
+                        new LiveEffect(LiveEffect.Mode.NONE, 0));
+            }
+            current.archive.addFrame(relativeTimeUs, frame.raw);
+        } catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Could not archive raw frames for recoloring", e);
+            closeArchive(current);
+            if (current.archiveFile != null && !current.archiveFile.delete()) {
+                Log.w(TAG, "Could not delete incomplete raw archive " + current.archiveFile);
+            }
+            current.archiveFile = null;
+        }
+    }
+
+    private void closeArchive(Session current) {
+        if (current.archive == null) return;
+        try {
+            current.archive.close();
+        } catch (IOException e) {
+            Log.w(TAG, "Could not close the raw frame archive", e);
+        }
+        current.archive = null;
     }
 
     private void startAudio(Session current) throws IOException {
@@ -262,6 +303,17 @@ public final class LiveCameraRecording {
         try {
             if (failure != null) throw failure;
             if (current.encoder == null) throw new IOException("No frames were captured");
+            if (current.archive != null) {
+                try {
+                    if (current.stopUs != Long.MAX_VALUE) {
+                        current.archive.finish(current.stopUs - current.firstFrameUs);
+                    }
+                } catch (IOException | RuntimeException e) {
+                    Log.w(TAG, "Could not finish the raw frame archive", e);
+                } finally {
+                    closeArchive(current);
+                }
+            }
             try (LiveVideoEncoder encoder = current.encoder) {
                 current.encoder = null;
                 encoder.finish();
@@ -284,6 +336,13 @@ public final class LiveCameraRecording {
                     + "_" + UUID.randomUUID().toString().substring(0, 8) + ".mp4";
                 name = CaptureSessionManager.prefixActiveFileName(context, name);
             location = saveVideo(current.temporaryFile, name);
+            if (current.archiveFile != null && current.archiveFile.isFile() && name.endsWith(".mp4")) {
+                try {
+                    saveRawArchive(current.archiveFile, name.substring(0, name.length() - 4) + ".gbcamraw");
+                } catch (IOException | RuntimeException e) {
+                    Log.w(TAG, "Could not save the raw frame archive; the video is kept", e);
+                }
+            }
         } catch (Exception e) {
             failure = encoded ? new IOException("Could not export video; temporary copy: "
                     + current.temporaryFile.getAbsolutePath() + "\n" + e.getMessage(), e) : e;
@@ -305,6 +364,11 @@ public final class LiveCameraRecording {
             if (current.audioFile != null && current.audioFile.exists() && !current.audioFile.delete()) {
                 Log.w(TAG, "Could not delete temporary microphone recording " + current.audioFile);
             }
+            closeArchive(current);
+            if (current.archiveFile != null && current.archiveFile.exists() && !current.archiveFile.delete()) {
+                Log.w(TAG, "Could not delete temporary raw archive " + current.archiveFile);
+            }
+            current.archiveFile = null;
             synchronized (this) {
                 if (session == current) session = null;
             }
@@ -352,5 +416,31 @@ public final class LiveCameraRecording {
             throw e;
         }
         return destination.getAbsolutePath();
+    }
+
+    /** Best-effort sidecar holding the raw 2-bit captures of the recording just saved. */
+    private void saveRawArchive(File source, String name) throws IOException {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try (FileInputStream input = new FileInputStream(source)) {
+                Utils.saveLiveRawArchiveToDeviceGallery(context, input, name);
+            }
+            return;
+        }
+        File directory = context.getExternalFilesDir(Environment.DIRECTORY_MOVIES);
+        if (directory == null || (!directory.isDirectory() && !directory.mkdirs())) {
+            throw new IOException("Could not access video export directory");
+        }
+        File destination = new File(directory, name);
+        try (FileInputStream input = new FileInputStream(source);
+             FileOutputStream output = new FileOutputStream(destination)) {
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
+        } catch (IOException | RuntimeException e) {
+            if (destination.exists() && !destination.delete()) {
+                Log.w(TAG, "Could not delete incomplete raw archive " + destination);
+            }
+            throw e;
+        }
     }
 }

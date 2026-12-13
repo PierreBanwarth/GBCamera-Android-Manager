@@ -217,6 +217,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     CheckBox cbGbxCartLiveCameraAuto;
     ImageButton btnGbxCartLiveAuto;
     CheckBox cbLiveVideoMicrophone;
+    CheckBox cbLiveVideoArchiveRaw;
     RadioGroup liveEffectMode;
     SeekBar liveEffectStrength;
     TextView liveEffectStrengthLabel;
@@ -2269,7 +2270,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void startGbxCartRecording() {
         if (gbxCartLiveCameraTask != null && gbxCartLiveCameraRecording != null
-                && gbxCartLiveCameraRecording.start(cbLiveVideoMicrophone.isChecked())) {
+                && gbxCartLiveCameraRecording.start(cbLiveVideoMicrophone.isChecked(),
+                        cbLiveVideoArchiveRaw != null && cbLiveVideoArchiveRaw.isChecked())) {
             gbxCartRecordingActive = true;
             setRecordingButtonState(R.string.live_video_stop, true);
         }
@@ -2392,6 +2394,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         cbLiveVideoMicrophone.setChecked(livePreferences.values().getBoolean("microphone", false));
         cbLiveVideoMicrophone.setOnCheckedChangeListener((button, checked) ->
                 livePreferences.values().edit().putBoolean("microphone", checked).apply());
+        cbLiveVideoArchiveRaw = view.findViewById(R.id.cbLiveVideoArchiveRaw);
+        cbLiveVideoArchiveRaw.setChecked(livePreferences.values().getBoolean("archive_raw", false));
+        cbLiveVideoArchiveRaw.setOnCheckedChangeListener((button, checked) ->
+                livePreferences.values().edit().putBoolean("archive_raw", checked).apply());
         cbGbxCartLiveCameraAuto.setChecked(livePreferences.values().getBoolean("auto", false));
         cbGbxCartLiveCameraExposureSnap.setChecked(livePreferences.values().getBoolean("snap", true));
         liveEffectStrength.setProgress(liveEffect.strength);
