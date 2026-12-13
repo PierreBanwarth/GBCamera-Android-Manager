@@ -33,6 +33,7 @@ import com.mraulio.gbcameramanager.utils.AppFileLogger;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.CrashReportStore;
 import android.os.Build;
+import android.util.Log;
 import android.os.Bundle;
 import android.os.LocaleList;
 import android.view.Menu;
@@ -82,6 +83,8 @@ import com.mraulio.gbcameramanager.ui.importFile.JsonReader;
 import com.mraulio.gbcameramanager.ui.usbserial.CameraUsbDevices;
 
 import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.util.List;
@@ -137,10 +140,27 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         builder.setPositiveButton(R.string.crash_report_share, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
-                CrashReportStore.clear(MainActivity.this);
-                startActivity(Intent.createChooser(
-                        CrashReportStore.shareIntent(MainActivity.this, report),
-                        getString(R.string.crash_report_share)));
+                final Context context = MainActivity.this;
+                CrashReportStore.clear(context);
+                // The full log (rotated and current capture) is exported off the UI thread;
+                // a failure keeps the text-only report.
+                new AppTask<Void, Void, Intent>() {
+                    @Override
+                    protected Intent doInBackground(Void... params) {
+                        File logExport = null;
+                        try {
+                            logExport = AppFileLogger.exportForSharing(context);
+                        } catch (IOException | RuntimeException e) {
+                            Log.w("MainActivity", "Could not export the application log for the crash report", e);
+                        }
+                        return CrashReportStore.shareIntent(context, report, logExport);
+                    }
+
+                    @Override
+                    protected void onPostExecute(Intent intent) {
+                        startActivity(Intent.createChooser(intent, getString(R.string.crash_report_share)));
+                    }
+                }.execute();
             }
         });
         builder.setNegativeButton(R.string.crash_report_discard, new DialogInterface.OnClickListener() {

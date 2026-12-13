@@ -1,9 +1,13 @@
 package com.mraulio.gbcameramanager.utils;
 
+import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.util.Log;
+
+import androidx.core.content.FileProvider;
 
 import java.io.BufferedReader;
 import java.io.File;
@@ -81,12 +85,24 @@ public final class CrashReportStore {
         return truncate(report, DIALOG_CHARS);
     }
 
-    /** Builds a text/plain ACTION_SEND intent carrying the trace and the app log tail. */
-    public static Intent shareIntent(Context context, String report) {
+    /**
+     * Builds a text/plain ACTION_SEND intent carrying the trace and the app log tail,
+     * with the full application log (rotated and current capture) attached when available.
+     */
+    public static Intent shareIntent(Context context, String report, File logExport) {
         Intent send = new Intent(Intent.ACTION_SEND);
         send.setType("text/plain");
         send.putExtra(Intent.EXTRA_SUBJECT, "[GBCamera] Crash report");
-        send.putExtra(Intent.EXTRA_TEXT, report + "\n\n" + appLogTail(context));
+        String text = report + "\n\n" + appLogTail(context);
+        if (logExport != null && logExport.isFile()) {
+            text += "\nFull application log attached: " + logExport.getName() + "\n";
+            Uri logUri = FileProvider.getUriForFile(context,
+                    context.getPackageName() + ".fileprovider", logExport);
+            send.putExtra(Intent.EXTRA_STREAM, logUri);
+            send.setClipData(ClipData.newUri(context.getContentResolver(), logExport.getName(), logUri));
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        }
+        send.putExtra(Intent.EXTRA_TEXT, text);
         return send;
     }
 
