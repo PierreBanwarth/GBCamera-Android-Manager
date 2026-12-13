@@ -14,7 +14,6 @@ import android.util.Log;
 
 import com.mraulio.gbcameramanager.utils.Utils;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
-
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -35,8 +34,6 @@ public final class LiveCameraRecording {
 
     private static final String TAG = "LiveCameraRecording";
     private static final int FRAME_QUEUE_CAPACITY = 16;
-    private static final int OUTPUT_FPS = 15;
-    private static final long MAX_ENCODER_LAG_US = 2_000_000;
     private final Context context;
     private final Listener listener;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
@@ -45,7 +42,6 @@ public final class LiveCameraRecording {
     private static final class Session {
         final long startUs = SystemClock.elapsedRealtimeNanos() / 1000;
         final Queue<Frame> frames = new ArrayDeque<>();
-        final LiveEffect effect;
         volatile long stopUs = Long.MAX_VALUE;
         volatile Exception failure;
         LiveVideoEncoder encoder;
@@ -56,8 +52,7 @@ public final class LiveCameraRecording {
         long firstFrameUs;
         final boolean microphone;
 
-        Session(LiveEffect effect, boolean microphone) {
-            this.effect = effect;
+        Session(boolean microphone) {
             this.microphone = microphone;
         }
     }
@@ -85,18 +80,9 @@ public final class LiveCameraRecording {
         return start(false);
     }
 
-    public synchronized boolean start(boolean blend) {
-        return start(new LiveEffect(blend ? LiveEffect.Mode.FADE : LiveEffect.Mode.NONE, 50));
-    }
-
-    public synchronized boolean start(LiveEffect effect) {
-        return start(effect, false);
-    }
-
-    public synchronized boolean start(LiveEffect effect, boolean microphone) {
-        if (effect == null) throw new IllegalArgumentException("Effect is required");
+    public synchronized boolean start(boolean microphone) {
         if (session != null) return false;
-        Session current = new Session(effect, microphone);
+        Session current = new Session(microphone);
         session = current;
         new Thread(() -> runEncoder(current), "gbcamera-video-encoder").start();
         return true;
@@ -162,7 +148,6 @@ public final class LiveCameraRecording {
 
     private void runEncoder(Session current) {
         Exception failure = null;
-        Bitmap output = null;
         try {
             Frame first;
             synchronized (this) {
@@ -174,78 +159,9 @@ public final class LiveCameraRecording {
             long firstUs = first.captureTimeUs;
             current.firstFrameUs = firstUs;
             if (current.microphone) startAudio(current);
-            if (current.effect.mode == LiveEffect.Mode.NONE) {
-                encodeEveryFrame(current, firstUs);
-                return;
-            }
-            long index = 0;
-            long transitionUs = firstUs;
-            int[] from = null;
-            int[] target = null;
-            int[] mixed = null;
-            TemporalTrail trail = null;
-            while (true) {
-                long tickUs = TemporalBlend.timestamp(firstUs, index, OUTPUT_FPS);
-                Frame next;
-                synchronized (this) {
-                    while (current.failure == null && current.stopUs == Long.MAX_VALUE) {
-                        long remainingUs = tickUs - SystemClock.elapsedRealtimeNanos() / 1000;
-                        if (remainingUs <= 0) break;
-                        wait(Math.max(1, (remainingUs + 999) / 1000));
-                    }
-                    if (current.failure != null) throw current.failure;
-                    if (tickUs >= current.stopUs) break;
-                    if (SystemClock.elapsedRealtimeNanos() / 1000 - tickUs > MAX_ENCODER_LAG_US) {
-                        throw new IOException("Video encoder fell too far behind real time");
-                    }
-                    next = current.frames.peek();
-                    if (next != null && next.captureTimeUs <= tickUs) current.frames.remove();
-                    else next = null;
-                }
-                while (next != null) {
-                    int width = next.bitmap != null ? next.bitmap.getWidth() : GBxCartCommands.CAMERA_LIVE_FRAME_WIDTH;
-                    int height = next.bitmap != null ? next.bitmap.getHeight() : GBxCartCommands.CAMERA_LIVE_FRAME_HEIGHT;
-                    if (output == null) {
-                        output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-                        from = new int[width * height];
-                        target = new int[width * height];
-                        mixed = new int[width * height];
-                        readPixels(next, target, width, height);
-                        if (current.effect.mode == LiveEffect.Mode.TRAIL) {
-                            trail = new TemporalTrail(target.length);
-                            trail.add(target, next.captureTimeUs);
-                            trail.render(target, current.effect.strength);
-                        }
-                        System.arraycopy(target, 0, from, 0, target.length);
-                        current.temporaryFile = File.createTempFile("gbcamera-live-", ".mp4", context.getCacheDir());
-                        current.encoder = new LiveVideoEncoder(current.temporaryFile, width, height);
-                    } else {
-                        if (width != output.getWidth() || height != output.getHeight()) {
-                            throw new IOException("Live camera frame size changed during recording");
-                        }
-                        TemporalBlend.blend(from, target, mixed, next.captureTimeUs - transitionUs,
-                                current.effect.mode == LiveEffect.Mode.FADE);
-                        System.arraycopy(mixed, 0, from, 0, mixed.length);
-                        readPixels(next, target, width, height);
-                        if (trail != null) {
-                            trail.add(target, next.captureTimeUs);
-                            trail.render(target, current.effect.strength);
-                        }
-                        transitionUs = next.captureTimeUs;
-                    }
-                    synchronized (this) {
-                        next = current.frames.peek();
-                        if (next != null && next.captureTimeUs <= tickUs) current.frames.remove();
-                        else next = null;
-                    }
-                }
-                if (output == null) throw new IOException("No frames were captured");
-                TemporalBlend.blend(from, target, mixed, tickUs - transitionUs,
-                        current.effect.mode == LiveEffect.Mode.FADE);
-                output.setPixels(mixed, 0, output.getWidth(), 0, 0, output.getWidth(), output.getHeight());
-                current.encoder.addFrame(output, tickUs);
-                index++;
-            }
+            // Videos carry exactly the captured pixels: the live-view effects
+            // (fade / trail) stay on the preview and are never baked into the file.
+            encodeEveryFrame(current, firstUs);
         } catch (Exception e) {
             if (e instanceof InterruptedException) Thread.currentThread().interrupt();
             failure = e;
@@ -274,7 +190,6 @@ public final class LiveCameraRecording {
                 if (interrupted) Thread.currentThread().interrupt();
             }
             if (failure == null) failure = current.failure;
-            if (output != null) output.recycle();
             complete(current, failure);
         }
     }

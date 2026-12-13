@@ -2245,7 +2245,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void startGbxCartRecording() {
         if (gbxCartLiveCameraTask != null && gbxCartLiveCameraRecording != null
-                && gbxCartLiveCameraRecording.start(liveEffect, cbLiveVideoMicrophone.isChecked())) {
+                && gbxCartLiveCameraRecording.start(cbLiveVideoMicrophone.isChecked())) {
             gbxCartRecordingActive = true;
             setRecordingButtonState(R.string.live_video_stop, true);
         }

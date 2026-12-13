@@ -10,7 +10,8 @@ import java.io.IOException;
 
 @UnstableApi
 final class LiveRawVideoRenderer {
-    private static final int FPS = 15;
+    /** Re-render cadence for raw archives; recordings themselves keep every captured frame. */
+    private static final int FPS = 30;
 
     private LiveRawVideoRenderer() {}
 
