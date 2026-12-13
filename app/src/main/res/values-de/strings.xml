@@ -273,6 +273,9 @@
     <string name="ok">OK</string>
     <string name="uncaught_error_title">Fehler</string>
     <string name="uncaught_error_message">Es ist ein unerwarteter Fehler aufgetreten.\nEin Protokoll wurde in /Download/GBCamera Manager gespeichert.\n\nDie App wird jetzt geschlossen.</string>
+    <string name="crash_report_title">Letzter Absturz erkannt</string>
+    <string name="crash_report_share">Absturzbericht teilen</string>
+    <string name="crash_report_discard">Verwerfen</string>
     <string name="print_no_endpoint">Kein gültiger USB-Endpunkt gefunden</string>
     <string name="print_send_failed">USB-Senden fehlgeschlagen (Code %1$d)</string>
     <string name="print_images_count">Zu druckende Bilder: %1$d</string>
@@ -319,4 +322,10 @@
     <string name="firmware_update_not_gbflash">Die Firmware-Aktualisierung ist nur mit einem GBFlash-Reader verfügbar.</string>
     <string name="firmware_update_wait_connection">Es läuft bereits eine Verbindung zum Leser; versuchen Sie es erneut, sobald sie abgeschlossen ist.</string>
     <string name="firmware_update_rescue_hint">Der Leser ist möglicherweise im Bootloader-Modus hängen geblieben — verwenden Sie die Schaltfläche „Firmware aktualisieren“, um ihn wiederherzustellen.</string>
+    <string name="settings_section_diagnostics">Diagnose</string>
+    <string name="btn_share_app_logs">Anwendungs-Logs teilen</string>
+    <string name="share_logs_chooser">Anwendungs-Logs teilen</string>
+    <string name="share_logs_email_body">Vollständiges Anwendungsprotokoll vom Telefon (GBCamera Android Manager).</string>
+    <string name="share_logs_error">Logs konnten nicht geteilt werden: %1$s</string>
+    <string name="share_logs_empty">Es wurde noch kein Anwendungsprotokoll aufgezeichnet.</string>
 </resources>

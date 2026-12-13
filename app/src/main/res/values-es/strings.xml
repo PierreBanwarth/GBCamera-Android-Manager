@@ -274,6 +274,9 @@
     <string name="ok">OK</string>
     <string name="uncaught_error_title">Error</string>
     <string name="uncaught_error_message">Se produjo un error inesperado.\nSe guardó un registro en /Download/GBCamera Manager.\n\nLa aplicación se cerrará ahora.</string>
+    <string name="crash_report_title">Último cierre inesperado detectado</string>
+    <string name="crash_report_share">Compartir el informe de cierre inesperado</string>
+    <string name="crash_report_discard">Descartar</string>
     <string name="print_no_endpoint">No se encontró un endpoint USB válido</string>
     <string name="print_send_failed">Falló el envío USB (código %1$d)</string>
     <string name="print_images_count">Imágenes a imprimir: %1$d</string>
@@ -320,4 +323,10 @@
     <string name="firmware_update_not_gbflash">La actualización de firmware solo está disponible en un lector GBFlash.</string>
     <string name="firmware_update_wait_connection">Ya hay una conexión con el lector en curso; inténtalo de nuevo cuando termine.</string>
     <string name="firmware_update_rescue_hint">Es posible que el lector esté atascado en modo bootloader: usa el botón «Actualizar firmware» para recuperarlo.</string>
+    <string name="settings_section_diagnostics">Diagnósticos</string>
+    <string name="btn_share_app_logs">Compartir los logs de la aplicación</string>
+    <string name="share_logs_chooser">Compartir los logs de la aplicación</string>
+    <string name="share_logs_email_body">Registro completo de la aplicación capturado en el teléfono (GBCamera Android Manager).</string>
+    <string name="share_logs_error">No se pudieron compartir los logs: %1$s</string>
+    <string name="share_logs_empty">Todavía no se ha capturado ningún log de la aplicación.</string>
 </resources>

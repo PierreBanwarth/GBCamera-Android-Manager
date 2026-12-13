@@ -3,6 +3,9 @@
     <cache-path
         name="diagnostic_reports"
         path="diagnostics/" />
+    <cache-path
+        name="app_logs"
+        path="logs/" />
     <external-files-path
         name="app_external_files"
         path="." />

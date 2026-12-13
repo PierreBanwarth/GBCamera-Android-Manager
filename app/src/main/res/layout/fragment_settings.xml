@@ -338,6 +338,22 @@
                 android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/samba_sync_configure" />
 
+            <!-- ==================== Diagnostics ==================== -->
+            <TextView
+                style="@style/AppSectionHeader"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/page_padding_horizontal"
+                android:text="@string/settings_section_diagnostics" />
+
+            <Button
+                android:id="@+id/btnShareAppLogs"
+                style="@style/AppButton.Secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:text="@string/btn_share_app_logs" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

@@ -33,6 +33,9 @@ public class UncaughtExceptionHandler implements Thread.UncaughtExceptionHandler
         String stackTrace = Log.getStackTraceString(ex);
         DiagnosticSession.recordException("Uncaught " + thread.getName(), ex);
         Log.e("GBCamera Manager", "Unhandled Exception in thread " + thread.getName() + ": " + stackTrace);
+        //Saved in internal storage first: it is offered for sharing on the next
+        //start, which is the only path when the crash happens at launch.
+        CrashReportStore.save(context, thread.getName(), ex);
         logError(stackTrace);
         new Handler(Looper.getMainLooper()).post(new Runnable() {
             @Override

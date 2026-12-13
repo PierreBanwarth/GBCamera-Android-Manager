@@ -273,6 +273,9 @@
     <string name="ok">OK</string>
     <string name="uncaught_error_title">Error</string>
     <string name="uncaught_error_message">S\'ha produït un error inesperat.\nS\'ha desat un registre a /Download/GBCamera Manager.\n\nL\'aplicació es tancarà ara.</string>
+    <string name="crash_report_title">Últim error detectat</string>
+    <string name="crash_report_share">Comparteix l\'informe de l\'error</string>
+    <string name="crash_report_discard">Descarta</string>
     <string name="print_no_endpoint">No s\'ha trobat cap endpoint USB vàlid</string>
     <string name="print_send_failed">L\'enviament USB ha fallat (codi %1$d)</string>
     <string name="print_images_count">Imatges per imprimir: %1$d</string>
@@ -319,4 +322,10 @@
     <string name="firmware_update_not_gbflash">L\'actualització de firmware només està disponible en un lector GBFlash.</string>
     <string name="firmware_update_wait_connection">Ja hi ha una connexió amb el lector en curs; torna-ho a provar quan acabi.</string>
     <string name="firmware_update_rescue_hint">Pot ser que el lector estigui bloquejat en mode bootloader: fes servir el botó «Actualitza el firmware» per recuperar-lo.</string>
+    <string name="settings_section_diagnostics">Diagnòstics</string>
+    <string name="btn_share_app_logs">Comparteix els logs de l’aplicació</string>
+    <string name="share_logs_chooser">Comparteix els logs de l’aplicació</string>
+    <string name="share_logs_email_body">Registre complet de l’aplicació capturat al telèfon (GBCamera Android Manager).</string>
+    <string name="share_logs_error">No s’han pogut compartir els logs: %1$s</string>
+    <string name="share_logs_empty">Encara no s’ha capturat cap log de l’aplicació.</string>
 </resources>

@@ -172,6 +172,9 @@
 A log was saved to /Download/GBCamera Manager.
 
 App will close now.</string>
+    <string name="crash_report_title">Last crash detected</string>
+    <string name="crash_report_share">Share crash report</string>
+    <string name="crash_report_discard">Discard</string>
     <string name="print_no_endpoint">Could not find a valid USB endpoint</string>
     <string name="print_send_failed">USB send failed (code %1$d)</string>
     <string name="print_images_count">Images to print: %1$d</string>
@@ -405,6 +408,12 @@ App will close now.</string>
     <string name="settings_section_gallery">Gallery</string>
     <string name="settings_section_data">Data and backup</string>
     <string name="settings_section_sync">Sync</string>
+    <string name="settings_section_diagnostics">Diagnostics</string>
+    <string name="btn_share_app_logs">Share application logs</string>
+    <string name="share_logs_chooser">Share application logs</string>
+    <string name="share_logs_email_body">Full application log captured on the phone (GBCamera Android Manager).</string>
+    <string name="share_logs_error">Could not share the logs: %1$s</string>
+    <string name="share_logs_empty">No application log has been captured yet.</string>
     <string name="error_image_not_ready">Could not load the image, please try again</string>
     <string name="error_file_read">Could not read the file</string>
     <string name="error_file">Error making file:\u0020</string>

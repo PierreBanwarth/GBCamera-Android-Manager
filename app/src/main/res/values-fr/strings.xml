@@ -437,6 +437,9 @@
     <string name="ok">OK</string>
     <string name="uncaught_error_title">Erreur</string>
     <string name="uncaught_error_message">Une erreur inattendue s\'est produite.\nUn journal a été enregistré dans /Download/GBCamera Manager.\n\nL\'application va se fermer.</string>
+    <string name="crash_report_title">Dernier plantage détecté</string>
+    <string name="crash_report_share">Partager le rapport de plantage</string>
+    <string name="crash_report_discard">Ignorer</string>
     <string name="print_no_endpoint">Endpoint USB valide introuvable</string>
     <string name="print_send_failed">Échec de l\'envoi USB (code %1$d)</string>
     <string name="print_images_count">Images à imprimer : %1$d</string>
@@ -471,6 +474,12 @@
     <string name="settings_section_gallery">Galerie</string>
     <string name="settings_section_data">Données et sauvegardes</string>
     <string name="settings_section_sync">Synchronisation</string>
+    <string name="settings_section_diagnostics">Diagnostics</string>
+    <string name="btn_share_app_logs">Partager les logs de l’application</string>
+    <string name="share_logs_chooser">Partager les logs de l’application</string>
+    <string name="share_logs_email_body">Log complet de l’application capturé sur le téléphone (GBCamera Android Manager).</string>
+    <string name="share_logs_error">Impossible de partager les logs : %1$s</string>
+    <string name="share_logs_empty">Aucun log d’application capturé pour le moment.</string>
     <string name="error_image_not_ready">Impossible de charger l\'image, veuillez réessayer</string>
     <string name="error_file_read">Impossible de lire le fichier</string>
     <string name="usb_reader_picker_title">Sélectionner le lecteur USB</string>

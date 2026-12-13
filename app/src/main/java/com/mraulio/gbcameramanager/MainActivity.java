@@ -13,10 +13,12 @@ import static com.mraulio.gbcameramanager.utils.Utils.sortPalettes;
 import static com.mraulio.gbcameramanager.utils.Utils.toast;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
 import android.content.ComponentCallbacks2;
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
@@ -27,7 +29,9 @@ import android.graphics.Color;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.net.Uri;
+import com.mraulio.gbcameramanager.utils.AppFileLogger;
 import com.mraulio.gbcameramanager.utils.AppTask;
+import com.mraulio.gbcameramanager.utils.CrashReportStore;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.LocaleList;
@@ -117,6 +121,37 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         googleDriveAuthorizationLauncher.launch(new IntentSenderRequest.Builder(pendingIntent.getIntentSender()).build());
     }
 
+    /**
+     * Offers to share the crash trace saved by the UncaughtExceptionHandler in a
+     * previous run, so a launch crash can be reported without adb access. The
+     * report is kept until it is shared or discarded.
+     */
+    private void showPendingCrashReport() {
+        final String report = CrashReportStore.pending(this);
+        if (report == null) {
+            return;
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle(R.string.crash_report_title);
+        builder.setMessage(CrashReportStore.forDialog(report));
+        builder.setPositiveButton(R.string.crash_report_share, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                CrashReportStore.clear(MainActivity.this);
+                startActivity(Intent.createChooser(
+                        CrashReportStore.shareIntent(MainActivity.this, report),
+                        getString(R.string.crash_report_share)));
+            }
+        });
+        builder.setNegativeButton(R.string.crash_report_discard, new DialogInterface.OnClickListener() {
+            @Override
+            public void onClick(DialogInterface dialog, int which) {
+                CrashReportStore.clear(MainActivity.this);
+            }
+        });
+        builder.show();
+    }
+
     private void handleIncomingIntent(@Nullable Intent intent) {
         if (intent == null) {
             return;
@@ -148,6 +183,12 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
         //Unhandled Exception Manager
         Thread.setDefaultUncaughtExceptionHandler(new UncaughtExceptionHandler(this));
+
+        //Full application log capture, shareable from Settings after a session.
+        AppFileLogger.start(this);
+
+        //Offer to share a crash captured during a previous run (no adb needed).
+        showPendingCrashReport();
 
         StaticValues.sharedPreferences = getSharedPreferences("Preferences", Context.MODE_PRIVATE);
         Utils.configureStorage(this);

@@ -10,6 +10,7 @@ import static com.mraulio.gbcameramanager.utils.Utils.persistExportTreeUri;
 import static com.mraulio.gbcameramanager.utils.Utils.restartApplication;
 import static com.mraulio.gbcameramanager.utils.Utils.showDbBackups;
 import static com.mraulio.gbcameramanager.utils.Utils.sortPalettes;
+import static com.mraulio.gbcameramanager.utils.Utils.toast;
 
 import android.app.AlertDialog;
 import android.net.Uri;
@@ -17,6 +18,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Build;
+import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -44,8 +46,11 @@ import com.mraulio.gbcameramanager.samba.SambaConfigStore;
 import com.mraulio.gbcameramanager.samba.SambaSyncScheduler;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.MainActivity;
+import com.mraulio.gbcameramanager.utils.AppFileLogger;
+import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -523,7 +528,46 @@ public class SettingsFragment extends Fragment {
         });
         btnConfigureSambaSync.setOnClickListener(v -> showSambaSyncDialog());
 
+        Button btnShareAppLogs = view.findViewById(R.id.btnShareAppLogs);
+        btnShareAppLogs.setOnClickListener(v -> shareAppLogs());
+
         return view;
+    }
+
+    private void shareAppLogs() {
+        new AppTask<Void, Void, File>() {
+            private Exception error;
+
+            @Override
+            protected File doInBackground(Void... params) {
+                try {
+                    return AppFileLogger.exportForSharing(requireContext());
+                } catch (Exception e) {
+                    error = e;
+                    return null;
+                }
+            }
+
+            @Override
+            protected void onPostExecute(File logExport) {
+                if (error != null) {
+                    Log.e("Settings", "Could not export application logs", error);
+                    toast(getContext(), getString(R.string.share_logs_error,
+                            error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
+                    return;
+                }
+                if (logExport == null) {
+                    toast(getContext(), getString(R.string.share_logs_empty));
+                    return;
+                }
+                try {
+                    AppFileLogger.share(requireContext(), logExport);
+                } catch (Exception e) {
+                    Log.e("Settings", "Could not share application logs", e);
+                    toast(getContext(), getString(R.string.share_logs_error, e.getMessage()));
+                }
+            }
+        }.execute();
     }
 
     private void showSambaSyncDialog() {
