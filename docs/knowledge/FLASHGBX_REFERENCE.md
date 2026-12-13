@@ -148,6 +148,16 @@ File references: `LK` = `FlashGBX/LK_Device.py`, `GX` = `FlashGBX/hw_GBxCartRW.p
   value+gain bytes (`0xE4/0x24`), so the mapping is not directly comparable
   without hardware verification. Open question, documented in
   `docs/data/known_issues.json`.
+  **Hardware verification (2026-12-12, GBFlash + GB Camera)**: the 2D case
+  renders correctly with our `+512`, so the clock-count mismatch is harmless
+  in practice. The register-1 bit layout is now confirmed by the M64282FP
+  datasheet (`N | VH1 | VH0 | G4..G0`; VH: 00=no edge, 01=horizontal,
+  10=vertical, 11=2-D): FlashGBX's two bytes are both VH=11 and only toggle N.
+  On this hardware, VH=01 and VH=00 with N=1 return persistent all-white
+  frames (560 µs–5.01 ms) while VH=10/11 render normally; the app's "None"
+  option was therefore re-encoded as N=0 with VH=11 (FlashGBX-consistent) and
+  Horizontal keeps its datasheet value but stays broken on tested hardware
+  (`known_issues.json`, edge-modes entry; `DECISIONS.md` §10).
 - Clock command `CLK_TOGGLE 0xA9`: fw ≥ 16 → 6 bytes (`0xA9` + u32 BE count +
   frequency byte in MHz, GUI sends 1 or 2); fw 12-15 → 5 bytes, frequency
   selection rejected; fw < 12 → legacy 2-byte `0xA9 0xAA` pairs (2 writes per
@@ -164,7 +174,7 @@ File references: `LK` = `FlashGBX/LK_Device.py`, `GX` = `FlashGBX/hw_GBxCartRW.p
 
 | # | Topic | FlashGBX | Our app | Action |
 |---|---|---|---|---|
-| 1 | `+512` clock count rule for 2D edge | no `+512` when 2D (`0xE4`) | `+512` for 2D (`0x60`) | verify on hardware before changing |
+| 1 | `+512` clock count rule for 2D edge | no `+512` when 2D (`0xE4`) | `+512` for 2D (`0x60`) | verified harmless on hardware 2026-12-12 (2D renders correctly with `+512`); kept |
 | 2 | GBFlash 1 Mbaud "zeros" claim | not present; GUI default is 1 Mbaud | session forced at 2 Mbaud citing FlashGBX | claim downgraded to unverified; keep 2 Mbaud (works in practice) |
 | 3 | PCB 101 name | unnamed (DMG-only, pre-release) | "Mini v1.0d" | confirm against physical unit |
 | 4 | ACK transport default | optional, off by default (GUI flow-control) | auto-enabled when supported | deliberate design choice, revisit if instability appears |

@@ -2,6 +2,14 @@
   "_description": "Identified problems and resolution leads. Only record issues with evidence (bug report, diagnostic, code path). status: open | investigating | fixed | wont_fix.",
   "issues": [
     {
+      "id": "grapheneos-launch-crash",
+      "title": "Fork and original app reportedly fail to launch on a GrapheneOS phone",
+      "description": "Third-party report (no adb access, exact symptom and device unknown): the fork does not boot on GrapheneOS and Mraulio's original app also crashes on the same phone, so the cause is likely shared by both apps (startup path, common dependency or GrapheneOS-specific restriction) rather than fork-specific. No logcat or diagnostic report captured yet; root cause unknown. Noted hypotheses (unverified): absence of Google Play Services (play-services-auth is only used lazily by GoogleDriveSyncManager, so unlikely at launch), GrapheneOS per-app permission toggles (Network) or Storage Scopes. The fork now saves the last crash in internal storage and offers to share it on the next start (CrashReportStore) to collect evidence from users without adb.",
+      "status": "investigating",
+      "evidence": ["app/src/main/java/com/mraulio/gbcameramanager/utils/CrashReportStore.java", "app/src/main/java/com/mraulio/gbcameramanager/utils/UncaughtExceptionHandler.java", "docs/data/known_issues.json"],
+      "leads": ["get the shared crash report from the reporter via the new 'Last crash detected' dialog on next start", "ask the reporter for device model, GrapheneOS version and the exact symptom (instant close, crash dialog, freeze)", "if a device ever becomes reachable, capture adb logcat during a repro", "compare with an upstream-only build to confirm the shared-vs-fork split"]
+    },
+    {
       "id": "usb-id-shared-gbxcart-gbflash",
       "title": "GBxCart RW and GBFlash share VID/PID 1A86:7523 in CH340 mode",
       "description": "A single USB ID covers two readers; misidentification would apply the wrong protocol. Mitigated by firmware-identity resolution (ReaderProtocols.resolve) which lets the firmware device name win over USB IDs.",
@@ -88,6 +96,14 @@
       "status": "investigating",
       "evidence": ["bug_report/2026-12-12/anr_exit_fp4_20261212-015740.txt (main thread stack: AndroidRuntime::start -> DestroyJavaVM -> WaitForOtherNonDaemonThreadsToExit)", "logcat am_anr 2026-12-12 01:57:40 process com.mraulio.gbcameramanager.isolatedtest"],
       "leads": ["identify which component spawns non-daemon executors that survive shutdown (WorkManager, Room, usb-serial, schedulers)", "check whether the exit path relies on a clean VM exit instead of the usual process kill, and whether the stock package reproduces it", "verify reproducibility: launch app, press back immediately, observe ANR within ~5s"]
+    },
+    {
+      "id": "edge-modes-horizontal-and-none-return-white-frames",
+      "title": "Live camera edge modes Horizontal (VH=01) and None (VH=00) with N=1 return persistent all-white frames",
+      "description": "Verified on hardware 2026-12-12 (GBFlash CH340 + GB Camera, app 1.6.0 isolatedtest): edge Horizontal or None returns persistent all-white frames while 2D (VH=11) and Vertical (VH=10) render normally. Exposure-independent (560 us to 5.01 ms, manual mode), and our Horizontal byte (0xA4 with gain 4 and N=1) has no equivalent in FlashGBX, which only ever writes VH=11 and toggles N (0xE4/0x24). The M64282FP datasheet (register 1 = N|VH1|VH0|G4..G0; VH table 00=no edge, 01=horizontal, 10=vertical, 11=2-D) says both modes are valid, so the limitation looks specific to the GB Camera cartridge/ASIC combination. The None option was re-encoded as N=0 with the 2-D selection (0x64 with gain 4, FlashGBX-consistent), which renders normally on the same hardware; Horizontal keeps its datasheet value and remains broken on tested hardware.",
+      "status": "investigating",
+      "evidence": ["session captures .vibe/live_67-live_75.png (2026-12-12)", "https://gbdev.io/pandocs/Gameboy_Camera.html (camera register A001 maps to M64282FP register 1)", "https://gbdev.gg8.se/wiki/articles/Mitsubishi_M64282FP (VH table, N register, E register)", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (edgeModeRegister, toParameterRegisters)"],
+      "leads": ["test whether Horizontal works with a trigger value that keeps A000 bits 1-2 low (they select the 1-D filtering kernel registers 4-6 of the sensor)", "re-test Horizontal on another reader (GBxCart RW, Joey Jr, Game Bub) to check whether the limitation is reader-independent", "verify on real hardware whether FlashGBX's own 0x24 byte (N=0, VH=11) renders the same as our 0x64"]
     }
   ]
 }

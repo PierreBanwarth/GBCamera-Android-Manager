@@ -105,3 +105,46 @@ simulated at the `SerialLink` level.
 **Evidence:** `gbxcart/SerialLink.java`, `gbxcart/UsbSerialLink.java`,
 `gbxcart/SimulatedReader.java`, `SimulatedReaderTest` (10 JVM tests),
 `docs/knowledge/USB_PROTOCOLS.md` (simulator section).
+
+## 10. Live camera "None" edge is N=0 with the 2-D selection (2026-12)
+
+**Decision:** the live camera edge option "None" writes camera register 1 as
+N=0 with VH=11 (`0x60 | gain`, e.g. `0x64` at gain 4) instead of the datasheet
+VH=00 encoding (`0x00 | gain`).
+**Why:** the M64282FP datasheet requires the N bit for every edge
+extraction/enhancement mode, so VH=00 with N=1 is not a defined combination;
+on tested hardware (GBFlash + GB Camera, 2026-12-12) it returns persistent
+all-white frames, and so does VH=01 (Horizontal) at exposures 560 us to
+5.01 ms. FlashGBX only ever writes VH=11 and toggles N (`0xE4`/`0x24`), so
+N=0 + VH=11 is the reference-consistent way to say "no edge". Horizontal
+keeps its datasheet value and remains broken on tested hardware
+(see `docs/data/known_issues.json`, edge-modes entry).
+**Evidence:** `GBxCartCommands.LiveCameraSettings.edgeModeRegister`,
+`ClockToggleCommandTest.noEdgeOperationDisablesTheNBitWithThe2DSelection`,
+hardware session captures `.vibe/live_67-live_75.png`.
+
+## 11. GB Operator integration from the official SDK, not FlashGBX (2026-12)
+
+**Decision:** integrate the Epilogue GB Operator as its own
+`ReaderProtocol`/command pair (`epilogue-operator`) from the official SDK
+`epilogue-co/operator-sdk-js` v0.3.0, wired only for identification (PING +
+GET_INFO) and live camera (CART_STATUS → ROM-header type check →
+CAMERA_START/CAPTURE/STOP). Save dumping and writing are deliberately not
+wired yet.
+**Why:** FlashGBX does not support the GB Operator at all (no mention in
+`context/FlashGBX-master/`), so the SDK is the only primary reference. The
+app's `.sav` format expects 131072 bytes while the Operator reports
+SRAM_96K = 98304 — a format decision that needs a physical reader to settle;
+SAVE_WRITE is never wired without a destructive test.
+**Evidence / confidence:** wire protocol `documented` (SDK protocol.ts,
+camera.ts, usb.ts; clones at `.vibe/epilogue-research/`, not committed);
+exposure register = µs>>4 and gain register = `GAIN_REGISTER_VALUES[gain]`
+are `hypothesis` mappings (exact fit for the SDK maximum 1048560 µs → 0xFFFF,
+unverified on hardware); no Operator hardware owned, so physical validation is
+`none recorded` (`DEVICE_COMPATIBILITY.md`). JVM-tested via
+`EpilogueOperatorProtocolTest` (14 tests, scripted fake firmware).
+**Evidence files:** `gbxcart/EpilogueOperatorCommands.java`,
+`gbxcart/EpilogueOperatorProtocol.java`, `gbxcart/GBxCartCommands.java`
+(`identifyEpilogueOperator`, `LiveCameraAsyncTask` operator branch),
+`ui/usbserial/CameraUsbDevices.java`, `res/xml/usb_device_filter.xml`,
+`docs/knowledge/USB_PROTOCOLS.md` (Operator section).

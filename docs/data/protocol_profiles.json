@@ -16,7 +16,10 @@
         "live camera only for PCB 5/6/101 with firmware L16+"
       ],
       "confidence": "verified",
-      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GbxCartRwProtocol.java", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GbxRwAckState.java"]
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GbxCartRwProtocol.java",
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GbxRwAckState.java"
+      ]
     },
     {
       "protocol_id": "gbflash-ch340 / gbflash-cdc",
@@ -31,7 +34,9 @@
         "bootloader/flash update protocol verified identical to FlashGBX hw_GBFlash.py (HHJJ/JJHH framing, commands 0x21/0x24/0x23, IBM/ARC CRC16)"
       ],
       "confidence": "verified",
-      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashProtocol.java"]
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashProtocol.java"
+      ]
     },
     {
       "protocol_id": "game-bub",
@@ -46,7 +51,9 @@
         "accepts firmware signatures 'L' and 'E'"
       ],
       "confidence": "verified",
-      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GameBubProtocol.java"]
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GameBubProtocol.java"
+      ]
     },
     {
       "protocol_id": "joey-jr",
@@ -60,7 +67,10 @@
         "LK firmware mode handshake required before the firmware query (0x55 0xAA then 'LK' if needed)"
       ],
       "confidence": "verified",
-      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/JoeyJrProtocol.java", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (prepareJoeyJr)"]
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/JoeyJrProtocol.java",
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (prepareJoeyJr)"
+      ]
     },
     {
       "protocol_id": "generic-lk",
@@ -74,16 +84,50 @@
         "fallback for LK-firmware readers without a dedicated variant (e.g. FTDI-based GBxCart clones)"
       ],
       "confidence": "verified",
-      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GenericLkProtocol.java"]
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GenericLkProtocol.java"
+      ]
+    },
+    {
+      "protocol_id": "epilogue-operator",
+      "probe_baud": 115200,
+      "fast_baud": null,
+      "fast_baud_switch_command": null,
+      "sram_read_chunk_size": 512,
+      "camera_header_chunk_size": 512,
+      "clock_profile": "EPILOGUE_OPERATOR",
+      "special_rules": [
+        "not LK firmware: framed packet protocol from the official SDK (operator-sdk-js v0.3.0); FlashGBX does not support this reader",
+        "commands are 64-byte packets, CRC-32/MPEG-2 sealed over the first 60 bytes, requestId at 0x3B (cycles 1..255, never 0), payload at 0x0A",
+        "responses: 512-byte READY/data/DONE packets (magic C0 DE, [2]=type, [3]=op, [4]=~op, [5]=status, [6]=requestId), 64-byte error packets (magic 55 AA, code at [2]); unstable 8-byte magic tolerated in READY",
+        "abort = 'EPIABORT' at bytes 0..7 plus complement at 8..15; only read-only ops re-sent after an unexpected READY",
+        "identification is PING (challenge 0x5A) + GET_INFO (signature 'OPSD', app version at 8..10, capabilities u32 at 0x0E); live camera requires app firmware >= 10.1.0",
+        "live capture body is 60 bytes from offset 0 ([0]=op, exposure LE16 at [1], gain at [3], 48-byte matrix at [11]); frame returned is 3584 bytes (tile 16x14x16)",
+        "exposure register = us>>4 and gain register = GAIN_REGISTER_VALUES[gain] are mapping hypotheses (unverified on hardware); edge/dither settings not sent (SDK defaults)"
+      ],
+      "confidence": "documented (protocol, SDK source) / hypothesis (hardware behavior)",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/EpilogueOperatorCommands.java",
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/EpilogueOperatorProtocol.java",
+        "operator-sdk-js v0.3.0 (protocol.ts/camera.ts/usb.ts), cloned at .vibe/epilogue-research/ (not committed)"
+      ]
     }
   ],
   "firmware_query": {
     "command": "0xA1 (QUERY_FW_INFO)",
     "ch34x_sync_sequence": "FF 18 FF 18 FF 18, 200 ms pause, input purge",
     "payload_layout": "length byte 0x08, then 8 bytes: signature char (cfw_id), u16 BE firmware version, u8 PCB revision, u32 BE build timestamp; then (fw>=12) length-prefixed device name, capability byte (bit0 power control, bit1 presence switch, bit2 mode switch), second byte (bit0 bootloader reset, bit1 serial present; GBFlash bit7 unregistered clone flag)",
-    "baud_fallbacks": ["protocol fast baud", "2000000 (LK_CDC_FAST_BAUDRATE)", "1000000 (BAUDRATE)"],
+    "baud_fallbacks": [
+      "protocol fast baud",
+      "2000000 (LK_CDC_FAST_BAUDRATE)",
+      "1000000 (BAUDRATE)"
+    ],
     "confidence": "verified",
-    "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (readFirmwareInfo)", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/FirmwareInfoResponse.java", "context/FlashGBX-master/FlashGBX/LK_Device.py, hw_GBxCartRW.py (cross-checked)"]
+    "sources": [
+      "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (readFirmwareInfo)",
+      "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/FirmwareInfoResponse.java",
+      "context/FlashGBX-master/FlashGBX/LK_Device.py, hw_GBxCartRW.py (cross-checked)"
+    ]
   },
   "camera_clock": {
     "trigger_value": "0x03 written to SRAM 0xA000",
@@ -92,15 +136,25 @@
     "clock_count_formula": "32446 + 16 * (exposure_us >> 4) + 1024, +512 unless edge operation is None or Vertical",
     "frame": "0xA100, 3584 bytes, 128x112",
     "confidence": "verified",
-    "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/CameraClockProfile.java", "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (cameraCaptureClockCount, captureLiveCameraFrame)"]
+    "sources": [
+      "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/CameraClockProfile.java",
+      "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBxCartCommands.java (cameraCaptureClockCount, captureLiveCameraFrame)"
+    ]
   },
   "gbflash_bootloader_update": {
     "baud": 2000000,
     "packet_framing": "intro 'HHJJ' (0x48484A4A), sender byte 0, u16 sequence, u16 command, u16 payload length, payload, outro 'JJHH' (0x4A4A4848), even-length padding",
-    "commands": {"reset": "0xF1", "query": "0x21", "write_page": "0x24", "finalize": "0x23"},
+    "commands": {
+      "reset": "0xF1",
+      "query": "0x21",
+      "write_page": "0x24",
+      "finalize": "0x23"
+    },
     "crc16": "nibble-table CRC16, init 0xFFFF, per page and over the whole image",
     "retries": "5 per page, 1 s delay",
     "confidence": "verified",
-    "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashFirmwareUpdater.java"]
+    "sources": [
+      "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/GBFlashFirmwareUpdater.java"
+    ]
   }
 }

@@ -81,6 +81,33 @@
       "role_in_app": "probe-table entry for Pico GB Serial streaming; not a live-camera candidate",
       "confidence": "verified",
       "sources": ["app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/PicoGbSerialCommands.java (PICO_VENDOR_ID/PICO_PRODUCT_ID)"]
+    },
+    {
+      "vid": "0x16D0",
+      "pid": "0x123D",
+      "vendor": "Epilogue (GB Operator)",
+      "chipset": "CDC-ACM (native USB)",
+      "role_in_app": "camera candidate mapped to CdcAcmSerialDriver at 115200 8N1; protocol epilogue-operator (SDK packet protocol)",
+      "confidence": "documented",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/EpilogueOperatorProtocol.java (VENDOR_ID/PRODUCT_IDS)", "operator-sdk-js v0.3.0 protocol.ts (USB_VENDOR_ID/USB_PRODUCT_IDS), cloned at .vibe/epilogue-research/ (not committed)"]
+    },
+    {
+      "vid": "0x16D0",
+      "pid": "0x123E",
+      "vendor": "Epilogue (GB Operator)",
+      "chipset": "CDC-ACM (native USB)",
+      "role_in_app": "camera candidate mapped to CdcAcmSerialDriver at 115200 8N1; protocol epilogue-operator (SDK packet protocol)",
+      "confidence": "documented",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/EpilogueOperatorProtocol.java (VENDOR_ID/PRODUCT_IDS)", "operator-sdk-js v0.3.0 protocol.ts (USB_VENDOR_ID/USB_PRODUCT_IDS), cloned at .vibe/epilogue-research/ (not committed)"]
+    },
+    {
+      "vid": "0x16D0",
+      "pid": "0x134D",
+      "vendor": "Epilogue (GB Operator)",
+      "chipset": "CDC-ACM (native USB)",
+      "role_in_app": "camera candidate mapped to CdcAcmSerialDriver at 115200 8N1; protocol epilogue-operator (SDK packet protocol)",
+      "confidence": "documented",
+      "sources": ["app/src/main/java/com/mraulio/gbcameramanager/gbxcart/EpilogueOperatorProtocol.java (VENDOR_ID/PRODUCT_IDS)", "operator-sdk-js v0.3.0 protocol.ts (USB_VENDOR_ID/USB_PRODUCT_IDS), cloned at .vibe/epilogue-research/ (not committed)"]
     }
   ],
   "_note_on_device_filter": "res/xml/usb_device_filter.xml contains additional vendor/product pairs (SiLabs, Prolific, WCH, Arduino, Teensy, Atmel, mbed, Pico, Digispark...) gating ACTION_USB_DEVICE_ATTACHED launches. Their individual relevance to real readers is unknown."

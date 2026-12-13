@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Live source picker: the USB icon in the live-camera top bar now opens a capture-source dialog listing every enumerated reader plus "Phone camera (simulated GB Camera)". The current source is marked; choosing a source while the live camera runs stops the previous capture and restarts the pipeline on the new one (USB permission and camera permission flows included, switching is refused during a firmware update). Strings translated in fr, es, de, pt-rBR, ca.
+- Anti-flicker auto exposure (real hardware): once the auto exposure wants 10 ms or more, the FlashGBX-style controller pulls the exposure to the nearest multiple of 10 ms (the 50 Hz mains half period) whenever that correction stays within 12.5% of the value, so mains-lit LED and fluorescent lighting no longer bands or pulses; shorter exposures and large clipping corrections are unaffected. Unit-tested (`nextFlashGbxRaw` keeps the reference FlashGBX values).
+- Simulated source (phone camera): the Game Boy exposure register now drives the phone sensor manually (auto exposure of the phone switched off, sensitivity clamped to the device range, exposure clamped to 10 ms to keep the ~30 fps cadence; longer Game Boy exposures continue with digital gain in the encoder). The phone auto exposure can no longer fight the Game Boy auto exposure over the same scene brightness, and manual exposure/gain adjustments have a real optical effect in simulation. Devices that refuse manual sensor control fall back to the previous auto request and digital-only brightness mapping.
+- On-device crash reporting without adb: the UncaughtExceptionHandler now saves the last uncaught exception (device info + stack trace) in internal storage (`CrashReportStore`), and on the next start MainActivity offers to share it as text (plus the tail of the application log captured by AppFileLogger). This targets devices where the app cannot even boot and no adb access exists (first report: GrapheneOS, where the original app also crashes); the report is kept until it is shared or discarded. Strings translated in fr, es, de, pt-rBR, ca.
+
+### Changed
+- Live recordings keep every captured frame with its capture timestamp and never bake the preview effects into the MP4 (the encoder already worked this way); the README recording sections now say so, and the raw-archive re-renderer (diagnostic tooling) renders at 30 fps instead of 15 fps.
+
+### Fixed
+- Simulated reader (phone-camera live source): the raw `0x06` response to the `~` ACK-mode handshake no longer consumes the first 64-byte ACK window (it was read outside the host's window accounting, so the first SRAM read came back 63/64 and timed out), and a `~` recovery handshake sent while the reader waits for an ACK now resynchronises the transport instead of being swallowed as an ACK, which had left every later read stuck (60/64). Both regressions are covered by `SimulatedReaderTest`.
+- Simulated live camera performance: capture went from ~1 fps to ~29 capture FPS on a Fairphone FP4 by (1) purging the simulated port without the full CH34x ACK-transport renegotiation (which cost three 200 ms `synchronizeCh34xReader` calls per frame), (2) skipping the 100 ms busy-polling sleep on the simulated link (real hardware keeps it), (3) silencing the high-frequency per-chunk transport DEBUG logs on the simulated link, and (4) requesting a fixed 30 fps AE range from the phone camera (auto exposure previously slowed the simulated sensor to ~15 fps in a dark scene). The full diagnostic report, WARN/INFO logs and error-path transport recovery are unchanged for real hardware.
+
 ## v1.6.0 - 2026-12-12
 
 ### Added

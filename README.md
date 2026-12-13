@@ -11,7 +11,7 @@ The live camera works with the original Nintendo Game Boy Camera cartridge when 
 ## What you can do
 
 - **Shoot live:** view the sensor, adjust exposure and other image settings, choose a palette or dither pattern, and use an optional framing grid or phone torch.
-- **Record video:** save an MP4 with capture timestamps, optionally with microphone audio and temporal effects. The effects render at 15 fps; with effects off, every captured frame is kept.
+- **Record video:** save an MP4 with capture timestamps, optionally with microphone audio. Recordings keep every captured frame with its capture timestamp; the live-view temporal effects stay on the preview and are never baked into the file.
 - **Manage photos:** import cartridge images, edit palettes and frames, create animations and HDR images, share, export and back up your gallery.
 - **Work with hardware:** use GBxCart, [Arduino Printer Emulator](https://github.com/mofosyne/arduino-gameboy-printer-emulator), compatible serial readers and a Game Boy Printer.
 - **Extract a video image:** seek to a frame and save a PNG to the phone.
@@ -38,7 +38,7 @@ This project builds on Mraulio's original Game Boy Camera gallery and cartridge 
 
 The original photo gallery, cartridge import, editing, printer and backup workflows remain. This fork adds a direct, phone-sized live camera workflow around the Game Boy Camera sensor:
 
-- **Connect and preview:** communicate with the camera through supported FTDI, CH34x, and CDC-ACM USB serial readers, including GBxCart RW, GBFlash (CH340 and CDC modes), Game Bub, and Joey Jr. Joey Jr must be running LK firmware. USB ID detection is only a hint; other products can share these identifiers.
+- **Connect and preview:** communicate with the camera through supported FTDI, CH34x, and CDC-ACM USB serial readers, including GBxCart RW, GBFlash (CH340 and CDC modes), Game Bub, Joey Jr, and the Epilogue GB Operator. Joey Jr must be running LK firmware; the GB Operator uses its own SDK protocol, not LK firmware. USB ID detection is only a hint; other products can share these identifiers.
 - **Compose and capture:** adjust exposure, sensor gain, edge processing and dithering; choose a palette; toggle a framing grid and the phone's LED torch; save a cartridge-resolution photo or record a video.
 - **Keep capture responsive:** serial capture, preview decoding and video encoding run on separate workers. Frames carry monotonic timestamps so slow USB transfers and variable exposure do not block the interface.
 - **Improve live video:** encode each captured frame when effects are off, or render optional temporal transitions; optionally record phone-microphone audio with software gain control.
@@ -47,7 +47,7 @@ The live camera is a software view of the Game Boy Camera sensor, not the Androi
 
 ## Supported USB readers (expertise)
 
-Detection is two-stage: `CameraUsbDevices.findAllDrivers()` probes every enumerated USB device with the usb-serial-for-android default probe table extended with the custom readers below (CH9102F 0x1A86:0x55D4 is registered explicitly because the library only self-probes CH340/CH341A). `isCandidate()` then keeps the reader ids; when several readers are plugged in, all are listed and a picker button next to the USB status dot lets you choose one (the choice is remembered). After opening a port, the app sends the LK firmware query (0xA1) on each CDC serial port until one answers, decodes firmware version / signature / PCB / device name, and stores an immutable per-port session (protocol, capabilities, clock profile). That session is invalidated when the port is closed or the device detaches, so one reader's settings never leak into another connection.
+Detection is two-stage: `CameraUsbDevices.findAllDrivers()` probes every enumerated USB device with the usb-serial-for-android default probe table extended with the custom readers below (CH9102F 0x1A86:0x55D4 is registered explicitly because the library only self-probes CH340/CH341A). `isCandidate()` then keeps the reader ids; when several readers are plugged in, all are listed and a picker button next to the USB status dot lets you choose one (the choice is remembered). The same picker also offers the phone camera as a "simulated GB Camera" live source; choosing any source while the live camera runs restarts the capture on it. The simulated source drives the phone sensor manually: the Game Boy exposure register maps onto the real sensor exposure (clamped to 10 ms so the ~30 fps cadence survives; longer exposures continue with digital gain) and the phone's own auto exposure stays off during simulation, so it cannot fight the Game Boy auto exposure over the same scene. After opening a port, the app sends the LK firmware query (0xA1) on each CDC serial port until one answers (the Epilogue GB Operator is identified with its own PING + GET_INFO SDK handshake instead), decodes firmware version / signature / PCB / device name, and stores an immutable per-port session (protocol, capabilities, clock profile). That session is invalidated when the port is closed or the device detaches, so one reader's settings never leak into another connection.
 
 | Reader | VID:PID | USB driver | Protocol id | Probe baud | Session baud | Specifics |
 |---|---|---|---|---|---|---|
@@ -57,6 +57,7 @@ Detection is two-stage: `CameraUsbDevices.findAllDrivers()` probes every enumera
 | Game Bub | 0x1209:0xB010 | CdcAcmSerialDriver | `game-bub` | 2 Mbaud | 2 Mbaud | fw ≥ 16, signature `L` or `E`; writes split at 64-byte boundaries; SRAM chunk 1024 |
 | Joey Jr | 0x0483:0x5740 | CdcAcmSerialDriver | `joey-jr` | 2 Mbaud + LK handshake | 2 Mbaud | SRAM chunk 0x2000; must run LK firmware |
 | Generic LK reader | any candidate id | per chip | `generic-lk` | 1 Mbaud | — | Fallback profile `GENERIC_LK_L16` |
+| Epilogue GB Operator | 0x16D0:0x123D / 0x123E / 0x134D | CdcAcmSerialDriver | `epilogue-operator` | 115200 | 115200 | Not LK firmware: official SDK packet protocol (CRC-32 framing, 512-byte packets). Identification + live camera only; app firmware 10.1.0+ required; source `operator-sdk-js` v0.3.0 — hardware untested |
 | Plain serial chips (FTDI 0x0403:0x6001/0x6015…, CP210x, PL2303, CH341A 0x5523, CH9102F 0x55D4, Arduino/Pico CDC) | various | per chip | — | — | — | Generic serial modes only: Arduino printer emulator (115200/9600 baud), PicNRec, Pico GB Serial (0xCAFE:0x4001, 0x2E8A:0005/0x000A) |
 
 Live camera requires LK firmware L16 or newer and, for GBxCart RW, a physically connected CLK pin — the same rule as FlashGBX. USB id detection is only a hint: other products can share these identifiers.
@@ -67,14 +68,14 @@ The "Update firmware" button is visible when the identified session is a GBFlash
 
 ### Feature matrix
 
-| Feature | GBFlash | GBxCart RW | Game Bub | Joey Jr | Generic LK | Plain serial |
-|---|---|---|---|---|---|---|
-| Live camera (L16 rules above) | yes | yes (CLK pin) | yes | yes | yes | no |
-| Read ROM name / Read RAM / Dump full PHOTO! ROM | yes | yes | yes | yes | yes | no |
-| In-app firmware update | yes | no | no | no | no | no |
-| PicNRec mode | — | — | — | — | — | PicNRec device |
-| Pico GB Serial import | — | — | — | — | — | 0xCAFE:0x4001 / Pico |
-| Arduino printer emulator / print over serial | — | — | — | — | — | any serial adapter |
+| Feature | GBFlash | GBxCart RW | Game Bub | Joey Jr | Generic LK | GB Operator | Plain serial |
+|---|---|---|---|---|---|---|---|
+| Live camera (L16 rules above) | yes | yes (CLK pin) | yes | yes | yes | yes (SDK CAMERA ops, fw 10.1.0+) | no |
+| Read ROM name / Read RAM / Dump full PHOTO! ROM | yes | yes | yes | yes | yes | no (not wired yet — .sav size mismatch) | no |
+| In-app firmware update | yes | no | no | no | no | no | no |
+| PicNRec mode | — | — | — | — | — | — | PicNRec device |
+| Pico GB Serial import | — | — | — | — | — | — | 0xCAFE:0x4001 / Pico |
+| Arduino printer emulator / print over serial | — | — | — | — | — | — | any serial adapter |
 
 ### Diagnostics and test tooling
 
@@ -168,17 +169,17 @@ In **Settings → Configure Freebox Samba sync**, enter the server name or IP, s
 
 Press the red shutter to start recording; press it again to stop and save the MP4.
 
-- **None:** each captured frame is written once with its capture timestamp. No duplicate frames are added to reach 15 fps.
-- **Smooth transitions** and **Temporal trail:** the renderer samples at 15 fps. Late captures hold the latest image; several captures may fall between output ticks.
+- **None:** each captured frame is written once with its capture timestamp. No duplicate frames are added.
+- **Smooth transitions** and **Temporal trail:** preview-only effects; recordings still keep every captured frame unfiltered, so the saved MP4 matches the raw sensor.
 - **Microphone:** off by default. Enable **Record sound with phone microphone** in Settings before recording and grant Android microphone permission when prompted.
 
 ### Recording pipeline and files
 
 - Each serial frame gets a monotonic timestamp when its transfer completes. Video and audio encoding run away from the USB capture loop.
-- The no-effect recorder writes a bounded 16-frame queue in order. If encoding cannot keep up and the queue fills, recording fails visibly rather than silently dropping frames.
-- Recording begins on the first frame and ends at the requested stop time; the last image is held to that time. Effect modes may skip captures that arrive between their 15 fps output ticks.
+- Frames flow through a bounded 16-frame queue to the encoder, which runs away from the USB capture loop. If the encoder cannot keep up, the oldest queued frame is dropped with a warning in the log.
+- Recording begins on the first frame and ends at the requested stop time; the last image is held to that time.
 - Audio starts after the first video frame. It is encoded as 44.1 kHz mono AAC at 96 kb/s. Hardware timestamps are used when available; otherwise timing is estimated from the first audio read. A short silent start or sync variation is possible.
-- An encoder more than two seconds behind fails visibly. The FPS shown in the live status is capture FPS, not necessarily the video output rate.
+- The FPS shown in the live status is the capture FPS and also the video frame rate; every captured frame is encoded.
 - On Android 10+, recordings appear in `Movies/GBCamera Manager`; a configured export folder also receives a copy. Older Android versions use the configured folder or the app's private Movies directory.
 
 ### Live controls: palette, photos, flash and sound
@@ -218,6 +219,7 @@ Auto exposure is tuned for the Game Boy Camera's slow, variable-rate sensor. It 
 - **Exposure response:** limit changes to ×6 per frame during acquisition and ×3 during tracking. Separate highlight/shadow clipping checks protect extreme regions; if both are clipped, hold exposure because one adjustment cannot recover both.
 - **Gain bands:** change sensor gain and output voltage as exposure crosses bands, with 10% hysteresis to prevent repeated switching near a boundary.
 - **Cadence limit:** cap auto exposure at 200 ms and at 75% of the latest capture interval, with a 256 µs floor. This reduces exposure-induced slowdown but cannot guarantee an FPS because USB, reader and scene conditions also matter.
+- **Anti-flicker:** once the wanted exposure reaches 10 ms, the controller prefers the nearest multiple of 10 ms (the 50 Hz mains half period) when that correction stays within 12.5% of the value, so mains-lit LED and fluorescent lighting does not band or pulse; shorter exposures are left untouched, and large corrections (clipping protection) always win over the snap.
 
 Manual exposure retains the sensor's wider range. The status line reports measured capture FPS, exposure, gain and clipped-tile percentage; this is a control estimate, not a histogram of the palette-colored preview.
 
@@ -271,7 +273,7 @@ The Game Boy Camera produces frames at a variable rate limited by exposure and U
     The first image is displayed immediately.
 
     During a fade, the previous image remains opaque while the new image is overlaid with increasing opacity. This avoids fading both layers against black, which would cause a brightness dip. Redraws are requested about every 16 ms, subject to Android scheduling. If another frame arrives mid-fade, the current blended appearance becomes the next transition's starting point.
-3. Video renders the blend on its own worker at fixed 15 fps timestamps (`first_capture + frame_index / 15`). It finishes the current fade and holds the last image when capture stalls. Multiple captures before one tick are processed in timestamp order. Buffers are reused; recording fails visibly if the 16-frame queue fills or encoding falls more than two seconds behind.
+3. The preview shows the blend; recordings do not: the encoder writes every captured frame unfiltered at its capture timestamp, so the temporal effects never end up in the saved MP4. The 30 fps blend renderer is only used when re-rendering a raw diagnostic archive.
 
 **What to expect:** blending happens after palette conversion, so intermediate pixels may use colors outside the four-color palette. It softens jumps but can add ghosting and up to 200 ms of transition delay; it cannot remove flicker already captured. Preview and video may differ under load. Photos always use the latest raw capture, not a blended image.
 

@@ -19,10 +19,11 @@ readers; its `liveCameraIssue` requires firmware `L16`+ (signature `'L'`) or a
 dedicated profile (`GBFLASH_V13A_LEGACY`), and reports missing CLK pins.
 
 Registry: `ReaderProtocols` — order-sensitive list
-`JoeyJrProtocol, GameBubProtocol, GBFlashProtocol(cdc=false), GbxCartRwProtocol,
-GBFlashProtocol(cdc=true)`; `forProbe()` matches USB IDs only (fallback
-`GenericLkProtocol.INSTANCE`), `resolve()` lets the firmware device name win
-over USB IDs (so a GBFlash on CH340 is not mistaken for a GBxCart RW).
+`JoeyJrProtocol, GameBubProtocol, EpilogueOperatorProtocol,
+GBFlashProtocol(cdc=false), GbxCartRwProtocol, GBFlashProtocol(cdc=true)`;
+`forProbe()` matches USB IDs only (fallback `GenericLkProtocol.INSTANCE`),
+`resolve()` lets the firmware device name win over USB IDs (so a GBFlash on
+CH340 is not mistaken for a GBxCart RW).
 
 ## Implementations
 
@@ -134,6 +135,55 @@ sends `FF 06 <sequence>` (sequence mod 256). Mirrors FlashGBX
   (kept on `UsbSerialPort` deliberately), baud-rate effects, clock shifting.
 - Tests: `app/src/test/java/.../gbxcart/SimulatedReaderTest.java` (10 JVM
   tests, no device needed).
+
+## Epilogue GB Operator (`EpilogueOperatorProtocol` / `EpilogueOperatorCommands`)
+
+Not an LK-firmware reader: the Operator speaks its own framed packet protocol
+on a fixed 115200 8N1 CDC-ACM port. Sole reference: the official SDK
+`epilogue-co/operator-sdk-js` v0.3.0 (protocol.ts, camera.ts, usb.ts), cloned
+at `.vibe/epilogue-research/` (not committed). Confidence: `documented` for the
+wire protocol (SDK source); `hypothesis` for behavior on physical hardware —
+no Operator has been owned or tested. FlashGBX does **not** support the GB
+Operator (no mention anywhere in `context/FlashGBX-master/`).
+
+- USB: vendor `0x16D0`, PIDs `0x123D` / `0x123E` / `0x134D`
+  (`EpilogueOperatorProtocol.VENDOR_ID` / `PRODUCT_IDS`, from the SDK's
+  `USB_VENDOR_ID` / `USB_PRODUCT_IDS`); driver `CdcAcmSerialDriver`; no baud
+  switch, no CH34x sync, no Joey handshake.
+- Command framing: 64-byte packets, CRC-32/MPEG-2 sealed over the first 60
+  bytes (CRC at offset `0x3C`), requestId at `0x3B`, payload data at `0x0A`.
+- Responses: 512-byte READY packets (magic `C0 DE`, `[2]`=type 0 READY /
+  1 DONE / 2 PROCEED, `[3]`=op, `[4]`=`~op`, `[5]`=status, `[6]`=requestId),
+  512-byte data packets, 512-byte DONE packets (zeros after index 7) and
+  64-byte error packets (magic `55 AA`, code at `[2]`). The 8-byte unstable
+  magic (`55 DE C0 DE DB A1 1A D5`) is tolerated in READY packets. Abort is
+  `EPIABORT` at 0..7 plus its complement at 8..15. The requestId cycles 1..255
+  (never 0); only read-only operations are re-sent after an unexpected READY.
+- Identification: `readFirmwareInfo` branches early to
+  `identifyEpilogueOperator()` when the probe resolves an
+  `EpilogueOperatorProtocol` (the reader never answers LK `QUERY_FW_INFO`).
+  PING `0xA0` (challenge `0x5A` → `~0x5A`) then GET_INFO `0xA1` (signature
+  `'OPSD'`, app version at 8..10 encoded `major*10000+minor*100+patch`,
+  capabilities u32 at `0x0E`, one bit per op with the op code minus `0xA0`).
+  Live camera requires SDK-firmware 10.1.0+ (`liveCameraIssue`).
+- Live camera (`LiveCameraAsyncTask` operator branch): CART_STATUS `0xA2`
+  (platform byte, header validity, `romShift`, `saveChip` — `0x24` =
+  SRAM_96K), 512-byte ROM-header read via ROM_READ `0xA8` to check the
+  cartridge type at `0x0147`, CAMERA_START `0xBA`, then one CAMERA_CAPTURE
+  `0xBB` per frame, CAMERA_STOP `0xBC` in the finally block. The capture body
+  is 60 bytes starting at offset 0 (`[0]`=op, exposure LE16 at `[1]`, gain at
+  `[3]`, color matrix 48 bytes at `[11]`); the returned frame is 3584 bytes in
+  the app's tile format (16 x 14 x 16). Exposure register mapping `us >> 4`
+  (exact for the SDK maximum 1048560 us → `0xFFFF`) and gain register =
+  `GAIN_REGISTER_VALUES[gainIndex]` are **mapping hypotheses**, logged as such
+  at capture setup; the app's edge/dither settings are not sent (SDK defaults).
+- Deliberately NOT wired (deferred until a physical reader is available):
+  SAVE_READ `0xB1` / SAVE_WRITE `0xB2` dumps — the app's `.sav` format expects
+  131072 bytes while the Operator reports SRAM_96K = 98304; and SAVE_WRITE is
+  never wired without a destructive test.
+- Tests: `EpilogueOperatorProtocolTest` — 14 JVM tests against a scripted fake
+  firmware (READY/data/DONE/error packets, CRC validation, abort, requestId
+  cycle, camera ops).
 
 ## Known limits / unknowns
 

@@ -187,6 +187,34 @@
         "app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/PicoGbSerialCommands.java",
         "app/src/main/java/com/mraulio/gbcameramanager/ui/usbserial/CameraUsbDevices.java"
       ]
+    },
+    {
+      "manufacturer": "Epilogue",
+      "commercial_name": "GB Operator",
+      "model_revision": "unknown (app firmware 10.1.0+ required)",
+      "chipset": "native USB CDC-ACM",
+      "transport": "USB CDC-ACM serial via CdcAcmSerialDriver, 115200 8N1",
+      "usb_ids": [
+        "16D0:123D",
+        "16D0:123E",
+        "16D0:134D"
+      ],
+      "protocol_id": "epilogue-operator",
+      "features_implemented_in_app": [
+        "detection + identification (PING 0xA0 + GET_INFO 0xA1, capabilities-checked)",
+        "live camera via SDK ops CAMERA_START 0xBA / CAMERA_CAPTURE 0xBB / CAMERA_STOP 0xBC",
+        "no save dump/write wired yet (SRAM_96K=98304 vs app .sav 131072 bytes open question)"
+      ],
+      "android_compatibility": "documented",
+      "app_compatibility": "documented",
+      "physical_validation": "none recorded",
+      "confidence": "documented",
+      "sources": [
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/EpilogueOperatorProtocol.java",
+        "app/src/main/java/com/mraulio/gbcameramanager/gbxcart/EpilogueOperatorCommands.java",
+        "operator-sdk-js v0.3.0 (protocol.ts/camera.ts/usb.ts), cloned at .vibe/epilogue-research/ (not committed)",
+        "docs/knowledge/DEVICE_COMPATIBILITY.md"
+      ]
     }
   ]
 }
