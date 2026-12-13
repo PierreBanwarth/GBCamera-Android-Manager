@@ -7,6 +7,7 @@ import android.media.MediaCodecList;
 import android.media.MediaFormat;
 import android.media.MediaMuxer;
 import android.os.SystemClock;
+import android.util.Log;
 
 import java.io.File;
 import java.io.IOException;
@@ -83,7 +84,9 @@ public final class LiveVideoEncoder implements AutoCloseable {
             // High rate: sharp pixel-art edges are costly for H.264 and every frame must stay clean.
             format.setInteger(MediaFormat.KEY_BIT_RATE, Math.max(500_000, Math.min(20_000_000, outWidth * outHeight * 30)));
             format.setInteger(MediaFormat.KEY_COLOR_STANDARD, MediaFormat.COLOR_STANDARD_BT601_PAL);
-            format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_LIMITED);
+            // Full range keeps Game Boy gray values exact: Y maps 0->0 and 255->255
+            // with no studio-swing squeeze (writeYuv420 coefficients match this).
+            format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_FULL);
             format.setInteger(MediaFormat.KEY_FRAME_RATE, 15);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
             createdCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
@@ -97,6 +100,9 @@ public final class LiveVideoEncoder implements AutoCloseable {
         }
         codec = createdCodec;
         muxer = createdMuxer;
+        Log.i("LiveVideoEncoder", "H.264 encoder: " + selected.getName() + ", output " + outWidth + "x"
+                + outHeight + " (scale " + scale + "), colorFormat 0x"
+                + Integer.toHexString(colorFormat) + ", full-range luma");
     }
 
     public void addFrame(Bitmap bitmap, long timestampUs) throws IOException {
@@ -183,10 +189,12 @@ public final class LiveVideoEncoder implements AutoCloseable {
                 int r = (pixel >> 16) & 0xff;
                 int g = (pixel >> 8) & 0xff;
                 int b = pixel & 0xff;
-                buffer.put(y * outWidth + x, (byte) clamp(((66 * r + 129 * g + 25 * b + 128) >> 8) + 16));
+                // Full-range BT.601: for r=g=b the luma is exactly the input value
+                // (77+150+29 = 256), so Game Boy grays survive the encode untouched.
+                buffer.put(y * outWidth + x, (byte) clamp((77 * r + 150 * g + 29 * b + 128) >> 8));
                 if ((x & 1) == 0 && (y & 1) == 0) {
-                    int u = clamp(((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128);
-                    int v = clamp(((112 * r - 94 * g - 18 * b + 128) >> 8) + 128);
+                    int u = clamp(((-43 * r - 85 * g + 128 * b + 128) >> 8) + 128);
+                    int v = clamp(((128 * r - 107 * g - 21 * b + 128) >> 8) + 128);
                     int chromaIndex = (y / 2) * (outWidth / 2) + x / 2;
                     if (colorFormat == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar) {
                         buffer.put(frameSize + chromaIndex, (byte) u);
