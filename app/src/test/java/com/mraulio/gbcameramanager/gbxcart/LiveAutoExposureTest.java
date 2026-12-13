@@ -199,8 +199,37 @@ public class LiveAutoExposureTest {
     @Test
     public void flashGbxExposureUsesTheReferenceWeightedFrameSamples() {
         byte[] frame = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
-        assertEquals(3_072, LiveAutoExposure.nextFlashGbx(0x1000, frame));
+        assertEquals(3_072, LiveAutoExposure.nextFlashGbxRaw(0x1000, frame));
         java.util.Arrays.fill(frame, (byte) 0xFF);
-        assertEquals(0x1200, LiveAutoExposure.nextFlashGbx(0x1000, frame));
+        assertEquals(0x1200, LiveAutoExposure.nextFlashGbxRaw(0x1000, frame));
+    }
+
+    @Test
+    public void flickerSnapPullsToMainsHalfPeriodMultiples() {
+        assertEquals(625, LiveAutoExposure.snapToFlickerSafe(625));
+        assertEquals(625, LiveAutoExposure.snapToFlickerSafe(640));
+        assertEquals(1250, LiveAutoExposure.snapToFlickerSafe(1240));
+        assertEquals(625 * 96, LiveAutoExposure.snapToFlickerSafe(625 * 96));
+    }
+
+    @Test
+    public void flickerSnapKeepsExposuresTooFarFromAMultiple() {
+        assertEquals(780, LiveAutoExposure.snapToFlickerSafe(780));
+        assertEquals(1560, LiveAutoExposure.snapToFlickerSafe(1560));
+        assertEquals(100_000, LiveAutoExposure.snapToFlickerSafe(100_000));
+    }
+
+    @Test
+    public void flickerSnapLeavesShortExposuresAlone() {
+        assertEquals(16, LiveAutoExposure.snapToFlickerSafe(16));
+        assertEquals(624, LiveAutoExposure.snapToFlickerSafe(624));
+    }
+
+    @Test
+    public void flashGbxAutoExposureSettlesOnFlickerSafeMultiples() {
+        byte[] frame = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        int snapped = LiveAutoExposure.nextFlashGbx(0x1000, frame);
+        assertEquals(3_125, snapped);
+        assertEquals(0, snapped % LiveAutoExposure.FLICKER_STEP_UNITS);
     }
 }

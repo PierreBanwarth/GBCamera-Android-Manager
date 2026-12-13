@@ -20,6 +20,15 @@ final class LiveAutoExposure {
             5, 5, 4, 5
     };
     private static final int FLASHGBX_BRIGHTNESS_DIVISOR = 84;
+    /**
+     * Half period of the 50 Hz mains: exposures that are multiples of 10 ms integrate an
+     * integer number of the 100 Hz light-power modulation of mains-lit LED and fluorescent
+     * lighting, so the captured image does not band or pulse. In 16 us register units,
+     * 10 ms is exactly 625.
+     */
+    static final int FLICKER_STEP_UNITS = 625;
+    /** Largest accepted distance between the wanted exposure and a flicker-safe multiple. */
+    private static final int FLICKER_SNAP_TOLERANCE = 8;
     private static final double ACQUIRE_DAMPING = 1.0;
     private static final double ACQUIRE_MAX_STEP = 2.0;
     private static final double TRACK_DAMPING = 0.75;
@@ -173,7 +182,14 @@ final class LiveAutoExposure {
                 measurement.tiles, low, Math.min(high, session.maximumExposureUs(captureIntervalUs) >> 4));
     }
 
-    static int nextFlashGbx(int exposure, byte[] frame) {
+    /**
+     * FlashGBX-style auto exposure biased towards flicker-safe exposures: once the
+     * wanted exposure reaches one 50 Hz half period (10 ms), it is pulled to the
+     * nearest multiple of 10 ms as long as the correction stays within 1/8 of the
+     * value, so settled exposures sit on mains-cycle boundaries without the coarse
+     * snapping fighting the brightness corrections in brighter or darker scenes.
+     */
+    static int nextFlashGbxRaw(int exposure, byte[] frame) {
         if (frame.length != GBxCartCommands.CAMERA_LIVE_FRAME_SIZE) {
             throw new IllegalArgumentException("Invalid live camera frame size");
         }
@@ -205,5 +221,22 @@ final class LiveAutoExposure {
         int step = exposure >> shift;
         int next = level < 36 ? exposure - step : exposure + step;
         return Math.max(0x10, Math.min(0xFFFF, next));
+    }
+
+    static int nextFlashGbx(int exposure, byte[] frame) {
+        return snapToFlickerSafe(nextFlashGbxRaw(exposure, frame));
+    }
+
+    /**
+     * Pulls exposures of at least one 50 Hz half period (625 register units = 10 ms)
+     * to the nearest multiple of 10 ms when that moves them by at most 1/8 of the
+     * value; shorter exposures are left untouched.
+     */
+    static int snapToFlickerSafe(int exposureUnits) {
+        if (exposureUnits < FLICKER_STEP_UNITS) return exposureUnits;
+        long snapped = Math.round((double) exposureUnits / FLICKER_STEP_UNITS) * FLICKER_STEP_UNITS;
+        long delta = Math.abs(snapped - exposureUnits);
+        if (delta <= exposureUnits / FLICKER_SNAP_TOLERANCE) return (int) snapped;
+        return exposureUnits;
     }
 }
