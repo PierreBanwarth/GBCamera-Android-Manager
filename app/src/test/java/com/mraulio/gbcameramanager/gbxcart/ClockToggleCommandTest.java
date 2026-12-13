@@ -95,6 +95,21 @@ public class ClockToggleCommandTest {
         }
 
         @Test
+        public void automaticCameraKeepsUserDitherAndContrast() {
+                GBxCartCommands.LiveCameraSettings user = new GBxCartCommands.LiveCameraSettings(
+                                256, 0, 192, 1, true, 0, 3, 1, false, 5, 0, true);
+                GBxCartCommands.LiveCameraSettings auto =
+                                GBxCartCommands.initialAutomaticCameraSettings(user);
+
+                assertEquals(0, auto.ditherPattern);
+                assertEquals(5, auto.contrastLevel);
+                assertTrue(auto.ditherHighLight);
+                assertEquals(0x10000, auto.exposureMicroseconds);
+                assertEquals(4, auto.gainIndex);
+                assertEquals(0, auto.edgeOperation);
+        }
+
+        @Test
         public void noEdgeOperationDisablesTheNBitWithThe2DSelection() {
                 GBxCartCommands.LiveCameraSettings none = new GBxCartCommands.LiveCameraSettings(
                                 256, 4, 192, 3, true, 0, 3, 1, false, 8, 1, true);

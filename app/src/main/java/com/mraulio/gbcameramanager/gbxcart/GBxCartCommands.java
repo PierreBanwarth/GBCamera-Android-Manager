@@ -1958,8 +1958,19 @@ public class GBxCartCommands {
     }
 
     static LiveCameraSettings initialAutomaticCameraSettings() {
-        return new LiveCameraSettings(
+        return initialAutomaticCameraSettings(new LiveCameraSettings(
+                0x10000, 4, 0, 0, true, 0, 3, 1, false, 8, 1, false));
+    }
+
+    static LiveCameraSettings initialAutomaticCameraSettings(LiveCameraSettings userSettings) {
+        LiveCameraSettings base = new LiveCameraSettings(
                 0x10000, 4, 0, 0, true, 0, 3, 1, false, 8, 1, false);
+        LiveCameraSettings user = userSettings.constrain();
+        return new LiveCameraSettings(
+                base.exposureMicroseconds, base.gainIndex, base.voltageOutMillivolts,
+                base.edgeOperation, base.edgeExclusive, base.edgeRatioIndex,
+                base.voltageReferenceIndex, base.zeroPointIndex, base.invertOutput,
+                user.contrastLevel, user.ditherPattern, user.ditherHighLight).constrain();
     }
 
     private static int calculateTile(byte[] frame, int tileOffset) {
@@ -2203,7 +2214,7 @@ public class GBxCartCommands {
                         settings = settingsController.getSettings().constrain();
                     } else if (autoSession == null) {
                         autoSession = new LiveAutoExposure.Session();
-                        settings = initialAutomaticCameraSettings();
+                        settings = initialAutomaticCameraSettings(settingsController.getSettings());
                     }
                         int captureNumber = frameCount + 1;
                         String captureRequestId = takePendingCaptureRequest();
