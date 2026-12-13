@@ -14,3 +14,7 @@
 .cxx
 local.properties
 /.idea/deploymentTargetDropDown.xml
+# Local agent session artifacts
+/.vibe
+/bug_report
+/context
