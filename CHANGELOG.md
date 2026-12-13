@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Changed
+- Simulated phone-camera source models the sensor sensitivity gap: the phone sensor is far more responsive than the 1998 M64282FP, so the Game Boy exposure register now drives the phone sensor at exposure/ratio (ratio 8, clamped to the 10 ms cadence ceiling) instead of the raw exposure value, and the encoder divides the digital brightness compensation by the same ratio. The Game Boy auto exposure now selects realistic indoor exposures (tens of ms) in simulation instead of 1-4 ms. The ratio is an explicit calibration hypothesis (the M64282FP datasheet publishes no sensitivity figure); the javadoc documents the hardware calibration procedure (compare Auto exposure of a real GB Camera and the simulated source in the same scene).
+- Also fixed in the simulated source: each captured frame is now encoded with the phone exposure that was actually in effect when its luma was captured, instead of the exposure just requested (which only reaches the sensor one or two frames later); every auto-exposure ramp step previously over- or under-compensated the stale frame, making the simulated exposure pump on lighting changes.
 - Single-app deployment: the development scripts (`update-phone.ps1`, `adb-test.ps1`, `run-ui-tests.ps1`, `run-ui-crawler.ps1`, `panorama_lab.py`) now target the plain application id `com.mraulio.gbcameramanager`, and the isolated `.isolatedtest` build mechanism was removed. Device updates stay in-place (`adb install -r`, data preserved); installing the app under a second application id is no longer supported.
 
 ### Added

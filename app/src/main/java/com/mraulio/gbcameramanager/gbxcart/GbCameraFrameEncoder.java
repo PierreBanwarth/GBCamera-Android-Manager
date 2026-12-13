@@ -18,6 +18,26 @@ public final class GbCameraFrameEncoder {
     public static final int HEIGHT = 112;
     public static final int FRAME_SIZE = 16 * 14 * 16;
 
+    /**
+     * How many times more signal the phone back sensor produces than the
+     * M64282FP sensor for the same integration time. The phone sensor is far
+     * more responsive (modern BSI CMOS, faster lens) than the 1998 Game Boy
+     * Camera sensor, so the simulated source integrates
+     * {@code requestedUs / SENSOR_SENSITIVITY_RATIO} optically and only the
+     * exposure clamp beyond that is compensated with digital gain. This keeps
+     * the Game Boy auto exposure controller selecting the long exposures a real
+     * GB Camera needs indoors, instead of the 1-4 ms an equal-sensitivity model
+     * produces.
+     *
+     * <p>The M64282FP datasheet publishes no calibrated sensitivity (Mitsubishi
+     * only advertises "1 lux" low-light operation), so this value is a
+     * hypothesis. Calibration on real hardware: point a real GB Camera (GBFlash
+     * live view) and the simulated phone-camera source at the same scene with
+     * Auto on, read the settled exposure in both status lines and set the ratio
+     * to realAutoExposureUs / simulatedAutoExposureUs.</p>
+     */
+    public static final float SENSOR_SENSITIVITY_RATIO = 8f;
+
     private GbCameraFrameEncoder() {
     }
 
@@ -38,14 +58,31 @@ public final class GbCameraFrameEncoder {
      *
      * @param phoneExposureUs  the exposure time the phone camera actually integrated for
      *                         {@code luma}; 0 when unknown (auto exposure), which falls
-     *                         back to the purely digital brightness mapping.
+     *                         back to the purely digital brightness mapping
      */
     public static byte[] encode(byte[] luma, byte[] parameterRegisters, byte[] ditherRegisters,
                                 int phoneExposureUs) {
+        return encode(luma, parameterRegisters, ditherRegisters, phoneExposureUs, 1f);
+    }
+
+    /**
+     * Encodes one frame with the real sensor exposure of the capture device and a
+     * sensor sensitivity ratio (see {@link #SENSOR_SENSITIVITY_RATIO}).
+     *
+     * @param phoneExposureUs  the exposure time the phone camera actually integrated for
+     *                         {@code luma}; 0 when unknown (auto exposure), which falls
+     *                         back to the purely digital brightness mapping
+     * @param sensitivityRatio  how many times more signal the phone sensor produces than
+     *                          the Game Boy sensor for the same integration time; the
+     *                          Game Boy-equivalent exposure of {@code luma} is then
+     *                          {@code phoneExposureUs * sensitivityRatio}
+     */
+    public static byte[] encode(byte[] luma, byte[] parameterRegisters, byte[] ditherRegisters,
+                                int phoneExposureUs, float sensitivityRatio) {
         if (luma == null || luma.length != WIDTH * HEIGHT) {
             throw new IllegalArgumentException("Luma input must be " + WIDTH * HEIGHT + " bytes");
         }
-        float brightness = brightnessFactor(parameterRegisters, phoneExposureUs);
+        float brightness = brightnessFactor(parameterRegisters, phoneExposureUs, sensitivityRatio);
         int[] thresholds = ditherThresholds(ditherRegisters);
         byte[] frame = new byte[FRAME_SIZE];
         for (int y = 0; y < HEIGHT; y++) {
@@ -86,7 +123,7 @@ public final class GbCameraFrameEncoder {
 
     /** Maps the app's exposure/gain registers to a purely digital brightness multiplier. */
     static float brightnessFactor(byte[] parameterRegisters) {
-        return brightnessFactor(parameterRegisters, 0);
+        return brightnessFactor(parameterRegisters, 0, 1f);
     }
 
     /**
@@ -101,14 +138,30 @@ public final class GbCameraFrameEncoder {
      * historical digital-only mapping.
      */
     static float brightnessFactor(byte[] parameterRegisters, int phoneExposureUs) {
+        return brightnessFactor(parameterRegisters, phoneExposureUs, 1f);
+    }
+
+    /**
+     * {@code brightnessFactor} with a sensor sensitivity ratio: the luma frame was
+     * captured by a sensor {@code sensitivityRatio} times more responsive than the
+     * Game Boy sensor, so the Game Boy-equivalent exposure of the capture is
+     * {@code phoneExposureUs * sensitivityRatio} and the multiplier divides the
+     * requested Game Boy exposure by that product. A phone exposure of 0 (unknown,
+     * phone auto exposure) falls back to the digital-only mapping scaled by the
+     * same ratio.
+     */
+    static float brightnessFactor(byte[] parameterRegisters, int phoneExposureUs,
+                                  float sensitivityRatio) {
         if (parameterRegisters == null || parameterRegisters.length < 3) return 1f;
         int gainRegister = parameterRegisters[0] & 0x0F;
+        float ratio = sensitivityRatio > 0f ? sensitivityRatio : 1f;
         float factor;
         if (phoneExposureUs > 0) {
-            factor = (float) exposureRegisterMicroseconds(parameterRegisters) / phoneExposureUs;
+            factor = (float) exposureRegisterMicroseconds(parameterRegisters)
+                    / (phoneExposureUs * ratio);
         } else {
             int exposureRegister = ((parameterRegisters[1] & 0xFF) << 8) | (parameterRegisters[2] & 0xFF);
-            factor = exposureRegister / 256f;
+            factor = exposureRegister / (256f * ratio);
         }
         factor *= 1f + gainRegister * 0.03f;
         if (factor < 0.02f) factor = 0.02f;

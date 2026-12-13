@@ -85,6 +85,34 @@ public class GbCameraFrameEncoderTest {
     }
 
     @Test
+    public void brightnessFactorDividesByTheCapturedPhoneExposure() {
+        // register 250 = 4000 us: with the phone sensor driven at 4000 us the
+        // factor is neutral; a frame captured at 2000 us needs 2x digital gain,
+        // and an unknown captured exposure falls back to the digital-only
+        // mapping (register / 256). Ratio 1: equal sensor sensitivity.
+        byte[] regs = parameterRegisters(250, 0);
+        assertEquals(1f, GbCameraFrameEncoder.brightnessFactor(regs, 4000), 1e-6f);
+        assertEquals(2f, GbCameraFrameEncoder.brightnessFactor(regs, 2000), 1e-6f);
+        assertEquals(0.5f, GbCameraFrameEncoder.brightnessFactor(regs, 8000), 1e-6f);
+        assertEquals(250f / 256f, GbCameraFrameEncoder.brightnessFactor(regs, 0), 1e-6f);
+    }
+
+    @Test
+    public void sensitivityRatioScalesTheGameBoyEquivalentExposure() {
+        // ratio 8 (the phone sensor gathers 8x the signal per unit time): a
+        // frame captured at 500 us is the Game Boy equivalent of 4000 us, so
+        // register 250 (4000 us) maps to a neutral factor there; the unknown-
+        // exposure digital fallback is scaled by the same ratio.
+        byte[] regs = parameterRegisters(250, 0);
+        assertEquals(1f, GbCameraFrameEncoder.brightnessFactor(regs, 500, 8f), 1e-6f);
+        assertEquals(2f, GbCameraFrameEncoder.brightnessFactor(regs, 250, 8f), 1e-6f);
+        assertEquals(0.5f, GbCameraFrameEncoder.brightnessFactor(regs, 1000, 8f), 1e-6f);
+        assertEquals(250f / 2048f, GbCameraFrameEncoder.brightnessFactor(regs, 0, 8f), 1e-6f);
+        // a ratio <= 0 is treated as 1
+        assertEquals(1f, GbCameraFrameEncoder.brightnessFactor(regs, 4000, 0f), 1e-6f);
+    }
+
+    @Test
     public void ditherRegistersAreAppliedPerPosition() {
         // sensor dither registers: 16 positions x 3 thresholds; position (0,0)
         // gets low thresholds, position (1,0) high ones -> same luma, different tones

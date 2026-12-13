@@ -67,6 +67,8 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private volatile boolean manualExposureFailed;
     private volatile int phoneExposureUs;
     private byte[] luma;
+    /** The phone exposure in effect when {@link #luma} was captured; 0 = auto exposure. */
+    private int lumaExposureUs;
     private long lumaGeneration;
     private long lastFrameProducedMs;
 
@@ -157,6 +159,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         manualExposureFailed = false;
         phoneExposureUs = 0;
         synchronized (lock) {
+            lumaExposureUs = 0;
             lock.notifyAll();
         }
         if (session != null) {
@@ -189,6 +192,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     @Override
     public byte[] nextFrame(byte[] parameterRegisters, byte[] ditherRegisters) {
         byte[] current;
+        int capturedExposureUs;
         long generationAtStart;
         synchronized (lock) {
             generationAtStart = lumaGeneration;
@@ -204,6 +208,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                 }
             }
             current = luma;
+            capturedExposureUs = lumaExposureUs;
         }
         if (current == null) return null;
         long now = System.currentTimeMillis();
@@ -217,8 +222,14 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             }
         }
         lastFrameProducedMs = System.currentTimeMillis();
-        int exposureUs = applyPhoneExposure(parameterRegisters);
-        return GbCameraFrameEncoder.encode(current, parameterRegisters, ditherRegisters, exposureUs);
+        // Drive the sensor towards the requested Game Boy exposure for the frames
+        // captured from now on, but encode this frame with the exposure that was
+        // in effect when its luma was captured: the new request only reaches the
+        // sensor one or two frames later, and dividing by the not-yet-applied
+        // exposure made every auto-exposure ramp step over- or under-compensate.
+        applyPhoneExposure(parameterRegisters);
+        return GbCameraFrameEncoder.encode(current, parameterRegisters, ditherRegisters,
+                capturedExposureUs, GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO);
     }
 
     /**
@@ -231,7 +242,14 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
      */
     private int applyPhoneExposure(byte[] parameterRegisters) {
         int requestedUs = GbCameraFrameEncoder.exposureRegisterMicroseconds(parameterRegisters);
-        int targetUs = Math.max(MIN_PHONE_EXPOSURE_US, Math.min(MAX_PHONE_EXPOSURE_US, requestedUs));
+        // The phone sensor is SENSOR_SENSITIVITY_RATIO times more responsive than the
+        // M64282FP, so it integrates proportionally less time to produce the signal a
+        // Game Boy Camera would produce at the requested exposure. The clamp only
+        // bounds the phone-side exposure; the Game Boy exposure beyond it is
+        // compensated digitally by the encoder's brightness factor.
+        float ratio = GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO;
+        int targetUs = Math.max(MIN_PHONE_EXPOSURE_US,
+                Math.min(MAX_PHONE_EXPOSURE_US, Math.round(requestedUs / ratio)));
         if (manualExposureFailed) return 0;
         CameraDevice device = camera;
         CameraCaptureSession captureSession = session;
@@ -250,7 +268,8 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             if (phoneExposureUs == 0) {
                 String message = "Manual sensor exposure active: " + targetUs
                         + " us at sensitivity " + builder.get(CaptureRequest.SENSOR_SENSITIVITY)
-                        + " (phone auto exposure off)";
+                        + " (phone auto exposure off, sensor sensitivity ratio "
+                        + GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO + ")";
                 DiagnosticSession.recordLog("SimCamera", message);
                 Log.i(TAG, message);
             }
@@ -310,6 +329,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                 TARGET_WIDTH, TARGET_HEIGHT);
         synchronized (lock) {
             luma = downsampled;
+            lumaExposureUs = phoneExposureUs;
             lumaGeneration++;
             lock.notifyAll();
         }
