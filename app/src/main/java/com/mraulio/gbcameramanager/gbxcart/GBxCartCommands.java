@@ -248,12 +248,29 @@ public class GBxCartCommands {
             LiveCameraSettings settings = constrain();
             int exposureValue = constrainValue(settings.exposureMicroseconds >> 4, 0x10, 0xFFFF);
             return new byte[] {
-                    (byte) ((settings.edgeExclusive ? 0x80 : 0x00) | EDGE_OPERATION_VALUES[settings.edgeOperation] | GAIN_REGISTER_VALUES[settings.gainIndex]),
+                    (byte) (edgeModeRegister(settings) | GAIN_REGISTER_VALUES[settings.gainIndex]),
                     (byte) ((exposureValue >> 8) & 0xFF),
                     (byte) (exposureValue & 0xFF),
                     (byte) (EDGE_RATIO_VALUES[settings.edgeRatioIndex] | (settings.invertOutput ? 0x08 : 0x00) | VOLTAGE_REFERENCE_VALUES[settings.voltageReferenceIndex]),
                     (byte) (ZERO_POINT_VALUES[settings.zeroPointIndex] | toVoltageOutRegister(settings.voltageOutMillivolts)),
             };
+        }
+
+        /**
+         * Edge half of camera register 1 (M64282FP register 1: N | VH1 | VH0).
+         * The datasheet VH table is 00=no edge, 01=horizontal, 10=vertical,
+         * 11=2-D, but its edge extraction/enhancement modes (d) and (f) all
+         * require the N bit, so "no edge" is encoded as N=0 with the 2-D
+         * selection — the only non-2D byte FlashGBX ever writes (0x24 with
+         * gain 4). VH=00 and VH=01 with N=1 return persistent all-white
+         * frames on tested hardware (GBFlash + GB Camera, exposures 560 us
+         * to 5.01 ms), while VH=10 and VH=11 render normally.
+         */
+        private static int edgeModeRegister(LiveCameraSettings settings) {
+            if (settings.edgeOperation == MAX_EDGE_OPERATION_INDEX) {
+                return EDGE_OPERATION_VALUES[0];
+            }
+            return (settings.edgeExclusive ? 0x80 : 0x00) | EDGE_OPERATION_VALUES[settings.edgeOperation];
         }
 
         public byte[] createDitherPatternRegisters() {

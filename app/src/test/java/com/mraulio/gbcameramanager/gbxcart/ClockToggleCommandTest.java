@@ -95,6 +95,25 @@ public class ClockToggleCommandTest {
         }
 
         @Test
+        public void noEdgeOperationDisablesTheNBitWithThe2DSelection() {
+                GBxCartCommands.LiveCameraSettings none = new GBxCartCommands.LiveCameraSettings(
+                                256, 4, 192, 3, true, 0, 3, 1, false, 8, 1, true);
+                assertEquals(0x64, none.toParameterRegisters()[0] & 0xFF);
+        }
+
+        @Test
+        public void edgeOperationRegisterKeepsTheNHalvesOfEveryOtherMode() {
+                assertEquals(0xE4, new GBxCartCommands.LiveCameraSettings(
+                                256, 4, 192, 0, true, 0, 3, 1, false, 8, 1, true).toParameterRegisters()[0] & 0xFF);
+                assertEquals(0xA4, new GBxCartCommands.LiveCameraSettings(
+                                256, 4, 192, 1, true, 0, 3, 1, false, 8, 1, true).toParameterRegisters()[0] & 0xFF);
+                assertEquals(0xC4, new GBxCartCommands.LiveCameraSettings(
+                                256, 4, 192, 2, true, 0, 3, 1, false, 8, 1, true).toParameterRegisters()[0] & 0xFF);
+                assertEquals(0x24, new GBxCartCommands.LiveCameraSettings(
+                                256, 4, 192, 1, false, 0, 3, 1, false, 8, 1, true).toParameterRegisters()[0] & 0xFF);
+        }
+
+        @Test
         public void onlyGameBoyCameraCartridgeTypeIsAccepted() {
                 assertTrue(GBxCartCommands.isGameBoyCameraCartridgeType(0xFC));
                 assertFalse(GBxCartCommands.isGameBoyCameraCartridgeType(0x10));
