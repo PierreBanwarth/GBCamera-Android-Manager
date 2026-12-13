@@ -16,6 +16,9 @@ enum CameraClockProfile {
     GBXCART_RW_L16(0x03, GBxCartConstants.DEFAULT_CLOCK_FREQUENCY_MHZ, 0,
         GBxCartConstants.GBXCART_RW_FAST_BAUDRATE, 64),
     GENERIC_LK_L16(0x03, GBxCartConstants.DEFAULT_CLOCK_FREQUENCY_MHZ, 0, GBxCartConstants.BAUDRATE, 64),
+    // Epilogue GB Operator: no LK clock control; the SDK firmware drives the camera
+    // itself (CAMERA_START/CAPTURE ops), so no trigger or clock toggles apply.
+    EPILOGUE_OPERATOR(0, 0, 0, 115200, 512),
     UNSUPPORTED(0, 0, 0, GBxCartConstants.BAUDRATE, 64);
 
     final int triggerValue;

@@ -29,6 +29,10 @@ public final class CameraUsbDevices {
     public static final int GBFLASH_CDC_VENDOR_ID = 0x16c0;
     public static final int GBFLASH_CDC_PRODUCT_ID = 0x27dd;
 
+    /** Epilogue GB Operator (official SDK epilogue-co/operator-sdk-js, protocol.ts). */
+    public static final int EPILOGUE_VENDOR_ID = 0x16d0;
+    public static final int[] EPILOGUE_PRODUCT_IDS = {0x123d, 0x123e, 0x134d};
+
     private CameraUsbDevices() {}
 
     public static boolean isCandidate(int vendorId, int productId) {
@@ -37,7 +41,8 @@ public final class CameraUsbDevices {
                 || productId == 0x55d4))
                 || isGameBub(vendorId, productId)
                 || isGbFlashCdc(vendorId, productId)
-                || isJoeyJr(vendorId, productId);
+                || isJoeyJr(vendorId, productId)
+                || isEpilogueOperator(vendorId, productId);
     }
 
     public static boolean isGameBub(int vendorId, int productId) {
@@ -50,6 +55,14 @@ public final class CameraUsbDevices {
 
     public static boolean isGbFlashCdc(int vendorId, int productId) {
         return vendorId == GBFLASH_CDC_VENDOR_ID && productId == GBFLASH_CDC_PRODUCT_ID;
+    }
+
+    public static boolean isEpilogueOperator(int vendorId, int productId) {
+        if (vendorId != EPILOGUE_VENDOR_ID) return false;
+        for (int pid : EPILOGUE_PRODUCT_IDS) {
+            if (productId == pid) return true;
+        }
+        return false;
     }
 
     public static boolean isCandidate(UsbDevice device) {
@@ -112,6 +125,11 @@ public final class CameraUsbDevices {
             probeTable.addProduct(JOEY_JR_VENDOR_ID, JOEY_JR_PRODUCT_ID, CdcAcmSerialDriver.class);
             probeTable.addProduct(PicoGbSerialCommands.PICO_VENDOR_ID,
                     PicoGbSerialCommands.PICO_PRODUCT_ID, CdcAcmSerialDriver.class);
+            // Epilogue GB Operator exposes a CDC-ACM port (the SDK's Web Serial transport
+            // talks to it); map its VID/PIDs onto the CDC driver.
+            for (int pid : EPILOGUE_PRODUCT_IDS) {
+                probeTable.addProduct(EPILOGUE_VENDOR_ID, pid, CdcAcmSerialDriver.class);
+            }
             // The library only self-probes CH340/CH341A (0x7523/0x5523); CH9102F (0x55D4)
             // needs an explicit product entry or the reader is never detected.
             probeTable.addProduct(CH340_VENDOR_ID, CH9102F_PRODUCT_ID, Ch34xSerialDriver.class);

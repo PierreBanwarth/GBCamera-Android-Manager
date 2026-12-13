@@ -397,6 +397,10 @@ public class GBxCartCommands {
             int productId = usbDevice == null ? -1 : usbDevice.productId;
             int probeBaudRate = firmwareProbeBaudRate(vendorId, productId);
             port.setParameters(probeBaudRate, 8, SerialLink.STOPBITS_1, SerialLink.PARITY_NONE);
+            if (ReaderProtocols.forProbe(vendorId, productId) instanceof EpilogueOperatorProtocol) {
+                identifyEpilogueOperator(port, vendorId, productId, probeBaudRate);
+                return true;
+            }
             if (ReaderProtocols.forProbe(vendorId, productId).needsJoeyHandshake()) {
                 prepareJoeyJr(port);
             }
@@ -430,6 +434,55 @@ public class GBxCartCommands {
 
     static int firmwareProbeBaudRate(int vendorId, int productId) {
         return ReaderProtocols.probeBaudRateFor(vendorId, productId);
+    }
+
+    /**
+     * Epilogue GB Operator identification. The reader does not answer QUERY_FW_INFO:
+     * it speaks the official Operator SDK protocol (framed packets, see
+     * {@link EpilogueOperatorCommands}), so identification is PING + GET_INFO at a
+     * fixed 115200 baud. Protocol facts are documented (operator-sdk-js source);
+     * the behaviour on physical hardware is not verified yet.
+     */
+    private static void identifyEpilogueOperator(SerialLink port, int vendorId, int productId,
+                                                 int probeBaudRate) throws IOException {
+        EpilogueOperatorProtocol protocol = new EpilogueOperatorProtocol();
+        EpilogueOperatorCommands commands = new EpilogueOperatorCommands(port);
+        try {
+            EpilogueOperatorCommands.DeviceInfo info = commands.identify();
+            String deviceName = info.deviceId == 0
+                    ? "GB Operator" : "Operator (device id " + info.deviceId + ")";
+            int firmwareVersion = EpilogueOperatorProtocol.encodeFirmwareVersion(
+                    info.appVersion[0], info.appVersion[1], info.appVersion[2]);
+            String cameraIssue = protocol.liveCameraIssue(firmwareVersion, '\0', 0,
+                    CameraClockProfile.EPILOGUE_OPERATOR);
+            if (cameraIssue == null
+                    && !(info.has(EpilogueOperatorCommands.OP_CAMERA_START)
+                    && info.has(EpilogueOperatorCommands.OP_CAMERA_CAPTURE)
+                    && info.has(EpilogueOperatorCommands.OP_CAMERA_STOP))) {
+                cameraIssue = "Operator firmware does not expose the SDK camera commands (capabilities 0x"
+                        + String.format(Locale.ROOT, "%08X", info.capabilities) + ")";
+            }
+            DeviceSession session = new DeviceSession(firmwareVersion, '\0', info.boardRevision,
+                    deviceName, false, false, protocol, CameraClockProfile.EPILOGUE_OPERATOR,
+                    cameraIssue);
+            rememberDeviceSession(port, session);
+            DiagnosticSession.setReaderFirmware(firmwareVersion, '\0', info.boardRevision,
+                    deviceName, CameraClockProfile.EPILOGUE_OPERATOR.name(), cameraIssue,
+                    false, "unknown", probeBaudRate, probeBaudRate);
+            diagnostic(Log.INFO, "Firmware", "Epilogue Operator identified: app="
+                    + info.appVersionString() + ", sys=" + info.sysVersion[0] + "."
+                    + info.sysVersion[1] + "." + info.sysVersion[2]
+                    + ", sdkProtocol=" + info.protocolVersion + ", board=" + info.boardRevision
+                    + ", serial=" + info.serial + ", capabilities=0x"
+                    + String.format(Locale.ROOT, "%08X", info.capabilities)
+                    + ", cameraSupport=" + (cameraIssue == null ? "available" : cameraIssue), null);
+        } catch (Exception e) {
+            forgetDeviceSession(port);
+            diagnostic(Log.ERROR, "Firmware", "GB Operator identification failed", e);
+            throw (e instanceof IOException)
+                    ? (IOException) e
+                    : new IOException("GB Operator identification failed", e);
+        }
     }
 
     private static FirmwareProbeResult queryFirmwarePayloadWithBaudFallback(SerialLink port,
@@ -2159,11 +2212,41 @@ public class GBxCartCommands {
             int frameCount = 0;
             LiveCameraSettings settings = settingsController.getSettings().constrain();
             LiveCameraFirmwareState firmwareState = null;
+            boolean operatorLive = false;
+            EpilogueOperatorCommands operatorCommands = null;
             DiagnosticSession.resetCameraFrames();
             try {
                 publishProgress(new LiveCameraProgress(null, null, "Preparing GBxCart live camera...", frameCount, settings));
                 // FlashGBX never powers the cart off here; a power cycle can leave this
                 // hardware with a dead cart bus, so we only ensure power is on below.
+                DeviceSession liveSession = deviceSessionForPort(port);
+                operatorLive = liveSession != null
+                        && liveSession.protocol instanceof EpilogueOperatorProtocol;
+                if (operatorLive) {
+                    // Epilogue GB Operator: the reader firmware drives the cartridge camera
+                    // itself (CAMERA_START/CAMERA_CAPTURE ops of the official SDK); none of
+                    // the LK clock/register commands below exist on that transport.
+                    operatorCommands = new EpilogueOperatorCommands(port);
+                    diagnostic(Log.INFO, "Camera", "Operator live camera: frames come from the "
+                            + "Operator SDK CAMERA_CAPTURE op; the app edge/dither settings are "
+                            + "not sent (SDK defaults), exposure register = us>>4, gain register "
+                            + "= GAIN_REGISTER_VALUES[gain] (mapping hypothesis, unverified on "
+                            + "hardware)", null);
+                    DiagnosticSession.setCameraStage("camera_cartridge_check");
+                    EpilogueOperatorCommands.CartridgeInfo cart = operatorCommands.cartStatus();
+                    if (cart.platform != EpilogueOperatorCommands.PLATFORM_GB) {
+                        throw new IOException("No Game Boy cartridge detected (platform 0x"
+                                + String.format(Locale.ROOT, "%02X", cart.platform) + ")");
+                    }
+                    byte[] header = operatorCommands.readRom(cart.saveChip, cart.romSize, 0, 512);
+                    int cartridgeType = header[0x0147] & 0xFF;
+                    if (!isGameBoyCameraCartridgeType(cartridgeType)) {
+                        throw new IOException("No Game Boy Camera cartridge detected at 0x0147 (type 0x"
+                                + String.format(Locale.ROOT, "%02X", cartridgeType) + ")");
+                    }
+                    DiagnosticSession.setCameraStage("camera_register_setup");
+                    operatorCommands.cameraStart();
+                } else {
                 DiagnosticSession.setCameraStage("configure_cart_mode");
                 if (!setCartType(port, context)) {
                     throw new IOException("Could not configure GBxCart DMG mode");

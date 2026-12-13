@@ -30,6 +30,9 @@
     <!-- Lecteurs GBxCart/GBFlash/GameBub/Joey Jr (aligné sur CameraUsbDevices.isCandidate) -->
     <usb-device vendor-id="5824" product-id="10205" /> <!-- 0x16C0 / 0x27DD: GBFlash CDC -->
     <usb-device vendor-id="4617" product-id="45072" /> <!-- 0x1209 / 0xB010: Game Bub -->
+    <usb-device vendor-id="5840" product-id="4669"  /> <!-- 0x16D0 / 0x123D: Epilogue GB Operator -->
+    <usb-device vendor-id="5840" product-id="4670"  /> <!-- 0x16D0 / 0x123E: Epilogue GB Operator -->
+    <usb-device vendor-id="5840" product-id="4941"  /> <!-- 0x16D0 / 0x134D: Epilogue GB Operator -->
 
     <!-- CDC driver -->
     <usb-device vendor-id="9025" />                   <!-- 0x2341 / ......: Arduino -->

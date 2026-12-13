@@ -20,6 +20,7 @@ final class ReaderProtocols {
     private static final List<ReaderProtocol> PROTOCOLS = Arrays.asList(
             new JoeyJrProtocol(),
             new GameBubProtocol(),
+            new EpilogueOperatorProtocol(),
             new GBFlashProtocol(false),
             new GbxCartRwProtocol(),
             new GBFlashProtocol(true));
