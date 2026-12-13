@@ -200,7 +200,7 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
         }
 
         if (image == null) {
-            holder.imageItem.setImageResource(R.mipmap.ic_launcher);
+            holder.imageItem.setImageResource(R.drawable.gallery_media_placeholder);
         } else {
             holder.imageItem.setImageBitmap(image);
         }

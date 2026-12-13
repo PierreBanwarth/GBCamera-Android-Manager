@@ -81,6 +81,15 @@ final class GalleryTimeline {
             return video != null;
         }
 
+        boolean carriesSameMediaAs(Item other) {
+            if (other == null) return false;
+            if (image != null || other.image != null) return image == other.image;
+            if (video != null || other.video != null) return video == other.video;
+            if (panoramaUri != null || other.panoramaUri != null)
+                return panoramaUri != null && panoramaUri.equals(other.panoramaUri);
+            return false;
+        }
+
         boolean isSessionHeader() {
             return headerTitle != null;
         }

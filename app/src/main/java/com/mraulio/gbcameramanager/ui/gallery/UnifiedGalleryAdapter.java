@@ -158,7 +158,7 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
             holder = (VideoHolder) row.getTag();
         }
         if (item.thumbnail == null) {
-            holder.thumbnail.setImageResource(R.mipmap.ic_launcher);
+            holder.thumbnail.setImageResource(R.drawable.gallery_media_placeholder);
             listener.onThumbnailNeeded(item, position);
         } else {
             holder.thumbnail.setImageBitmap(item.thumbnail);

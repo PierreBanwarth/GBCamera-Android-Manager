@@ -204,6 +204,7 @@
     <string name="sure_dialog">Confirmer?</string>
     <string name="delete">EFFACER</string>
     <string name="cancel">Annuler</string>
+    <string name="share">Partager</string>
     <string name="frames_total">Nombre de bordures:\u0020</string>
     <string name="btn_add_palette">Ajouter palette</string>
     <string name="btn_export_json">Exporter Json</string>

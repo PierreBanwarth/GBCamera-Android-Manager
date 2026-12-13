@@ -44,6 +44,7 @@
     <string name="sure_dialog">Você tem certeza?</string>
     <string name="delete">DELETAR</string>
     <string name="cancel">Cancelar</string>
+    <string name="share">Compartilhar</string>
     <string name="frames_total">Total de molduras:\u0020</string>
 
     <!--Palettes fragment strings-->

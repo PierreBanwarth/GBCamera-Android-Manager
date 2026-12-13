@@ -43,6 +43,7 @@
     <string name="sure_dialog">¿Estás seguro?</string>
     <string name="delete">BORRAR</string>
     <string name="cancel">Cancelar</string>
+    <string name="share">Compartir</string>
     <string name="frames_total">Total de marcos:\u0020</string>
 
     <!--Palettes fragment strings-->

@@ -708,20 +708,34 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             item.thumbnail = thumbnail;
             Bitmap loadedThumbnail = thumbnail;
             gridView.post(() -> {
-                if (generation != galleryLoadGeneration || gridView == null) return;
+                if (gridView == null) return;
                 if (!(gridView.getAdapter() instanceof UnifiedGalleryAdapter)) return;
                 UnifiedGalleryAdapter adapter = (UnifiedGalleryAdapter) gridView.getAdapter();
-                if (position >= adapter.getCount() || adapter.getItem(position) != item) return;
-                if (item.image != null) adapter.setPhotoBitmap(item.photoIndex, loadedThumbnail);
-                int childPosition = position - gridView.getFirstVisiblePosition();
+                // The timeline may have been rebuilt while this thumbnail was
+                // loading (new Item objects, bumped generation); re-locate the
+                // same media in the current timeline instead of dropping the
+                // callback, otherwise visible cells stay on the placeholder.
+                GalleryTimeline.Item currentItem = item;
+                for (GalleryTimeline.Item candidate : galleryTimeline) {
+                    if (candidate.carriesSameMediaAs(item)) {
+                        currentItem = candidate;
+                        break;
+                    }
+                }
+                currentItem.thumbnail = loadedThumbnail;
+                if (currentItem.image != null) {
+                    adapter.setPhotoBitmap(currentItem.photoIndex, loadedThumbnail);
+                }
+                int currentPosition = galleryTimeline.indexOf(currentItem);
+                int childPosition = currentPosition - gridView.getFirstVisiblePosition();
                 if (childPosition < 0 || childPosition >= gridView.getChildCount()) return;
                 View child = gridView.getChildAt(childPosition);
-                ImageView imageView = child.findViewById(item.isPanoramaImage()
-                        ? R.id.galleryPanoramaThumbnail : item.isVideo()
+                ImageView imageView = child.findViewById(currentItem.isPanoramaImage()
+                        ? R.id.galleryPanoramaThumbnail : currentItem.isVideo()
                         ? R.id.galleryVideoThumbnail : R.id.imageView);
                 if (imageView != null) {
-                    imageView.setImageBitmap(item.image == null ? loadedThumbnail
-                            : adapter.getPhotoBitmap(item.photoIndex));
+                    imageView.setImageBitmap(currentItem.image == null ? loadedThumbnail
+                            : adapter.getPhotoBitmap(currentItem.photoIndex));
                 }
             });
         });
