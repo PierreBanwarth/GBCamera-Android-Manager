@@ -63,7 +63,7 @@ public final class LiveCameraRecording {
     }
 
     /** Feeds the encoder the capture frame rate so its keyframe interval matches real time. */
-    public void setMeasuredFpsHint(double fps) {
+    public synchronized void setMeasuredFpsHint(double fps) {
         Session current = session;
         if (current != null) current.measuredFpsHint = fps;
     }
