@@ -15,7 +15,6 @@ import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -502,7 +501,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 && getArguments().getBoolean("firmwareOnStart", false);
         livePreferences = new LiveCameraPreferences(requireContext().getSharedPreferences("LiveCamera", Context.MODE_PRIVATE));
         gbxCartLiveCameraSettings = livePreferences.loadSensor();
-        liveEffect = livePreferences.loadEffect();
+        // Temporal effects stay a per-session choice: every live session starts
+        // on the untouched current frame, so no ghosting or fading can appear
+        // by surprise from a leftover preference. Only the strength persists.
+        liveEffect = new LiveEffect(LiveEffect.Mode.NONE, livePreferences.loadEffect().strength);
 
         gridView = view.findViewById(R.id.gridView);
         gridView.setNumColumns(2);//To see the images bigger in case there is corruption extracting with gbxcart
@@ -1945,15 +1947,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 hasSavedCameraRootBackground = true;
             }
             view.setBackgroundColor(Color.BLACK);
-            // The viewfinder rotates with the accelerometer instead of the
-            // activity, so hold the activity portrait: rotation-lock users keep
-            // a live viewfinder and auto-rotate users no longer lose the camera
-            // to an activity recreation mid-session.
-            requireActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
             startOrientationTracking();
         } else if (hasSavedCameraRootBackground) {
             stopOrientationTracking();
-            requireActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             view.setBackground(originalCameraRootBackground);
             originalCameraRootBackground = null;
             hasSavedCameraRootBackground = false;
@@ -2660,7 +2656,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (liveEffect.mode != mode || liveEffect.strength != strength) {
             liveEffect = new LiveEffect(mode, strength);
         }
-        livePreferences.values().edit().putString("effect", mode.name()).putInt("strength", strength).apply();
+        // The effect mode is deliberately not persisted: sessions start on None.
+        livePreferences.values().edit().putInt("strength", strength).apply();
     }
 
     private GBxCartCommands.LiveCameraSettings createGbxCartLiveCameraSettingsFromControls() {

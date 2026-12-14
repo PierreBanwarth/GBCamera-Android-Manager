@@ -7,13 +7,16 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Display;
+import android.view.WindowManager;
 
 /**
  * Turns the accelerometer into a 0/90/180/270 viewfinder rotation for the
  * live camera: the preview content rotates so it stays upright while the
- * user turns the phone, independent of the system rotation lock. The live
- * camera runs with the activity held in portrait, so no display-rotation
- * compensation is needed.
+ * user turns the phone. When the system rotates the activity (auto-rotate)
+ * the display rotation is compensated, so the content only turns by the
+ * difference between the physical tilt and what the UI already followed;
+ * with the system rotation lock on, the whole tilt is applied.
  */
 final class LiveCameraOrientationController implements SensorEventListener {
     interface Listener {
@@ -29,6 +32,7 @@ final class LiveCameraOrientationController implements SensorEventListener {
     private static final float SMOOTHING = 0.15f;
 
     private final SensorManager sensorManager;
+    private final Display display;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final float[] smoothed = new float[3];
     private boolean hasSample;
@@ -40,6 +44,8 @@ final class LiveCameraOrientationController implements SensorEventListener {
     LiveCameraOrientationController(Context context) {
         sensorManager = (SensorManager) context.getApplicationContext()
                 .getSystemService(Context.SENSOR_SERVICE);
+        display = context.getApplicationContext().getSystemService(WindowManager.class) == null
+                ? null : context.getApplicationContext().getSystemService(WindowManager.class).getDefaultDisplay();
     }
 
     void start(Listener listener) {
@@ -80,7 +86,8 @@ final class LiveCameraOrientationController implements SensorEventListener {
         int quadrant = deviceQuadrant(smoothed[0], smoothed[1], smoothed[2], deviceQuadrant);
         if (quadrant == deviceQuadrant) return;
         deviceQuadrant = quadrant;
-        rotationDegrees = quadrant * 90;
+        int displayDegrees = display != null ? display.getRotation() * 90 : 0;
+        rotationDegrees = ((quadrant * 90 - displayDegrees) % 360 + 360) % 360;
         Listener current = listener;
         if (current != null) current.onPreviewRotationChanged(rotationDegrees);
     }
