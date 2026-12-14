@@ -36,7 +36,16 @@ public class LiveCameraOrientationControllerTest {
 
     @Test
     public void flatPhoneHoldsTheCurrentQuadrant() {
+        // In-plane share under the residual threshold: no usable direction.
         assertEquals(2, LiveCameraOrientationController.deviceQuadrant(0.2f, 0.2f, G, 2));
+    }
+
+    @Test
+    public void flatOnATiltedDeskAdoptsTheResidualQuadrant() {
+        // The phone rests on a desk (large z) but the surface tilt gives a
+        // decisive in-plane direction near the quadrant-1 centre: the
+        // viewfinder must follow the chosen grip instead of freezing.
+        assertEquals(1, LiveCameraOrientationController.deviceQuadrant(0.6f, 0.1f, G, 2));
     }
 
     @Test

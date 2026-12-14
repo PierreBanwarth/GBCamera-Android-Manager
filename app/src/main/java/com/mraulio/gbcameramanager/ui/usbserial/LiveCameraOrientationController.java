@@ -30,8 +30,13 @@ final class LiveCameraOrientationController implements SensorEventListener {
     /** Switching quadrant requires coming within this of the new quadrant centre. */
     static final float SWITCH_TOLERANCE_DEGREES = 35f;
     private static final float MIN_GRAVITY = 4f;
-    /** Above this z share of gravity the phone lies flat; hold the last quadrant. */
-    private static final float MAX_FLAT_Z_RATIO = 0.85f;
+    /**
+     * Below this in-plane share of gravity the phone lies flat and the
+     * direction carries no usable signal; hold the last quadrant. Above it,
+     * the residual direction decides even for a phone resting on a desk,
+     * where the previous behaviour froze the viewfinder in portrait.
+     */
+    static final float MIN_IN_PLANE_GRAVITY = 0.3f;
     private static final float SMOOTHING = 0.15f;
 
     private final SensorManager sensorManager;
@@ -106,6 +111,8 @@ final class LiveCameraOrientationController implements SensorEventListener {
         }
         int quadrant = deviceQuadrant(smoothed[0], smoothed[1], smoothed[2], deviceQuadrant);
         if (quadrant == deviceQuadrant) return;
+        android.util.Log.d("LiveOrientation", "quadrant " + deviceQuadrant + " -> " + quadrant
+                + " g=(" + smoothed[0] + "," + smoothed[1] + "," + smoothed[2] + ")");
         deviceQuadrant = quadrant;
         updateRotation();
     }
@@ -120,6 +127,9 @@ final class LiveCameraOrientationController implements SensorEventListener {
         if (deviceQuadrant < 0) return;
         int displayRotation = display != null ? display.getRotation() : 0;
         int degrees = previewRotation(deviceQuadrant, displayRotation);
+        android.util.Log.d("LiveOrientation", "updateRotation quadrant=" + deviceQuadrant
+                + " display=" + displayRotation + " degrees=" + degrees
+                + " (was " + rotationDegrees + ")");
         if (degrees == rotationDegrees) return;
         rotationDegrees = degrees;
         Listener current = listener;
@@ -146,17 +156,22 @@ final class LiveCameraOrientationController implements SensorEventListener {
      * counterclockwise from natural portrait) with hysteresis around the
      * 45-degree boundaries: a new quadrant is adopted only within
      * {@link #SWITCH_TOLERANCE_DEGREES} of its centre. Returns the previous
-     * quadrant while the phone lies flat, falls or shakes.
+     * quadrant while the phone lies flat (the in-plane gravity share carries
+     * no direction) or falls or shakes.
      *
      * <p>The accelerometer reports the proper acceleration, which points from
      * the ground toward the sky: a portrait phone reads (0, +9.81, 0), a phone
      * with its top edge to the left reads (+9.81, 0, 0). The device rotation
-     * counterclockwise from portrait is therefore atan2(x, y).</p>
+     * counterclockwise from portrait is therefore atan2(x, y). The in-plane
+     * share, not the z share, decides flatness: a phone resting flat on a
+     * desk still reports a small but stable in-plane direction from the
+     * surface tilt, which is exactly the grip the user chose.</p>
      */
     static int deviceQuadrant(float gx, float gy, float gz, int previousQuadrant) {
         float magnitude = (float) Math.sqrt(gx * gx + gy * gy + gz * gz);
         if (magnitude < MIN_GRAVITY) return previousQuadrant;
-        if (Math.abs(gz) > MAX_FLAT_Z_RATIO * magnitude) return previousQuadrant;
+        float inPlane = (float) Math.sqrt(gx * gx + gy * gy);
+        if (inPlane < MIN_IN_PLANE_GRAVITY) return previousQuadrant;
         float degrees = (float) Math.toDegrees(Math.atan2(gx, gy));
         float normalized = ((degrees % 360f) + 360f) % 360f;
         int candidate = Math.round(normalized / 90f) % 4;
