@@ -97,17 +97,22 @@ final class LiveCameraOrientationController implements SensorEventListener {
     }
 
     /**
-     * Quantizes the gravity direction into the device quadrant (0/90/180/270,
+     * Quantizes the accelerometer direction into the device quadrant (0/90/180/270,
      * counterclockwise from natural portrait) with hysteresis around the
      * 45-degree boundaries: a new quadrant is adopted only within
      * {@link #SWITCH_TOLERANCE_DEGREES} of its centre. Returns the previous
      * quadrant while the phone lies flat, falls or shakes.
+     *
+     * <p>The accelerometer reports the proper acceleration, which points from
+     * the ground toward the sky: a portrait phone reads (0, +9.81, 0), a phone
+     * with its top edge to the left reads (+9.81, 0, 0). The device rotation
+     * counterclockwise from portrait is therefore atan2(x, y).</p>
      */
     static int deviceQuadrant(float gx, float gy, float gz, int previousQuadrant) {
         float magnitude = (float) Math.sqrt(gx * gx + gy * gy + gz * gz);
         if (magnitude < MIN_GRAVITY) return previousQuadrant;
         if (Math.abs(gz) > MAX_FLAT_Z_RATIO * magnitude) return previousQuadrant;
-        float degrees = (float) Math.toDegrees(Math.atan2(-gx, -gy));
+        float degrees = (float) Math.toDegrees(Math.atan2(gx, gy));
         float normalized = ((degrees % 360f) + 360f) % 360f;
         int candidate = Math.round(normalized / 90f) % 4;
         if (previousQuadrant >= 0 && previousQuadrant != candidate) {
