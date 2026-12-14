@@ -147,7 +147,7 @@
     <string name="live_camera_auto_on">Réglage automatique activé</string>
     <string name="live_camera_auto_off">Réglage automatique désactivé</string>
     <string name="live_camera_default_preset">Rétablir les réglages par défaut</string>
-    <string name="live_camera_default_preset_applied">Réglages par défaut appliqués (exposition manuelle : 256 µs)</string>
+    <string name="live_camera_default_preset_applied">Réglages par défaut appliqués</string>
     <string name="live_camera_exposure_snap">Limiter l’exposition aux valeurs gb-photo</string>
     <string name="live_camera_photo">Photo</string>
     <string name="live_camera_photo_saved">Photo enregistrée dans la galerie.</string>

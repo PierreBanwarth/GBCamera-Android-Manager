@@ -57,6 +57,13 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private static final int MAX_PHONE_EXPOSURE_US = 250_000;
     private static final int MIN_PHONE_EXPOSURE_US = 50;
     private static final int MANUAL_SENSITIVITY = 200;
+    /**
+     * Sensitivity ratio assumed for the front camera: phone front modules have a
+     * smaller sensor and a slower lens than the back camera, roughly one stop
+     * less signal per integration time, so the back-camera ratio is halved.
+     * Same calibration caveat as {@link GbCameraFrameEncoder#SENSOR_SENSITIVITY_RATIO}.
+     */
+    private static final float FRONT_CAMERA_SENSITIVITY_RATIO = 4f;
     /** Re-arm the manual request when the wanted exposure moved by more than this. */
     private static final int EXPOSURE_REAPPLY_TOLERANCE_US = 50;
 
@@ -237,14 +244,22 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             }
         }
         lastFrameProducedMs = System.currentTimeMillis();
+        float ratio = sensitivityRatio();
         // Drive the sensor towards the requested Game Boy exposure for the frames
         // captured from now on, but encode this frame with the exposure that was
         // in effect when its luma was captured: the new request only reaches the
         // sensor one or two frames later, and dividing by the not-yet-applied
         // exposure made every auto-exposure ramp step over- or under-compensate.
-        applyPhoneExposure(parameterRegisters);
+        applyPhoneExposure(parameterRegisters, ratio);
         return GbCameraFrameEncoder.encode(current, parameterRegisters, ditherRegisters,
-                capturedExposureUs, GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO);
+                capturedExposureUs, ratio);
+    }
+
+    /** The sensor sensitivity ratio assumed for the selected lens facing. */
+    private float sensitivityRatio() {
+        return lensFacing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT
+                ? FRONT_CAMERA_SENSITIVITY_RATIO
+                : GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO;
     }
 
     /**
@@ -255,14 +270,13 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
      * control is unavailable and the auto request stays in place (the encoder then
      * falls back to the purely digital brightness mapping).
      */
-    private int applyPhoneExposure(byte[] parameterRegisters) {
+    private int applyPhoneExposure(byte[] parameterRegisters, float ratio) {
         int requestedUs = GbCameraFrameEncoder.exposureRegisterMicroseconds(parameterRegisters);
-        // The phone sensor is SENSOR_SENSITIVITY_RATIO times more responsive than the
+        // The phone sensor is {@code ratio} times more responsive than the
         // M64282FP, so it integrates proportionally less time to produce the signal a
         // Game Boy Camera would produce at the requested exposure. The 250 ms clamp
         // only bounds the phone-side integration; the Game Boy exposure beyond it is
         // compensated digitally by the encoder's brightness factor (residual only).
-        float ratio = GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO;
         int targetUs = Math.max(MIN_PHONE_EXPOSURE_US,
                 Math.min(MAX_PHONE_EXPOSURE_US, Math.round(requestedUs / ratio)));
         if (manualExposureFailed) return 0;
@@ -283,8 +297,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             if (phoneExposureUs == 0) {
                 String message = "Manual sensor exposure active: " + targetUs
                         + " us at sensitivity " + builder.get(CaptureRequest.SENSOR_SENSITIVITY)
-                        + " (phone auto exposure off, sensor sensitivity ratio "
-                        + GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO + ")";
+                        + " (phone auto exposure off, sensor sensitivity ratio " + ratio + ")";
                 DiagnosticSession.recordLog("SimCamera", message);
                 Log.i(TAG, message);
             }

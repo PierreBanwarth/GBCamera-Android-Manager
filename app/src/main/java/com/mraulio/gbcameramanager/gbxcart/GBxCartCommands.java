@@ -244,8 +244,13 @@ public class GBxCartCommands {
             this.ditherHighLight = ditherHighLight;
         }
 
+        /**
+         * Default manual preset: 65.5 ms at the 20 dB calibration gain, the same
+         * starting point the auto exposure uses. The historical 256 µs minimum was
+         * unusable indoors and forced every fresh session to start near black.
+         */
         public static LiveCameraSettings defaultSettings() {
-            return new LiveCameraSettings(MIN_EXPOSURE_MICROSECONDS, 0, 192, 0, true, 0, 3, 1, false, 8, 1, true);
+            return new LiveCameraSettings(0x10000, GAIN_CALIBRATION_INDEX, 192, 0, true, 0, 3, 1, false, 8, 1, true);
         }
 
         public LiveCameraSettings constrain() {

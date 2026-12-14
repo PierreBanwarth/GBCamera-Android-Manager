@@ -41,7 +41,7 @@
     <string name="live_camera_auto_on">Automatic adjustment on</string>
     <string name="live_camera_auto_off">Automatic adjustment off</string>
     <string name="live_camera_default_preset">Restore default camera settings</string>
-    <string name="live_camera_default_preset_applied">Default camera settings applied (manual exposure: 256 µs)</string>
+    <string name="live_camera_default_preset_applied">Default camera settings applied</string>
     <string name="live_camera_exposure_snap">Constrain exposure to gb-photo values</string>
     <string name="live_camera_photo">Take photo</string>
     <string name="live_camera_photo_saved">Photo saved to gallery.</string>

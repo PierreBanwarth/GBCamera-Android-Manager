@@ -64,7 +64,8 @@ public class ClockToggleCommandTest {
     @Test
     public void liveCameraClockCountUsesExposureRegisterAndVerticalSharpening() {
         assertEquals(33726, GBxCartCommands.cameraCaptureClockCount(
-                GBxCartCommands.LiveCameraSettings.defaultSettings()));
+                new GBxCartCommands.LiveCameraSettings(
+                        256, 0, 192, 0, true, 0, 3, 1, false, 8, 1, true)));
 
         GBxCartCommands.LiveCameraSettings horizontal = new GBxCartCommands.LiveCameraSettings(
                 256, 0, 192, 1, true, 0, 3, 1, false, 8, 1, true);
