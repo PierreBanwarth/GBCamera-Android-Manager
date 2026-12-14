@@ -5,6 +5,7 @@ import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Display;
@@ -13,10 +14,12 @@ import android.view.WindowManager;
 /**
  * Turns the accelerometer into a 0/90/180/270 viewfinder rotation for the
  * live camera: the preview content rotates so it stays upright while the
- * user turns the phone. When the system rotates the activity (auto-rotate)
- * the display rotation is added, so the content only turns by the
- * difference between the physical tilt and what the UI already followed;
- * with the system rotation lock on, the whole tilt is applied.
+ * user turns the phone. Both the device quadrant and Display.getRotation()
+ * count counterclockwise from the natural orientation, so the extra content
+ * rotation is the physical tilt minus what the UI already followed; with the
+ * system rotation lock on the display rotation is 0 and the whole tilt is
+ * applied. The rotation is recomputed when the display rotation changes too,
+ * since the system follows the device tilt with a delay.
  */
 final class LiveCameraOrientationController implements SensorEventListener {
     interface Listener {
@@ -33,7 +36,22 @@ final class LiveCameraOrientationController implements SensorEventListener {
 
     private final SensorManager sensorManager;
     private final Display display;
+    private final DisplayManager displayManager;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override
+        public void onDisplayAdded(int displayId) {
+        }
+
+        @Override
+        public void onDisplayRemoved(int displayId) {
+        }
+
+        @Override
+        public void onDisplayChanged(int displayId) {
+            updateRotation();
+        }
+    };
     private final float[] smoothed = new float[3];
     private boolean hasSample;
     private Sensor sensor;
@@ -42,15 +60,17 @@ final class LiveCameraOrientationController implements SensorEventListener {
     private int rotationDegrees;
 
     LiveCameraOrientationController(Context context) {
-        sensorManager = (SensorManager) context.getApplicationContext()
-                .getSystemService(Context.SENSOR_SERVICE);
-        display = context.getApplicationContext().getSystemService(WindowManager.class) == null
-                ? null : context.getApplicationContext().getSystemService(WindowManager.class).getDefaultDisplay();
+        Context appContext = context.getApplicationContext();
+        sensorManager = (SensorManager) appContext.getSystemService(Context.SENSOR_SERVICE);
+        WindowManager windowManager = appContext.getSystemService(WindowManager.class);
+        display = windowManager == null ? null : windowManager.getDefaultDisplay();
+        displayManager = appContext.getSystemService(DisplayManager.class);
     }
 
     void start(Listener listener) {
         stop();
         this.listener = listener;
+        if (displayManager != null) displayManager.registerDisplayListener(displayListener, handler);
         if (sensorManager == null) return;
         sensor = sensorManager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         if (sensor == null) return;
@@ -58,6 +78,7 @@ final class LiveCameraOrientationController implements SensorEventListener {
     }
 
     void stop() {
+        if (displayManager != null) displayManager.unregisterDisplayListener(displayListener);
         if (sensorManager != null && sensor != null) sensorManager.unregisterListener(this, sensor);
         sensor = null;
         listener = null;
@@ -86,16 +107,34 @@ final class LiveCameraOrientationController implements SensorEventListener {
         int quadrant = deviceQuadrant(smoothed[0], smoothed[1], smoothed[2], deviceQuadrant);
         if (quadrant == deviceQuadrant) return;
         deviceQuadrant = quadrant;
-        // Display.getRotation() follows the device in the OPPOSITE direction:
-        // ROTATION_90 corresponds to a phone turned 90 degrees clockwise
-        // (top edge to the right), while the quadrant counts counterclockwise.
-        // The system rotates window content counterclockwise by the display
-        // rotation, so the extra clockwise content rotation needed is the
-        // physical tilt PLUS the display rotation.
-        int displayDegrees = display != null ? display.getRotation() * 90 : 0;
-        rotationDegrees = ((quadrant * 90 + displayDegrees) % 360 + 360) % 360;
+        updateRotation();
+    }
+
+    /**
+     * Recomputes the content rotation from the last known device quadrant and
+     * the current display rotation. Called on quadrant changes and whenever
+     * the display rotation changes (the system follows the tilt with a delay,
+     * and with the rotation lock on it never follows at all).
+     */
+    private void updateRotation() {
+        if (deviceQuadrant < 0) return;
+        int displayRotation = display != null ? display.getRotation() : 0;
+        int degrees = previewRotation(deviceQuadrant, displayRotation);
+        if (degrees == rotationDegrees) return;
+        rotationDegrees = degrees;
         Listener current = listener;
-        if (current != null) current.onPreviewRotationChanged(rotationDegrees);
+        if (current != null) current.onPreviewRotationChanged(degrees);
+    }
+
+    /**
+     * Combines the device quadrant (counterclockwise tilt from natural
+     * portrait) with the display rotation (also counterclockwise, see
+     * Display.getRotation()): the viewfinder content must turn by the whole
+     * physical tilt minus what the rotated UI already followed.
+     */
+    static int previewRotation(int quadrant, int displayRotation) {
+        int displayDegrees = displayRotation * 90;
+        return (((quadrant * 90 - displayDegrees) % 360) + 360) % 360;
     }
 
     @Override

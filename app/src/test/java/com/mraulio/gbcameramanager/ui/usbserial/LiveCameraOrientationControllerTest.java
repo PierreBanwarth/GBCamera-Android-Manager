@@ -51,4 +51,37 @@ public class LiveCameraOrientationControllerTest {
                 G * (float) Math.sin(Math.toRadians(40)),
                 G * (float) Math.cos(Math.toRadians(40)), 0, -1));
     }
+
+    @Test
+    public void rotationLockAppliesTheWholeTilt() {
+        // Display rotation 0: the content turns by the physical tilt alone,
+        // counterclockwise tilts need clockwise content rotations.
+        assertEquals(0, LiveCameraOrientationController.previewRotation(0, 0));
+        assertEquals(90, LiveCameraOrientationController.previewRotation(1, 0));
+        assertEquals(180, LiveCameraOrientationController.previewRotation(2, 0));
+        assertEquals(270, LiveCameraOrientationController.previewRotation(3, 0));
+    }
+
+    @Test
+    public void followedLandscapeNeedsNoExtraRotation() {
+        // Auto-rotate on: the display rotation (counterclockwise, like the
+        // quadrant) already followed the tilt, so the content stays put in
+        // its view in both landscape directions.
+        assertEquals(0, LiveCameraOrientationController.previewRotation(1, 1));
+        assertEquals(0, LiveCameraOrientationController.previewRotation(3, 3));
+        assertEquals(0, LiveCameraOrientationController.previewRotation(2, 2));
+    }
+
+    @Test
+    public void laggingDisplayRotationCompensatesTheMismatch() {
+        // The tilt reached landscape (top edge left, quadrant 1) while the
+        // display is still portrait: rotate the content by the tilt. When the
+        // system then rotates the display (rotation 1), the content comes
+        // back upright.
+        assertEquals(90, LiveCameraOrientationController.previewRotation(1, 0));
+        assertEquals(0, LiveCameraOrientationController.previewRotation(1, 1));
+        // Same for the other landscape direction (top edge right, quadrant 3).
+        assertEquals(270, LiveCameraOrientationController.previewRotation(3, 0));
+        assertEquals(0, LiveCameraOrientationController.previewRotation(3, 3));
+    }
 }
