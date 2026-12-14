@@ -14,7 +14,7 @@ import android.view.WindowManager;
  * Turns the accelerometer into a 0/90/180/270 viewfinder rotation for the
  * live camera: the preview content rotates so it stays upright while the
  * user turns the phone. When the system rotates the activity (auto-rotate)
- * the display rotation is compensated, so the content only turns by the
+ * the display rotation is added, so the content only turns by the
  * difference between the physical tilt and what the UI already followed;
  * with the system rotation lock on, the whole tilt is applied.
  */
@@ -86,8 +86,14 @@ final class LiveCameraOrientationController implements SensorEventListener {
         int quadrant = deviceQuadrant(smoothed[0], smoothed[1], smoothed[2], deviceQuadrant);
         if (quadrant == deviceQuadrant) return;
         deviceQuadrant = quadrant;
+        // Display.getRotation() follows the device in the OPPOSITE direction:
+        // ROTATION_90 corresponds to a phone turned 90 degrees clockwise
+        // (top edge to the right), while the quadrant counts counterclockwise.
+        // The system rotates window content counterclockwise by the display
+        // rotation, so the extra clockwise content rotation needed is the
+        // physical tilt PLUS the display rotation.
         int displayDegrees = display != null ? display.getRotation() * 90 : 0;
-        rotationDegrees = ((quadrant * 90 - displayDegrees) % 360 + 360) % 360;
+        rotationDegrees = ((quadrant * 90 + displayDegrees) % 360 + 360) % 360;
         Listener current = listener;
         if (current != null) current.onPreviewRotationChanged(rotationDegrees);
     }
