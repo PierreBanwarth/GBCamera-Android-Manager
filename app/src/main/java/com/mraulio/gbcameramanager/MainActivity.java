@@ -511,8 +511,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         } else if (autoCameraOnLaunch) {
             NavDestination current = navController.getCurrentDestination();
             if (CameraUsbDevices.shouldAutoOpen(autoCameraOnLaunch,
-                    current != null && current.getId() == R.id.nav_gallery,
-                    CameraUsbDevices.hasCandidate(manager))) {
+                    current != null && current.getId() == R.id.nav_gallery)) {
                 navController.navigate(R.id.nav_camera);
             }
             autoCameraOnLaunch = false;

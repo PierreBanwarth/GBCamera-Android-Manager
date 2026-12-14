@@ -99,11 +99,12 @@ public final class CameraUsbDevices {
     }
 
     /**
-     * Fresh launcher start opens the camera only when a reader is actually connected;
-     * otherwise the gallery stays the home screen.
+     * Fresh launcher start always opens the live camera: with a reader connected it
+     * captures from the cartridge, otherwise the phone camera takes over as the
+     * simulated source. The gallery stays reachable from the viewfinder and the menu.
      */
-    public static boolean shouldAutoOpen(boolean freshLauncher, boolean showingGallery, boolean readerConnected) {
-        return freshLauncher && showingGallery && readerConnected;
+    public static boolean shouldAutoOpen(boolean freshLauncher, boolean showingGallery) {
+        return freshLauncher && showingGallery;
     }
 
     public static boolean hasCandidate(UsbManager manager) {
