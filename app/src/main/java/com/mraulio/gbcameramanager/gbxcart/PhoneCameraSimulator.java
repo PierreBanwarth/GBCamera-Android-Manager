@@ -10,13 +10,10 @@ import android.hardware.camera2.CameraManager;
 import android.hardware.camera2.CameraMetadata;
 import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.StreamConfigurationMap;
-import android.hardware.display.DisplayManager;
 import android.media.Image;
 import android.media.ImageReader;
 import android.util.Log;
 import android.util.Size;
-import android.view.Display;
-import android.view.WindowManager;
 
 import androidx.annotation.NonNull;
 
@@ -86,29 +83,13 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private long lumaGeneration;
     private long lastFrameProducedMs;
     private Context appContext;
-    private DisplayManager displayManager;
-    private int sensorOrientationDegrees;
     /**
-     * Rotation baked into produced frames so their content is upright for the
-     * display they are shown on: sensor orientation minus display rotation.
-     * Recomputed while the session is open, since the display can rotate
-     * (unlocked viewfinder) after the camera started.
+     * Rotation baked into produced frames so they live in one fixed portrait
+     * reference, like the M64282FP bolted to the cartridge: turning the phone
+     * turns the scene inside the frame instead of being compensated away.
+     * Recordings and photos therefore always save portrait-reference frames.
      */
     private volatile int frameRotation;
-    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
-        @Override
-        public void onDisplayAdded(int displayId) {
-        }
-
-        @Override
-        public void onDisplayRemoved(int displayId) {
-        }
-
-        @Override
-        public void onDisplayChanged(int displayId) {
-            updateFrameRotation();
-        }
-    };
 
     public PhoneCameraSimulator() {
         this(android.hardware.camera2.CameraMetadata.LENS_FACING_BACK);
@@ -133,16 +114,12 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         int sensorOrientation = characteristics.get(
                 CameraCharacteristics.SENSOR_ORIENTATION) != null
                 ? characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) : 90;
-        int displayDegrees = displayRotationDegrees(context);
         appContext = context.getApplicationContext();
-        displayManager = appContext.getSystemService(DisplayManager.class);
-        sensorOrientationDegrees = sensorOrientation;
-        frameRotation = ((sensorOrientation - displayDegrees) % 360 + 360) % 360;
+        frameRotation = ((sensorOrientation % 360) + 360) % 360;
 
         cameraThread = new android.os.HandlerThread("GbCameraSimulator");
         cameraThread.start();
         handler = new android.os.Handler(cameraThread.getLooper());
-        if (displayManager != null) displayManager.registerDisplayListener(displayListener, handler);
 
         imageReader = ImageReader.newInstance(captureSize.getWidth(), captureSize.getHeight(),
                 ImageFormat.YUV_420_888, 2);
@@ -209,11 +186,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         started = false;
         manualExposureFailed = false;
         phoneExposureUs = 0;
-        if (displayManager != null) {
-            displayManager.unregisterDisplayListener(displayListener);
-            displayManager = null;
-            appContext = null;
-        }
+        appContext = null;
         synchronized (lock) {
             lumaExposureUs = 0;
             lock.notifyAll();
@@ -480,21 +453,6 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                 return;
             }
         }
-    }
-
-    private static int displayRotationDegrees(Context context) {
-        try {
-            WindowManager windowManager = context.getSystemService(WindowManager.class);
-            Display display = windowManager != null ? windowManager.getDefaultDisplay() : null;
-            return display != null ? display.getRotation() * 90 : 0;
-        } catch (Exception error) {
-            return 0;
-        }
-    }
-
-    private void updateFrameRotation() {
-        int displayDegrees = appContext != null ? displayRotationDegrees(appContext) : 0;
-        frameRotation = ((sensorOrientationDegrees - displayDegrees) % 360 + 360) % 360;
     }
 
     static byte[] rotate(byte[] source, int width, int height, int degrees) {

@@ -1927,7 +1927,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
-    /** Tracks the device tilt so the live viewfinder content stays upright. */
+    /** Tracks the display rotation so the device-locked viewfinder keeps its correct mapping when the UI rotates. */
     private void startOrientationTracking() {
         if (orientationController == null) {
             orientationController = new LiveCameraOrientationController(requireContext());
