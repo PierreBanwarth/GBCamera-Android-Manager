@@ -15,6 +15,7 @@ import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -360,6 +361,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private volatile LiveEffect liveEffect = new LiveEffect(LiveEffect.Mode.NONE, 50);
     private byte[] lastGbxCartLiveCameraFrame;
     private LivePreviewDrawable livePreviewDrawable;
+    private LiveCameraOrientationController orientationController;
+    private LiveFramingGrid framingGridOverlay;
     private volatile GBxCartCommands.LivePalette livePalette;
     private GBxCartCommands.LivePalette lastFramePalette;
     private boolean updatingGbxCartLiveCameraControls = false;
@@ -843,6 +846,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnSaveGbxCartLiveCameraFrame.setOnClickListener(v -> captureGbxCartLiveCameraPhoto());
         btnRecordGbxCartLiveCamera.setOnClickListener(v -> toggleGbxCartRecording());
         View framingGrid = view.findViewById(R.id.liveFramingGrid);
+        framingGridOverlay = (LiveFramingGrid) framingGrid;
         View gridButton = view.findViewById(R.id.btnLiveFramingGrid);
         boolean showGrid = livePreferences.values().getBoolean("framing_grid", false);
         framingGrid.setVisibility(showGrid ? View.VISIBLE : View.GONE);
@@ -1216,6 +1220,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     @Override
     public void onDestroyView() {
         extractionGeneration++;
+        stopOrientationTracking();
+        orientationController = null;
         if (usbReceiverRegistered) {
             try {
                 requireContext().unregisterReceiver(usbPermissionReceiver);
@@ -1911,6 +1917,24 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
+    /** Tracks the device tilt so the live viewfinder content stays upright. */
+    private void startOrientationTracking() {
+        if (orientationController == null) {
+            orientationController = new LiveCameraOrientationController(requireContext());
+        }
+        orientationController.start(degrees -> {
+            if (livePreviewDrawable != null) livePreviewDrawable.setRotationDegrees(degrees);
+            if (framingGridOverlay != null) framingGridOverlay.setRotationDegrees(degrees);
+        });
+    }
+
+    private void stopOrientationTracking() {
+        if (orientationController == null) return;
+        orientationController.stop();
+        if (livePreviewDrawable != null) livePreviewDrawable.setRotationDegrees(0);
+        if (framingGridOverlay != null) framingGridOverlay.setRotationDegrees(0);
+    }
+
     private void setGbxCartLiveCameraLayout(boolean active) {
         View view = getView();
         if (view == null) return;
@@ -1921,7 +1945,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 hasSavedCameraRootBackground = true;
             }
             view.setBackgroundColor(Color.BLACK);
+            // The viewfinder rotates with the accelerometer instead of the
+            // activity, so hold the activity portrait: rotation-lock users keep
+            // a live viewfinder and auto-rotate users no longer lose the camera
+            // to an activity recreation mid-session.
+            requireActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            startOrientationTracking();
         } else if (hasSavedCameraRootBackground) {
+            stopOrientationTracking();
+            requireActivity().setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
             view.setBackground(originalCameraRootBackground);
             originalCameraRootBackground = null;
             hasSavedCameraRootBackground = false;

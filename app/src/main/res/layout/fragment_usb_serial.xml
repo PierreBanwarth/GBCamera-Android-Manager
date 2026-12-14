@@ -681,7 +681,7 @@
                     android:layout_height="match_parent"
                     android:background="#000000"
                     android:contentDescription="@string/live_camera_preview"
-                    android:scaleType="fitCenter" />
+                    android:scaleType="fitXY" />
                 <com.mraulio.gbcameramanager.ui.usbserial.LiveFramingGrid
                     android:id="@+id/liveFramingGrid"
                     android:layout_width="match_parent"

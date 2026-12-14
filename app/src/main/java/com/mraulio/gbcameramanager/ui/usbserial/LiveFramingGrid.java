@@ -13,6 +13,7 @@ import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
 @UnstableApi
 public final class LiveFramingGrid extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private int rotationDegrees;
 
     public LiveFramingGrid(Context context, AttributeSet attrs) {
         super(context, attrs);
@@ -21,21 +22,32 @@ public final class LiveFramingGrid extends View {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
+    /** Viewfinder rotation in degrees (multiple of 90, clockwise on screen). */
+    public void setRotationDegrees(int degrees) {
+        rotationDegrees = ((degrees % 360) + 360) % 360;
+        invalidate();
+    }
+
     @Override
     protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float width = GBxCartCommands.CAMERA_LIVE_FRAME_WIDTH;
-        float height = GBxCartCommands.CAMERA_LIVE_FRAME_HEIGHT;
-        float scale = Math.min(getWidth() / width, getHeight() / height);
-        width *= scale;
-        height *= scale;
-        float left = (getWidth() - width) / 2;
-        float top = (getHeight() - height) / 2;
+        float frameWidth = GBxCartCommands.CAMERA_LIVE_FRAME_WIDTH;
+        float frameHeight = GBxCartCommands.CAMERA_LIVE_FRAME_HEIGHT;
+        float scale = LivePreviewDrawable.fitScale(getWidth(), getHeight(),
+                GBxCartCommands.CAMERA_LIVE_FRAME_WIDTH, GBxCartCommands.CAMERA_LIVE_FRAME_HEIGHT,
+                rotationDegrees);
+        canvas.save();
+        canvas.rotate(rotationDegrees, getWidth() / 2f, getHeight() / 2f);
+        float width = frameWidth * scale;
+        float height = frameHeight * scale;
+        float left = (getWidth() - width) / 2f;
+        float top = (getHeight() - height) / 2f;
         for (int i = 1; i < 3; i++) {
             float x = left + width * i / 3;
             float y = top + height * i / 3;
             canvas.drawLine(x, top, x, top + height, paint);
             canvas.drawLine(left, y, left + width, y, paint);
         }
+        canvas.restore();
     }
 }
