@@ -2551,7 +2551,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         cbGbxCartLiveCameraExposureSnap.setChecked(livePreferences.values().getBoolean("snap", true));
         liveEffectStrength.setProgress(liveEffect.strength);
         liveEffectMode.check(liveEffect.mode == LiveEffect.Mode.FADE ? R.id.liveEffectFade
-                : liveEffect.mode == LiveEffect.Mode.TRAIL ? R.id.liveEffectTrail : R.id.liveEffectNone);
+                : liveEffect.mode == LiveEffect.Mode.TRAIL ? R.id.liveEffectTrail
+                : liveEffect.mode == LiveEffect.Mode.LUMA ? R.id.liveEffectLuma : R.id.liveEffectNone);
         liveEffectMode.setOnCheckedChangeListener((group, checkedId) -> updateLiveEffect());
         liveEffectStrength.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
@@ -2649,7 +2650,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private void updateLiveEffect() {
         int checked = liveEffectMode.getCheckedRadioButtonId();
         LiveEffect.Mode mode = checked == R.id.liveEffectFade ? LiveEffect.Mode.FADE
-                : checked == R.id.liveEffectTrail ? LiveEffect.Mode.TRAIL : LiveEffect.Mode.NONE;
+                : checked == R.id.liveEffectTrail ? LiveEffect.Mode.TRAIL
+                : checked == R.id.liveEffectLuma ? LiveEffect.Mode.LUMA : LiveEffect.Mode.NONE;
         int strength = liveEffectStrength.getProgress();
         liveEffectStrength.setEnabled(mode == LiveEffect.Mode.TRAIL);
         liveEffectStrengthLabel.setText(getString(R.string.live_effect_strength, strength));

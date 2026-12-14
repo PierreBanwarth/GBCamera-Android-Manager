@@ -139,6 +139,7 @@
     <string name="live_effect_none">Aucun (image brute)</string>
     <string name="live_effect_fade">Transitions fluides</string>
     <string name="live_effect_trail">Traînée temporelle (expérimental)</string>
+    <string name="live_effect_luma">Lissage de luminosité (sans fantômes)</string>
     <string name="live_effect_strength_initial">Intensité de la traînée : 50 %</string>
     <string name="live_effect_strength">Intensité de la traînée : %1$d %%</string>
     <string name="live_effect_strength_accessibility">Intensité de la traînée</string>

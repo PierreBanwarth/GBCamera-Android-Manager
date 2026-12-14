@@ -2245,6 +2245,7 @@ public class GBxCartCommands {
         private String activeCaptureRequestId;
         private String outstandingCaptureRequestId;
         private TemporalTrail previewTrail;
+        private PreviewLumaGain previewLumaGain;
         private LiveEffect previewEffect;
         private final int[] previewPixels = new int[CAMERA_LIVE_FRAME_WIDTH * CAMERA_LIVE_FRAME_HEIGHT];
 
@@ -2256,8 +2257,9 @@ public class GBxCartCommands {
             final LiveCameraSettings settings;
             final LiveEffect effect;
             final long captureTimeUs;
+            final int toneBrightBin;
 
-            PreviewFrame(byte[] frame, LivePalette palette, String status, int frameCount, LiveCameraSettings settings, LiveEffect effect, long captureTimeUs) {
+            PreviewFrame(byte[] frame, LivePalette palette, String status, int frameCount, LiveCameraSettings settings, LiveEffect effect, long captureTimeUs, int toneBrightBin) {
                 this.frame = frame;
                 this.palette = palette;
                 this.status = status;
@@ -2265,6 +2267,7 @@ public class GBxCartCommands {
                 this.settings = settings;
                 this.effect = effect;
                 this.captureTimeUs = captureTimeUs;
+                this.toneBrightBin = toneBrightBin;
             }
         }
 
@@ -2486,7 +2489,7 @@ public class GBxCartCommands {
                         if (!autoSession.toneSettled) status += " · adaptation";
                     }
                     queuePreview(new PreviewFrame(frame, palette, status, frameCount, settings,
-                            settingsController.getEffect(), captureTimeUs));
+                            settingsController.getEffect(), captureTimeUs, isSimulatedLink(port) ? 3 : 0));
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -2538,6 +2541,7 @@ public class GBxCartCommands {
                     if (frame == null) break;
                     if (frame.effect != previewEffect) {
                         previewTrail = null;
+                        previewLumaGain = null;
                         previewEffect = frame.effect;
                     }
                     Bitmap bitmap;
@@ -2548,6 +2552,15 @@ public class GBxCartCommands {
                         previewTrail.render(previewPixels, frame.effect.strength);
                         bitmap = Bitmap.createBitmap(previewPixels, CAMERA_LIVE_FRAME_WIDTH,
                                 CAMERA_LIVE_FRAME_HEIGHT, Bitmap.Config.ARGB_8888);
+                    } else if (frame.effect.mode == LiveEffect.Mode.LUMA) {
+                        // Brightness-only smoothing: the palette colors drift
+                        // toward a slow reference, the pixels stay the current
+                        // frame's own, so exposure steps soften without ghosts.
+                        if (previewLumaGain == null) previewLumaGain = new PreviewLumaGain();
+                        LivePalette smoothed = new LivePalette(frame.palette.id,
+                                previewLumaGain.apply(frame.palette, frame.frame, frame.toneBrightBin,
+                                        frame.captureTimeUs));
+                        bitmap = renderLiveCameraFrame(frame.frame, smoothed);
                     } else {
                         bitmap = renderLiveCameraFrame(frame.frame, frame.palette);
                     }

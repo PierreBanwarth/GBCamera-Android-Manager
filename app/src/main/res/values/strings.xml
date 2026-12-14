@@ -33,6 +33,7 @@
     <string name="live_effect_none">None (raw image)</string>
     <string name="live_effect_fade">Smooth transitions</string>
     <string name="live_effect_trail">Temporal trail (experimental)</string>
+    <string name="live_effect_luma">Brightness smoothing (no ghosting)</string>
     <string name="live_effect_strength_initial">Trail strength: 50%</string>
     <string name="live_effect_strength">Trail strength: %1$d%%</string>
     <string name="live_effect_strength_accessibility">Trail strength</string>

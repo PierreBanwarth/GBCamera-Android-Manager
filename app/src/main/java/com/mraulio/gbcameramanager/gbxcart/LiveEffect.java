@@ -2,7 +2,7 @@ package com.mraulio.gbcameramanager.gbxcart;
 
 /** Immutable effect selection, shared between capture, preview and recording. */
 public final class LiveEffect {
-    public enum Mode { NONE, FADE, TRAIL }
+    public enum Mode { NONE, FADE, TRAIL, LUMA }
 
     public final Mode mode;
     public final int strength;

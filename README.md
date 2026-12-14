@@ -181,7 +181,7 @@ In **Settings → Configure Freebox Samba sync**, enter the server name or IP, s
 Press the red shutter to start recording; press it again to stop and save the MP4.
 
 - **None:** each captured frame is written once with its capture timestamp. No duplicate frames are added.
-- **Smooth transitions** and **Temporal trail:** preview-only effects; recordings still keep every captured frame unfiltered, so the saved MP4 matches the raw sensor.
+- **Smooth transitions**, **Temporal trail** and **Brightness smoothing:** preview-only effects; recordings still keep every captured frame unfiltered, so the saved MP4 matches the raw sensor.
 - **Microphone:** off by default. Enable **Record sound with phone microphone** in Settings before recording and grant Android microphone permission when prompted.
 
 ### Recording pipeline and files
@@ -293,7 +293,14 @@ The Game Boy Camera produces frames at a variable rate limited by exposure and U
 - At 100% strength, the newest, previous and oldest frames weigh 50%, 30% and 20%. At 0%, only the newest is used; intermediate settings scale the older-frame weights.
 - Missing history uses the newest frame. History resets after a gap over two seconds, when preview effect/strength changes, and at recording start.
 - The trail updates on capture and holds between frames. It does not predict motion or increase capture FPS. Moving subjects leave trails; palette changes can briefly mix colors.
-- Preview changes immediately, while video uses the selected mode and strength from recording start. Photos are unfiltered. Choose **None**, **Smooth transitions** or **Temporal trail** to compare.
+- Preview changes immediately, while video uses the selected mode and strength from recording start. Photos are unfiltered. Choose **None**, **Smooth transitions**, **Temporal trail** or **Brightness smoothing** to compare.
+
+**Brightness smoothing** addresses the same flicker as the fade — auto-exposure steps that pop the image brightness frame to frame — without blending anything spatially. A slow servo tracks the mean luminance of the raw 2-bit frames (time constant about 1.5 s) and scales the four palette colors by a gain that compensates the difference between the current frame and that reference, so a sudden exposure change shows up as a gentle brightness ramp instead of a pop.
+
+- The displayed frame is always the current capture: no ghosting, no remanence, nothing spatially mixed. Only the palette colors are scaled (linearly, with black and white preserved at the extremes).
+- The gain is clamped to 0.6×–1.6× and limited to ±3% per frame; near-black frames carry no measurable signal and leave the servo holding its current gain.
+- It corrects the average brightness only: content that shifts between light and dark regions still changes pixel-for-pixel, just without the global luma pop. Extreme exposure steps larger than the gain range remain visible.
+- Like the other temporal effects it is preview-only: photos and recordings always keep the unmodified palette.
 
 The grid icon toggles a rule-of-thirds framing overlay on the preview. It is remembered between sessions and is not included in saved photos or videos.
 
