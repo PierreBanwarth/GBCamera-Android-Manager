@@ -287,7 +287,7 @@ The Game Boy Camera produces frames at a variable rate limited by exposure and U
 
 **What to expect:** blending happens after palette conversion, so intermediate pixels may use colors outside the four-color palette. It softens jumps but can add ghosting and up to 200 ms of transition delay; it cannot remove flicker already captured. Preview and video may differ under load. Photos always use the latest raw capture, not a blended image.
 
-**Temporal trail (experimental)** is separate from the fade and averages up to three recent palette-colored captures.
+**Temporal trail (experimental)** is separate from the fade and averages up to three recent palette-colored captures, but only those captured within 300 ms of the newest one: at long exposures the capture rate drops to a frame every second or more, and blending captures that far apart left multi-second ghosts of anything that moved. When the last captures are older than the window the preview shows the newest frame unchanged, so the trail quietly becomes a no-op instead of a trail.
 
 - At 100% strength, the newest, previous and oldest frames weigh 50%, 30% and 20%. At 0%, only the newest is used; intermediate settings scale the older-frame weights.
 - Missing history uses the newest frame. History resets after a gap over two seconds, when preview effect/strength changes, and at recording start.

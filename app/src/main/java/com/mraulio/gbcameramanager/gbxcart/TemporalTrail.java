@@ -3,7 +3,10 @@ package com.mraulio.gbcameramanager.gbxcart;
 /** A bounded three-capture RGB window. Instances belong to a single worker. */
 final class TemporalTrail {
     private static final long MAX_GAP_US = 2_000_000;
+    /** Captures older than this behind the newest take no part in the blend. */
+    static final long MAX_AGE_US = 300_000;
     private final int[][] frames;
+    private final long[] timesUs = new long[3];
     private int count;
     private int next;
     private long lastTimeUs = -1;
@@ -19,6 +22,7 @@ final class TemporalTrail {
             count = 0;
         }
         System.arraycopy(pixels, 0, frames[next], 0, pixels.length);
+        timesUs[next] = timestampUs;
         next = (next + 1) % frames.length;
         count = Math.min(count + 1, frames.length);
         lastTimeUs = timestampUs;
@@ -31,8 +35,9 @@ final class TemporalTrail {
         int[] newest = frames[(next + 2) % 3];
         int[] previous = count > 1 ? frames[(next + 1) % 3] : newest;
         int[] oldest = count > 2 ? frames[next] : newest;
-        int previousWeight = count > 1 ? 3 * strength : 0;
-        int oldestWeight = count > 2 ? 2 * strength : 0;
+        long newestTime = timesUs[(next + 2) % 3];
+        int previousWeight = count > 1 && newestTime - timesUs[(next + 1) % 3] <= MAX_AGE_US ? 3 * strength : 0;
+        int oldestWeight = count > 2 && newestTime - timesUs[next] <= MAX_AGE_US ? 2 * strength : 0;
         int newWeight = 1000 - previousWeight - oldestWeight;
         for (int i = 0; i < output.length; i++) {
             int a = newest[i], b = previous[i], c = oldest[i];

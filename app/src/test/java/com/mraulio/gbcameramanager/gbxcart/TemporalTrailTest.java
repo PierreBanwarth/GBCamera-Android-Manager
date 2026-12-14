@@ -20,7 +20,9 @@ public class TemporalTrailTest {
         assertEquals(0xff4d4d4d, output[0]);
         trail.add(new int[]{0xff000000}, 600_000);
         trail.render(output, 100);
-        assertEquals(0xff333333, output[0]);
+        // The white capture at 200 us is now 400 us behind the newest, past the
+        // age window, so it no longer bleeds into the blend.
+        assertEquals(0xff000000, output[0]);
         trail.add(new int[]{0xff000000}, 800_000);
         trail.render(output, 100);
         assertEquals(0xff000000, output[0]);
@@ -53,6 +55,34 @@ public class TemporalTrailTest {
         trail.add(pixels, 1);
         trail.render(pixels, 100);
         assertEquals(0xff4d00b3, pixels[0]);
+    }
+
+    @Test
+    public void slowCapturesAreNotBlended() {
+        TemporalTrail trail = new TemporalTrail(1);
+        int[] output = new int[1];
+        long intervalUs = 1_100_000;
+        trail.add(new int[]{0xff000000}, 0);
+        trail.add(new int[]{0xff7f7f7f}, intervalUs);
+        trail.add(new int[]{0xffffffff}, 2 * intervalUs);
+        trail.render(output, 100);
+        assertEquals(0xffffffff, output[0]);
+        trail.add(new int[]{0xff000000}, 3 * intervalUs);
+        trail.render(output, 100);
+        assertEquals(0xff000000, output[0]);
+    }
+
+    @Test
+    public void ageWindowBoundaryIsInclusive() {
+        TemporalTrail trail = new TemporalTrail(1);
+        int[] output = new int[1];
+        trail.add(new int[]{0xff000000}, 0);
+        trail.add(new int[]{0xffffffff}, TemporalTrail.MAX_AGE_US);
+        trail.render(output, 100);
+        assertEquals(0xffb3b3b3, output[0]);
+        trail.add(new int[]{0xff000000}, 2 * TemporalTrail.MAX_AGE_US);
+        trail.render(output, 100);
+        assertEquals(0xff4d4d4d, output[0]);
     }
 
     @Test(expected = IllegalArgumentException.class)
