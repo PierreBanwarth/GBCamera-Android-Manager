@@ -103,7 +103,6 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     NavController mNavController;
     boolean mAnyImage = true;
     boolean mOpenedFromUsb = false;
-    private boolean autoCameraOnLaunch;
     /** Debug-only adb hook extra, e.g. `am start -n <pkg>/.MainActivity --es gbcam.action live`. */
     static final String EXTRA_GBC_ACTION = "gbcam.action";
     private String gbcDebugAction;
@@ -307,12 +306,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 .getBoolean(AutomaticBackupScheduler.ENABLED, true));
 
         handleIncomingIntent(getIntent());
-        autoCameraOnLaunch = savedInstanceState == null
-                && Intent.ACTION_MAIN.equals(getIntent().getAction());
         if (savedInstanceState != null) {
             mOpenedFromUsb = savedInstanceState.getBoolean("mOpenedFromUsb", mOpenedFromUsb);
             openedFromFile = savedInstanceState.getBoolean("openedFromFile", openedFromFile);
-            autoCameraOnLaunch = savedInstanceState.getBoolean("autoCameraOnLaunch", autoCameraOnLaunch);
             String savedUri = savedInstanceState.getString("mUri");
             if (savedUri != null) mUri = Uri.parse(savedUri);
         }
@@ -363,6 +359,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         // Passing each menu ID as a set of Ids because each
         // menu should be considered as top level destinations.
         mAppBarConfiguration = new AppBarConfiguration.Builder(
+            R.id.nav_camera,
             R.id.nav_gallery,
             R.id.nav_gbstorage)
                 .setOpenableLayout(drawer)
@@ -488,7 +485,6 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             gbcDebugAction = null;
             mOpenedFromUsb = false;
             openedFromFile = false;
-            autoCameraOnLaunch = false;
             return;
         }
         if (openedFromFile) {
@@ -496,26 +492,32 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             bundle.putString("fileUri", mUri.toString());
             navController.navigate(R.id.nav_import, bundle);
             openedFromFile = false;
-            autoCameraOnLaunch = false;
         } else if (mOpenedFromUsb) {
             UsbDevice device = CameraUsbDevices.getDeviceExtra(getIntent(), UsbManager.EXTRA_DEVICE);
             if (CameraUsbDevices.isCandidate(device)) {
                 Bundle args = new Bundle();
                 args.putString("cameraUsbDeviceName", device.getDeviceName());
-                navController.navigate(R.id.nav_camera, args);
+                navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
             } else {
                 navController.navigate(R.id.nav_usbserial);
             }
             mOpenedFromUsb = false;
-            autoCameraOnLaunch = false;
-        } else if (autoCameraOnLaunch) {
-            NavDestination current = navController.getCurrentDestination();
-            if (CameraUsbDevices.shouldAutoOpen(autoCameraOnLaunch,
-                    current != null && current.getId() == R.id.nav_gallery)) {
-                navController.navigate(R.id.nav_camera);
-            }
-            autoCameraOnLaunch = false;
         }
+        // Plain launcher starts need no redirect: nav_camera is the graph's start
+        // destination, so the live view (reader or simulated phone camera) is the
+        // home screen and the back gesture leaves the app from it.
+    }
+
+    /**
+     * Navigation options for entry points that (re)open the camera destination:
+     * a fresh camera instance replaces the start-destination instance instead of
+     * stacking a second camera on the back stack.
+     */
+    private androidx.navigation.NavOptions replaceCameraStartOptions() {
+        return new androidx.navigation.NavOptions.Builder()
+                .setLaunchSingleTop(true)
+                .setPopUpTo(R.id.nav_camera, true)
+                .build();
     }
 
     /**
@@ -536,11 +538,11 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         switch (action) {
             case "live":
                 args.putBoolean("openLiveCamera", true);
-                navController.navigate(R.id.nav_camera, args);
+                navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
                 break;
             case "calib": {
                 args.putBoolean("openLiveCamera", true);
-                navController.navigate(R.id.nav_camera, args);
+                navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
                 if (SensorCalibration.isActive()) {
                     SensorCalibration.stop();
                     Toast.makeText(this, SensorCalibration.currentSessionDir() == null
@@ -558,7 +560,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             case "firmware":
                 args.putBoolean("openLiveCamera", false);
                 args.putBoolean("firmwareOnStart", true);
-                navController.navigate(R.id.nav_camera, args);
+                navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
                 break;
             case "probe":
                 // raw CH340 baud/command sweep, results go to logcat (tag GBFlashFwUpdate)
@@ -601,7 +603,6 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         super.onSaveInstanceState(outState);
         outState.putBoolean("mOpenedFromUsb", mOpenedFromUsb);
         outState.putBoolean("openedFromFile", openedFromFile);
-        outState.putBoolean("autoCameraOnLaunch", autoCameraOnLaunch);
         if (mUri != null) outState.putString("mUri", mUri.toString());
     }
 

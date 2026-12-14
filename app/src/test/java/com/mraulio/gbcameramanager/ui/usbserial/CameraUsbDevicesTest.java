@@ -27,11 +27,4 @@ public class CameraUsbDevicesTest {
         assertFalse(CameraUsbDevices.isCandidate(0x0483, 0x5741));
         assertFalse(CameraUsbDevices.isCandidate(0x16c0, 0x27de));
     }
-
-    @Test
-    public void autoStartRequiresFreshLaunchAndGallery() {
-        assertTrue(CameraUsbDevices.shouldAutoOpen(true, true));
-        assertFalse(CameraUsbDevices.shouldAutoOpen(false, true));
-        assertFalse(CameraUsbDevices.shouldAutoOpen(true, false));
-    }
 }

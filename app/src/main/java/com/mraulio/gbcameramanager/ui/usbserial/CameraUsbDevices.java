@@ -98,15 +98,6 @@ public final class CameraUsbDevices {
                 device.getDeviceName());
     }
 
-    /**
-     * Fresh launcher start always opens the live camera: with a reader connected it
-     * captures from the cartridge, otherwise the phone camera takes over as the
-     * simulated source. The gallery stays reachable from the viewfinder and the menu.
-     */
-    public static boolean shouldAutoOpen(boolean freshLauncher, boolean showingGallery) {
-        return freshLauncher && showingGallery;
-    }
-
     public static boolean hasCandidate(UsbManager manager) {
         return manager != null && findCandidate(findAllDrivers(manager)) != null;
     }

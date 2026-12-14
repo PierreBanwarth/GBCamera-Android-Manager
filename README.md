@@ -98,8 +98,8 @@ The phone and GB rows share one monotonic clock; the analysis restricts itself t
 
 ```mermaid
 flowchart TD
-    A[App launch ACTION_MAIN] --> G[nav_gallery: Gallery grid]
-    A -->|fresh launch| C[nav_camera: Camera view, live auto-start]
+    A[App launch ACTION_MAIN] --> C[nav_camera: start destination, live auto-start]
+    G[nav_gallery: Gallery grid, menu/FAB]
     USB[USB_DEVICE_ATTACHED intent] -->|candidate reader| C
     USB -->|other device| U[nav_usbserial: USB view]
     FILE[VIEW / SEND .sav .gbc .json ...] --> I[nav_import: import fileUri]
@@ -254,7 +254,7 @@ This can prevent clipping introduced by digital gain, but cannot undo distortion
 ### Connect and open the camera
 
 - Choose **Camera** in the main menu and grant USB permission if Android asks.
-- A fresh launcher start always opens the camera: with a supported FTDI, CH34x, or CDC-ACM reader connected it captures from the cartridge, otherwise it runs on the phone camera as the simulated source. USB IDs are shared by other hardware, so detection cannot prove a device is a GBxCart RW, GBFlash, Game Bub, or Joey Jr.
+- The live camera is the app's home screen: `nav_camera` is the navigation graph's start destination, so a launcher start (or a fresh open with a candidate reader) lands directly on the viewfinder — with a supported FTDI, CH34x, or CDC-ACM reader connected it captures from the cartridge, otherwise it runs on the phone camera as the simulated source. USB IDs are shared by other hardware, so detection cannot prove a device is a GBxCart RW, GBFlash, Game Bub, or Joey Jr.
 - Opening a file takes priority. Restoring an existing screen does not restart the camera.
 - Connection failures appear in the camera view. The app retries every five seconds while that view is active; use **Retry now** to retry immediately or request USB permission again.
 

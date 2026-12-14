@@ -3,7 +3,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:id="@+id/mobile_navigation"
-    app:startDestination="@+id/nav_gallery"><!-- This selects the default fragment to show when starting the app-->
+    app:startDestination="@+id/nav_camera"><!-- This selects the default fragment to show when starting the app: the live view is the home screen; without a reader it runs on the phone camera as a simulated source -->
 
     <fragment
         android:id="@+id/nav_gallery"
