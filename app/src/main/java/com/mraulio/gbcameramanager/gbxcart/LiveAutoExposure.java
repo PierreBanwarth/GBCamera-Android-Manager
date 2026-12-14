@@ -121,6 +121,9 @@ final class LiveAutoExposure {
         double toneSettleEntropy;
         /** Consecutive wake-qualifying frames seen while settled. */
         int toneLowStreak;
+        /** Set while a recording is open: the walk ramps gently because every captured
+         *  frame is baked into the video, and the gain ratchet pauses. */
+        boolean toneGentleRamp;
 
         int filter(Measurement sample) {
             measurement = sample;
@@ -298,6 +301,8 @@ final class LiveAutoExposure {
     private static final double SETTLE_WAKE_DROP = 0.15;
     /** Consecutive wake-qualifying frames needed: dither noise must not wake the walk. */
     private static final int SETTLE_WAKE_STREAK = 4;
+    /** Largest per-frame exposure step while a recording is open: a gentle visible ramp. */
+    private static final double RECORDING_STEP_CAP = 1.15;
 
     /**
      * Tone-balance auto exposure. A hill-climb on the entropy of the 4-tone histogram
@@ -323,7 +328,8 @@ final class LiveAutoExposure {
         if (session.toneSettled) {
             if (entropy >= session.toneSettleEntropy - SETTLE_WAKE_DROP) {
                 session.toneLowStreak = 0;
-                if (entropy >= 0.5 && exposure <= GAIN_CALM_EXPOSURE_UNITS
+                if (entropy >= 0.5 && !session.toneGentleRamp
+                        && exposure <= GAIN_CALM_EXPOSURE_UNITS
                         && gainIndex > GBxCartCommands.GAIN_CALIBRATION_INDEX
                         && ++session.toneCalmFrames >= 4) {
                     // The hold sits at a short exposure with gain to spare: step the gain
@@ -444,6 +450,11 @@ final class LiveAutoExposure {
             // A structured scene has a real entropy peak: a x2 stride would jump over it.
             step = 1.4;
         }
+        if (session.toneGentleRamp && step > RECORDING_STEP_CAP) {
+            // Every captured frame is baked into the recording, so adaptation moves
+            // in small visible ramps instead of strobes.
+            step = RECORDING_STEP_CAP;
+        }
         long next;
         if (session.toneDirection > 0) {
             next = Math.round(exposure * step);
@@ -452,7 +463,17 @@ final class LiveAutoExposure {
             next = Math.round(exposure / step);
             if (next >= exposure) next = exposure - 1;
         }
-        return Math.max(0x10, Math.min(0xFFFF, snapToFlickerSafe((int) next)));
+        int candidate = Math.max(0x10, Math.min(0xFFFF, (int) next));
+        int snapped = Math.max(0x10, Math.min(0xFFFF, snapToFlickerSafe((int) next)));
+        if (session.toneGentleRamp) {
+            // Keep the mains snap only when it does not turn the gentle ramp into a jump.
+            double ratio = (double) snapped / exposure;
+            if (ratio <= RECORDING_STEP_CAP * 1.02 && ratio >= 1 / (RECORDING_STEP_CAP * 1.02)) {
+                return snapped;
+            }
+            return candidate;
+        }
+        return snapped;
     }
 
     /**

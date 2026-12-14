@@ -413,6 +413,25 @@ public class LiveAutoExposureTest {
     }
 
     @Test
+    public void recordingRampsGentlyInsteadOfStrobing() {
+        LiveAutoExposure.Session session = newToneSession();
+        session.toneGentleRamp = true;
+        int exposure = 1024;
+        for (int frame = 0; frame < 40; frame++) {
+            int next = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure, 4000));
+            if (next != exposure) {
+                double ratio = (double) next / exposure;
+                assertTrue("step x" + ratio + " from " + exposure + " to " + next,
+                        ratio <= 1.18 && ratio >= 1 / 1.18);
+            }
+            exposure = next;
+        }
+        assertTrue("entropy " + entropyOf(modelFrame(exposure, 4000)),
+                entropyOf(modelFrame(exposure, 4000)) >= 0.85);
+        assertFalse("calm ratchet must pause while recording", session.toneGainAdjust < 0);
+    }
+
+    @Test
     public void calmRatchetShedsGainWhileKeepingTheLightConstant() {
         LiveAutoExposure.Session session = newToneSession();
         int exposure = 1024;

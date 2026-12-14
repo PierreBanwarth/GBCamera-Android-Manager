@@ -2061,7 +2061,7 @@ public class GBxCartCommands {
         // ratchets the gain down at a short exposure (see LiveAutoExposure.Session.toneGainAdjust).
         int gainIndex = constrained.gainIndex;
         if (session.toneGainAdjust > 0) {
-            gainIndex = Math.min(MAX_GAIN_INDEX, gainIndex + 2);
+            gainIndex = Math.min(MAX_GAIN_INDEX, gainIndex + (session.toneGentleRamp ? 1 : 2));
         } else if (session.toneGainAdjust < 0 && gainIndex > 0) {
             gainIndex -= 1;
         }
@@ -2474,11 +2474,15 @@ public class GBxCartCommands {
                     }
                     String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f capture FPS", fps);
                     if (automatic) {
+                        // While a recording is open every captured frame is baked into the
+                        // video, so adaptation ramps gently and the gain ratchet pauses.
+                        autoSession.toneGentleRamp = recording.isActive();
                         settings = adjustLiveCameraSettings(frame, settings, autoSession).constrain();
                         settingsController.onAutomaticSettings(settings);
                         status += String.format(Locale.ROOT, "\nAuto: %s · %s · tones %d%%",
                                 LiveExposureFormat.format(settings.exposureMicroseconds), getGainLabel(settings.gainIndex),
                                 (int) Math.round(autoSession.lastToneEntropy * 100));
+                        if (!autoSession.toneSettled) status += " · adaptation";
                     }
                     queuePreview(new PreviewFrame(frame, palette, status, frameCount, settings,
                             settingsController.getEffect(), captureTimeUs));

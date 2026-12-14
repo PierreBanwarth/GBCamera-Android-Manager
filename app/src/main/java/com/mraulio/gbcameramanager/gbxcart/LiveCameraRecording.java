@@ -103,6 +103,11 @@ public final class LiveCameraRecording {
         return true;
     }
 
+    /** True while a recording session is open (it stays true until the encoder drains). */
+    public synchronized boolean isActive() {
+        return session != null;
+    }
+
     public synchronized void onFrame(Bitmap bitmap, long captureTimeUs) {
         Session current = session;
         if (current == null) return;
