@@ -271,4 +271,240 @@ public class LiveAutoExposureTest {
         // between 80 ms and 300 ms the gain holds (no oscillation)
         assertEquals(8, GBxCartCommands.assistedGainIndex(8, 10_000));
     }
+
+    // ------------------------------------------------------------------
+    // Tone-balance controller (nextToneBalance)
+
+    private static final int FRAME_WIDTH = 128;
+    private static final int FRAME_HEIGHT = 112;
+    private static final int FRAME_PIXELS = FRAME_WIDTH * FRAME_HEIGHT;
+
+    private static void setPixel(byte[] frame, int x, int y, int tone) {
+        int tile = (y / 8) * 16 + (x / 8);
+        int row = y % 8;
+        int bit = 7 - (x % 8);
+        if ((tone & 1) != 0) frame[tile * 16 + row * 2] |= (byte) (1 << bit);
+        if ((tone & 2) != 0) frame[tile * 16 + row * 2 + 1] |= (byte) (1 << bit);
+    }
+
+    /** Synthetic sensor: a rich static scene, luma scaled by exposure, quantized on 64/128/192. */
+    private static byte[] modelFrame(int exposure) {
+        return modelFrame(exposure, 1000);
+    }
+
+    private static byte[] modelFrame(int exposure, int sceneBrightness) {
+        byte[] frame = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        for (int y = 0; y < FRAME_HEIGHT; y++) {
+            for (int x = 0; x < FRAME_WIDTH; x++) {
+                int base = 40 + ((x * 137 + y * 89) % 180);
+                int luma = Math.min(255, base * exposure / sceneBrightness);
+                setPixel(frame, x, y, Math.min(3, luma / 64));
+            }
+        }
+        return frame;
+    }
+
+    private static double entropyOf(byte[] frame) {
+        return LiveAutoExposure.toneEntropy(LiveAutoExposure.toneHistogram(frame));
+    }
+
+    /** Session for the synthetic sensor, which encodes bright luma as tone 3 (see modelFrame). */
+    private static LiveAutoExposure.Session newToneSession() {
+        LiveAutoExposure.Session session = new LiveAutoExposure.Session();
+        session.toneBrightBin = 3;
+        return session;
+    }
+
+    /** M64282FP gain of each gain index in dB, matching GBxCartCommands.GAIN_DB_VALUES. */
+    private static final double[] GAIN_DB = {14.0, 15.5, 17.0, 18.5, 20.0, 21.5, 23.0, 24.5, 26.0,
+            27.5, 29.0, 30.5, 32.0, 35.0, 38.0, 41.0, 44.0, 45.5, 47.0, 51.5, 57.5};
+
+    /** Relative sensor amplification of gainIndex compared to the maximum index. */
+    private static double gainFactor(int gainIndex) {
+        return Math.pow(10.0, (GAIN_DB[gainIndex] - GAIN_DB[20]) / 20.0);
+    }
+
+    @Test
+    public void toneHistogramCoversTheWholeFrame() {
+        byte[] allTone3 = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        java.util.Arrays.fill(allTone3, (byte) 0xFF);
+        assertArrayEquals(new int[]{0, 0, 0, FRAME_PIXELS}, LiveAutoExposure.toneHistogram(allTone3));
+        assertEquals(0.0, LiveAutoExposure.toneEntropy(LiveAutoExposure.toneHistogram(allTone3)), 1e-9);
+
+        byte[] allTone0 = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        assertArrayEquals(new int[]{FRAME_PIXELS, 0, 0, 0}, LiveAutoExposure.toneHistogram(allTone0));
+
+        byte[] evenSplit = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        for (int y = 0; y < FRAME_HEIGHT; y++) {
+            for (int x = 0; x < FRAME_WIDTH; x++) setPixel(evenSplit, x, y, (x + y) % 4);
+        }
+        assertArrayEquals(new int[]{3584, 3584, 3584, 3584}, LiveAutoExposure.toneHistogram(evenSplit));
+        assertEquals(1.0, LiveAutoExposure.toneEntropy(LiveAutoExposure.toneHistogram(evenSplit)), 1e-9);
+    }
+
+    @Test
+    public void toneBalanceHoldsWhenTheHistogramIsRich() {
+        byte[] rich = modelFrame(1024);
+        assertTrue(entropyOf(rich) >= 0.9);
+        LiveAutoExposure.Session session = newToneSession();
+        int first = LiveAutoExposure.nextToneBalance(session, 1024, 4, rich);
+        assertEquals(1024, first);
+        assertEquals(1024, LiveAutoExposure.nextToneBalance(session, 1024, 4, rich));
+        assertEquals(entropyOf(rich), session.lastToneEntropy, 1e-9);
+    }
+
+    @Test
+    public void toneBalanceConvergesFromDarkAndBrightEnds() {
+        int[] starts = {16, 0xFFFF};
+        for (int start : starts) {
+            LiveAutoExposure.Session session = newToneSession();
+            int exposure = start;
+            int settledAt = -1;
+            for (int frame = 0; frame < 30; frame++) {
+                exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
+                assertTrue("start " + start + " frame " + frame + " exposure " + exposure,
+                        exposure >= 0x10 && exposure <= 0xFFFF);
+                if (frame >= 25) {
+                    if (settledAt < 0) settledAt = exposure;
+                    assertEquals("start " + start, settledAt, exposure);
+                }
+            }
+            assertTrue("start " + start + " entropy " + entropyOf(modelFrame(exposure)),
+                    entropyOf(modelFrame(exposure)) >= 0.85);
+        }
+    }
+
+    @Test
+    public void toneBalanceFreezesOnceSettled() {
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 3000;
+        for (int frame = 0; frame < 40; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
+        }
+        assertTrue("entropy " + entropyOf(modelFrame(exposure)), entropyOf(modelFrame(exposure)) >= 0.85);
+        for (int frame = 0; frame < 20; frame++) {
+            assertEquals("frozen exposure", exposure,
+                    LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure)));
+        }
+    }
+
+    @Test
+    public void settledHoldSurvivesSingleOutlierFrames() {
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 1024;
+        for (int frame = 0; frame < 10; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
+        }
+        // One dark outlier frame (a passing shadow) must not restart the walk.
+        assertEquals(exposure, LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure, 4000)));
+        assertEquals(exposure, LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure)));
+        // A sustained change does.
+        int frozen = exposure;
+        for (int frame = 0; frame < 30; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure, 4000));
+        }
+        assertTrue("walk did not re-engage: " + exposure, exposure != frozen);
+        assertTrue("entropy " + entropyOf(modelFrame(exposure, 4000)),
+                entropyOf(modelFrame(exposure, 4000)) >= 0.85);
+        for (int frame = 0; frame < 10; frame++) {
+            assertEquals("refrozen exposure", exposure,
+                    LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure, 4000)));
+        }
+    }
+
+    @Test
+    public void calmRatchetShedsGainWhileKeepingTheLightConstant() {
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 1024;
+        int gainIndex = 20;
+        int stepDowns = 0;
+        double initialLight = exposure * gainFactor(gainIndex);
+        double minLight = Double.MAX_VALUE;
+        double maxLight = 0;
+        for (int frame = 0; frame < 60; frame++) {
+            int effective = (int) Math.round(exposure * gainFactor(gainIndex));
+            byte[] scene = modelFrame(effective);
+            int next = LiveAutoExposure.nextToneBalance(session, exposure, gainIndex, scene);
+            if (session.toneGainAdjust < 0) {
+                stepDowns++;
+                assertTrue("stepped below the calibration gain", gainIndex > 4);
+                gainIndex -= 1;
+            }
+            exposure = next;
+            double light = exposure * gainFactor(gainIndex);
+            minLight = Math.min(minLight, light);
+            maxLight = Math.max(maxLight, light);
+        }
+        assertTrue("ratchet only stepped down " + stepDowns + " times", stepDowns >= 4);
+        // The flicker snap distorts each compensation step by up to 1/8.
+        assertTrue("light drifted from " + minLight + " to " + maxLight,
+                maxLight <= initialLight * 1.35 && minLight >= initialLight * 0.75);
+        assertTrue("entropy " + entropyOf(modelFrame((int) Math.round(exposure * gainFactor(gainIndex)))),
+                entropyOf(modelFrame((int) Math.round(exposure * gainFactor(gainIndex)))) >= 0.85);
+    }
+
+    @Test
+    public void toneBalanceReadjustsAfterASceneChange() {
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 16;
+        for (int frame = 0; frame < 20; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
+        }
+        assertEquals(1024, exposure);
+        // The scene gets brighter (everything reflects 1.5x more light).
+        int changed = -1;
+        for (int frame = 0; frame < 40; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure, 1500));
+            if (frame >= 30) {
+                if (changed < 0) changed = exposure;
+                assertEquals(changed, exposure);
+            }
+        }
+        assertTrue("exposure " + exposure, entropyOf(modelFrame(exposure, 1500)) >= 0.85);
+    }
+
+    @Test
+    public void toneBalanceReversesWhenBlockedAtABound() {
+        byte[] blind = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE]; // one tone, entropy 0
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 16;
+        int min = Integer.MAX_VALUE;
+        int max = Integer.MIN_VALUE;
+        int lastDirection = 0;
+        boolean reversed = false;
+        for (int frame = 0; frame < 60; frame++) {
+            int next = LiveAutoExposure.nextToneBalance(session, exposure, 4, blind);
+            assertTrue(next >= 0x10 && next <= 0xFFFF);
+            if (next != exposure) {
+                int direction = Integer.compare(next, exposure);
+                if (lastDirection != 0 && direction != lastDirection) reversed = true;
+                lastDirection = direction;
+            }
+            exposure = next;
+            min = Math.min(min, exposure);
+            max = Math.max(max, exposure);
+        }
+        assertTrue("reached max bound", max >= 0xFFFF);
+        assertTrue("explored downwards", min <= 0x10 * 8);
+        assertTrue("reversed direction", reversed);
+    }
+
+    @Test
+    public void toneBalanceRegressionTurnsTheWalkAround() {
+        // A scene whose entropy decreases while exposure grows: the walk must turn around
+        // before hitting the upper bound.
+        byte[] falling = modelFrame(3000); // entropy 0.321, falling towards 0 as exposure grows
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 3000;
+        int peak = exposure;
+        for (int frame = 0; frame < 40; frame++) {
+            int next = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
+            assertTrue(next >= 0x10 && next <= 0xFFFF);
+            exposure = next;
+            peak = Math.max(peak, exposure);
+            if (entropyOf(modelFrame(exposure)) >= 0.85) break;
+        }
+        assertTrue("walk kept climbing to " + peak, peak < 0xFFFF);
+        assertTrue("never recovered entropy", entropyOf(modelFrame(exposure)) >= 0.85);
+    }
 }

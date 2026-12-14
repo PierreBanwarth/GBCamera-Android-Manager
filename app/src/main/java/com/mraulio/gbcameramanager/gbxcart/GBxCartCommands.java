@@ -88,6 +88,18 @@ public class GBxCartCommands {
             private static final float[] GAIN_DB_VALUES = new float[] {14.0f, 15.5f, 17.0f, 18.5f, 20.0f, 21.5f, 23.0f, 24.5f, 26.0f, 27.5f, 29.0f, 30.5f, 32.0f, 35.0f, 38.0f, 41.0f, 44.0f, 45.5f, 47.0f, 51.5f, 57.5f};
             /** Gain index the sensor-sensitivity ratio and the auto exposure are calibrated against (20 dB). */
             static final int GAIN_CALIBRATION_INDEX = 4;
+
+            /**
+             * Exposure ratio that exactly compensates a one-index gain step down from
+             * gainIndex, so the auto exposure can keep the total captured light constant
+             * while the gain controller sheds amplification.
+             */
+            static double gainDownRatio(int gainIndex) {
+                int from = constrainValue(gainIndex, 0, MAX_GAIN_INDEX);
+                int to = constrainValue(gainIndex - 1, 0, MAX_GAIN_INDEX);
+                return Math.pow(10.0, (GAIN_DB_VALUES[from] - GAIN_DB_VALUES[to]) / 20.0);
+            }
+
             /** The auto exposure never drops below the FlashGBX reference gain. */
             private static final int GAIN_ASSIST_MIN_INDEX = GAIN_CALIBRATION_INDEX;
             /** Auto exposure raises the sensor gain once the controller wants at least this exposure. */
@@ -2040,12 +2052,19 @@ public class GBxCartCommands {
 
     private static LiveCameraSettings adjustLiveCameraSettings(byte[] frame, LiveCameraSettings currentSettings,
                                                                LiveAutoExposure.Session session) {
-        LiveAutoExposure.Measurement measurement = LiveAutoExposure.measure(frame);
         LiveCameraSettings constrained = currentSettings.constrain();
         int exposure = constrained.exposureMicroseconds >> 4;
-        session.filter(measurement);
-        int newExposure = LiveAutoExposure.nextFlashGbx(exposure, frame);
-        int gainIndex = assistedGainIndex(constrained.gainIndex, newExposure);
+        int newExposure = LiveAutoExposure.nextToneBalance(session, exposure, constrained.gainIndex, frame);
+        // The tone-balance walk positions its exposure anywhere in the register range while
+        // searching, so its value says nothing about scene brightness: the gain only moves
+        // when the walk is blocked at a bound with a blind frame or when the settled hold
+        // ratchets the gain down at a short exposure (see LiveAutoExposure.Session.toneGainAdjust).
+        int gainIndex = constrained.gainIndex;
+        if (session.toneGainAdjust > 0) {
+            gainIndex = Math.min(MAX_GAIN_INDEX, gainIndex + 2);
+        } else if (session.toneGainAdjust < 0 && gainIndex > 0) {
+            gainIndex -= 1;
+        }
         return constrained.withExposure(newExposure << 4)
                 .withExposureBand(0, gainIndex)
                 .withTwoDimensionalEdge();
@@ -2385,6 +2404,9 @@ public class GBxCartCommands {
                         settings = settingsController.getSettings().constrain();
                     } else if (autoSession == null) {
                         autoSession = new LiveAutoExposure.Session();
+                        // The simulated sensor encodes bright luma as tone 3; real GB
+                        // Camera data uses tone 0 for white.
+                        autoSession.toneBrightBin = isSimulatedLink(port) ? 3 : 0;
                         settings = initialAutomaticCameraSettings(settingsController.getSettings());
                     }
                         int captureNumber = frameCount + 1;
@@ -2454,9 +2476,9 @@ public class GBxCartCommands {
                     if (automatic) {
                         settings = adjustLiveCameraSettings(frame, settings, autoSession).constrain();
                         settingsController.onAutomaticSettings(settings);
-                        status += String.format(Locale.ROOT, "\nAuto: %s · %s · clip %d%%",
+                        status += String.format(Locale.ROOT, "\nAuto: %s · %s · tones %d%%",
                                 LiveExposureFormat.format(settings.exposureMicroseconds), getGainLabel(settings.gainIndex),
-                                autoSession.measurement.clippedPercent());
+                                (int) Math.round(autoSession.lastToneEntropy * 100));
                     }
                     queuePreview(new PreviewFrame(frame, palette, status, frameCount, settings,
                             settingsController.getEffect(), captureTimeUs));
