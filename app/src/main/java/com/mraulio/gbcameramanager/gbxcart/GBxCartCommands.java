@@ -84,6 +84,16 @@ public class GBxCartCommands {
             };
             private static final int[] GAIN_REGISTER_VALUES = new int[] {0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x15, 0x09, 0x17, 0x0A, 0x0B, 0x0C, 0x0D, 0x1C, 0x0E, 0x1D, 0x0F, 0x1F};
             private static final String[] GAIN_LABELS = new String[] {"14.0 dB", "15.5 dB", "17.0 dB", "18.5 dB", "20.0 dB", "21.5 dB", "23.0 dB", "24.5 dB", "26.0 dB", "27.5 dB", "29.0 dB", "30.5 dB", "32.0 dB", "35.0 dB", "38.0 dB", "41.0 dB", "44.0 dB", "45.5 dB", "47.0 dB", "51.5 dB", "57.5 dB"};
+            /** Gain of each M64282FP gain index in dB, matching GAIN_LABELS. */
+            private static final float[] GAIN_DB_VALUES = new float[] {14.0f, 15.5f, 17.0f, 18.5f, 20.0f, 21.5f, 23.0f, 24.5f, 26.0f, 27.5f, 29.0f, 30.5f, 32.0f, 35.0f, 38.0f, 41.0f, 44.0f, 45.5f, 47.0f, 51.5f, 57.5f};
+            /** Gain index the sensor-sensitivity ratio and the auto exposure are calibrated against (20 dB). */
+            static final int GAIN_CALIBRATION_INDEX = 4;
+            /** The auto exposure never drops below the FlashGBX reference gain. */
+            private static final int GAIN_ASSIST_MIN_INDEX = GAIN_CALIBRATION_INDEX;
+            /** Auto exposure raises the sensor gain once the controller wants at least this exposure. */
+            static final int GAIN_ASSIST_RAISE_EXPOSURE_US = 300_000;
+            /** Auto exposure steps the gain back down once this exposure is enough. */
+            static final int GAIN_ASSIST_LOWER_EXPOSURE_US = 80_000;
             private static final String[] EDGE_LABELS = new String[] {"2D", "Horizontal", "Vertical", "None"};
             private static final String[] DITHER_LABELS = new String[] {"Off", "Default", "2x2", "Grid", "Maze", "Nest", "Fuzz", "Vertical", "Horizontal", "Mix"};
             private static final int[] EDGE_OPERATION_VALUES = new int[] {0x60, 0x20, 0x40, 0x00};
@@ -2030,8 +2040,9 @@ public class GBxCartCommands {
         int exposure = constrained.exposureMicroseconds >> 4;
         session.filter(measurement);
         int newExposure = LiveAutoExposure.nextFlashGbx(exposure, frame);
+        int gainIndex = assistedGainIndex(constrained.gainIndex, newExposure);
         return constrained.withExposure(newExposure << 4)
-                .withExposureBand(0, 4)
+                .withExposureBand(0, gainIndex)
                 .withTwoDimensionalEdge();
     }
 
@@ -2049,6 +2060,52 @@ public class GBxCartCommands {
                 base.edgeOperation, base.edgeExclusive, base.edgeRatioIndex,
                 base.voltageReferenceIndex, base.zeroPointIndex, base.invertOutput,
                 user.contrastLevel, user.ditherPattern, user.ditherHighLight).constrain();
+    }
+
+    /**
+     * Recovers the M64282FP gain index from camera parameter register 0, whose
+     * low five bits carry the gain register. Unknown register values fall back
+     * to the calibration gain.
+     */
+    static int gainIndexFromParameterRegister(byte register0) {
+        int gainRegister = register0 & 0x1F;
+        for (int index = 0; index < GAIN_REGISTER_VALUES.length; index++) {
+            if (GAIN_REGISTER_VALUES[index] == gainRegister) return index;
+        }
+        return GAIN_CALIBRATION_INDEX;
+    }
+
+    /**
+     * How much brighter the sensor signal gets at a gain index compared with the
+     * calibration gain (index 4, 20 dB), following the M64282FP gain table
+     * (1.5 dB steps, wider at the top of the range).
+     */
+    static float gainRelativeScale(int gainIndex) {
+        int index = Math.max(0, Math.min(GAIN_DB_VALUES.length - 1, gainIndex));
+        return (float) Math.pow(10,
+                (GAIN_DB_VALUES[index] - GAIN_DB_VALUES[GAIN_CALIBRATION_INDEX]) / 20);
+    }
+
+    /**
+     * Gain assist for the auto exposure. The FlashGBX controller only drives the
+     * exposure register, so in a dim scene it pins the register at its ceiling
+     * and the image stays dark even though the sensor offers 37.5 dB more gain.
+     * Like a Game Boy Camera operator turning the gain up, raise the gain two
+     * indices per frame while the controller still wants 300 ms or more, and
+     * step back down one index per frame once 80 ms is plenty. The 300/80 ms
+     * gap is wider than any single gain step (3 dB, x1.41), so the loop cannot
+     * oscillate across a threshold. Normal and bright scenes never reach the
+     * raise threshold, keeping the FlashGBX behaviour at gain 4.
+     */
+    static int assistedGainIndex(int gainIndex, int newExposureRegisterUnits) {
+        int exposureUs = newExposureRegisterUnits << 4;
+        if (exposureUs >= GAIN_ASSIST_RAISE_EXPOSURE_US) {
+            return Math.min(MAX_GAIN_INDEX, gainIndex + 2);
+        }
+        if (exposureUs <= GAIN_ASSIST_LOWER_EXPOSURE_US && gainIndex > GAIN_ASSIST_MIN_INDEX) {
+            return gainIndex - 1;
+        }
+        return gainIndex;
     }
 
     private static int calculateTile(byte[] frame, int tileOffset) {

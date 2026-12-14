@@ -507,6 +507,8 @@
     <string name="live_source_picker_title">Choisir la source de capture</string>
     <string name="live_source_phone_camera">Caméra du téléphone (GB Camera simulée)</string>
     <string name="live_source_selected_phone_camera">Source de capture : caméra du téléphone</string>
+    <string name="live_source_fallback_phone_camera">Aucun lecteur détecté — utilisation de la caméra du téléphone (GB Camera simulée)</string>
+    <string name="live_source_reader_detected">Lecteur détecté — bascule vers le lecteur</string>
     <string name="firmware_update_button">Mettre à jour le firmware</string>
     <string name="firmware_update_confirm_title">Mettre à jour le firmware du lecteur ?</string>
     <string name="firmware_update_confirm_message">Le firmware GBFlash embarqué (L16) va être flashé sur le lecteur. Ne débranchez pas le lecteur et ne fermez pas l\'application pendant la mise à jour. La boîte de dialogue d\'autorisation USB peut apparaître.</string>

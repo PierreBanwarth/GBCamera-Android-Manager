@@ -232,4 +232,43 @@ public class LiveAutoExposureTest {
         assertEquals(3_125, snapped);
         assertEquals(0, snapped % LiveAutoExposure.FLICKER_STEP_UNITS);
     }
+
+    @Test
+    public void gainAssistRaisesGainWhenTheControllerWantsLongExposures() {
+        // at gain 4 a 300 ms exposure request means the scene is too dark: climb
+        // (300 ms = 18750 register units of 16 us)
+        int gain = GBxCartCommands.GAIN_CALIBRATION_INDEX;
+        gain = GBxCartCommands.assistedGainIndex(gain, 18_750);
+        assertEquals(GBxCartCommands.GAIN_CALIBRATION_INDEX + 2, gain);
+        // repeated dark frames keep climbing to the maximum gain
+        int max = gain;
+        for (int i = 0; i < 12; i++) max = GBxCartCommands.assistedGainIndex(max, 18_750);
+        assertEquals(GBxCartCommands.MAX_GAIN_INDEX, max);
+    }
+
+    @Test
+    public void gainAssistKeepsNormalAndBrightScenesAtTheCalibrationGain() {
+        // normal indoor exposure (282 ms band top is 282000 us, the raise
+        // threshold is 300 ms): unchanged
+        assertEquals(GBxCartCommands.GAIN_CALIBRATION_INDEX,
+                GBxCartCommands.assistedGainIndex(GBxCartCommands.GAIN_CALIBRATION_INDEX, 17_000));
+        // very short exposure in a bright scene: unchanged
+        assertEquals(GBxCartCommands.GAIN_CALIBRATION_INDEX,
+                GBxCartCommands.assistedGainIndex(GBxCartCommands.GAIN_CALIBRATION_INDEX, 100));
+    }
+
+    @Test
+    public void gainAssistStepsBackDownOnceExposureHeadroomReturns() {
+        int gain = GBxCartCommands.assistedGainIndex(12, 18_750); // dim: climbs
+        assertEquals(14, gain);
+        // light returns: the controller settles at 80 ms or less, one step per frame
+        gain = GBxCartCommands.assistedGainIndex(14, 5_000);
+        assertEquals(13, gain);
+        // but not below the calibration gain, and not inside the hysteresis gap
+        int floor = 14;
+        for (int i = 0; i < 20; i++) floor = GBxCartCommands.assistedGainIndex(floor, 5_000);
+        assertEquals(GBxCartCommands.GAIN_CALIBRATION_INDEX, floor);
+        // between 80 ms and 300 ms the gain holds (no oscillation)
+        assertEquals(8, GBxCartCommands.assistedGainIndex(8, 10_000));
+    }
 }

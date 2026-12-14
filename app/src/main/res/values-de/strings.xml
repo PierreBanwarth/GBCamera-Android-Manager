@@ -323,6 +323,8 @@
     <string name="live_source_picker_title">Aufnahmequelle wählen</string>
     <string name="live_source_phone_camera">Handykamera (simulierte GB Camera)</string>
     <string name="live_source_selected_phone_camera">Aufnahmequelle: Handykamera</string>
+    <string name="live_source_fallback_phone_camera">Kein Lesegerät erkannt – die Handykamera wird verwendet (simulierte GB Camera)</string>
+    <string name="live_source_reader_detected">Lesegerät erkannt – Wechsel zum Lesegerät</string>
     <string name="firmware_update_button">Firmware aktualisieren</string>
     <string name="firmware_update_confirm_title">Reader-Firmware aktualisieren?</string>
     <string name="firmware_update_confirm_message">Die gebündelte GBFlash-Firmware (L16) wird auf den Reader geflasht. Ziehen Sie den Reader während der Aktualisierung nicht ab und schließen Sie die App nicht. Der USB-Berechtigungsdialog kann erscheinen.</string>

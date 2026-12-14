@@ -153,7 +153,6 @@ public final class GbCameraFrameEncoder {
     static float brightnessFactor(byte[] parameterRegisters, int phoneExposureUs,
                                   float sensitivityRatio) {
         if (parameterRegisters == null || parameterRegisters.length < 3) return 1f;
-        int gainRegister = parameterRegisters[0] & 0x0F;
         float ratio = sensitivityRatio > 0f ? sensitivityRatio : 1f;
         float factor;
         if (phoneExposureUs > 0) {
@@ -163,9 +162,13 @@ public final class GbCameraFrameEncoder {
             int exposureRegister = ((parameterRegisters[1] & 0xFF) << 8) | (parameterRegisters[2] & 0xFF);
             factor = exposureRegister / (256f * ratio);
         }
-        factor *= 1f + gainRegister * 0.03f;
+        // The simulated sensor carries the M64282FP gain table: the phone frames are
+        // captured at the calibration gain's sensitivity, so the requested gain is
+        // applied as the true dB ratio to it (neutral at index 4, x75 at index 20).
+        factor *= GBxCartCommands.gainRelativeScale(
+                GBxCartCommands.gainIndexFromParameterRegister(parameterRegisters[0]));
         if (factor < 0.02f) factor = 0.02f;
-        if (factor > 16f) factor = 16f;
+        if (factor > 256f) factor = 256f;
         return factor;
     }
 

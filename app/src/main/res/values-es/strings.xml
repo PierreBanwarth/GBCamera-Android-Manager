@@ -324,6 +324,8 @@
     <string name="live_source_picker_title">Elegir la fuente de captura</string>
     <string name="live_source_phone_camera">Cámara del teléfono (GB Camera simulada)</string>
     <string name="live_source_selected_phone_camera">Fuente de captura: cámara del teléfono</string>
+    <string name="live_source_fallback_phone_camera">Lector no detectado: se usa la cámara del teléfono (GB Camera simulada)</string>
+    <string name="live_source_reader_detected">Lector detectado: cambiando al lector</string>
     <string name="firmware_update_button">Actualizar firmware</string>
     <string name="firmware_update_confirm_title">¿Actualizar el firmware del lector?</string>
     <string name="firmware_update_confirm_message">Se flasheará el firmware GBFlash incluido (L16) en el lector. No desconectes el lector ni cierres la aplicación durante la actualización. Puede aparecer el diálogo de permiso USB.</string>

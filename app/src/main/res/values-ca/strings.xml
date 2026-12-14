@@ -323,6 +323,8 @@
     <string name="live_source_picker_title">Tria la font de captura</string>
     <string name="live_source_phone_camera">Càmera del telèfon (GB Camera simulada)</string>
     <string name="live_source_selected_phone_camera">Font de captura: càmera del telèfon</string>
+    <string name="live_source_fallback_phone_camera">No s\'ha detectat cap lector — s\'està utilitzant la càmera del telèfon (GB Camera simulada)</string>
+    <string name="live_source_reader_detected">Lector detectat — canvi al lector</string>
     <string name="firmware_update_button">Actualitza el firmware</string>
     <string name="firmware_update_confirm_title">Vols actualitzar el firmware del lector?</string>
     <string name="firmware_update_confirm_message">Es flaixarà el firmware GBFlash inclòs (L16) al lector. No desconnectis el lector ni tancis l\'aplicació durant l\'actualització. Pot aparèixer el diàleg de permís USB.</string>

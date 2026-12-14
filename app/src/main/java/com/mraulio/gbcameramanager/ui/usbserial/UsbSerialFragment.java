@@ -270,10 +270,56 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 || usbPermissionRequestInFlight) return;
         UsbManager usbManager = (UsbManager) requireContext().getSystemService(Context.USB_SERVICE);
         if (!CameraUsbDevices.hasCandidate(usbManager)) {
-            scheduleCameraRetry(getString(R.string.live_camera_waiting_reader));
+            // nothing plugged in at all: the phone camera takes over transparently
+            startSimulatedLiveCamera(true);
             return;
         }
         startGbxCartLiveCamera();
+    };
+    /**
+     * True when the simulated phone-camera source was started automatically
+     * because no USB reader was present; the source watcher then switches to a
+     * real reader as soon as one appears with USB permission. A source chosen
+     * explicitly in the picker never switches on its own.
+     */
+    private boolean simulatedByFallback;
+    /** USB device name the fallback watcher already requested permission for. */
+    private String fallbackPermissionRequestedDevice;
+    /**
+     * While the live camera runs on the phone camera as a fallback, watch for a
+     * real reader: switch to it once its USB permission is granted, request the
+     * permission once otherwise, and keep waiting quietly while it is denied.
+     */
+    private final Runnable simulatedReaderWatch = new Runnable() {
+        @Override
+        public void run() {
+            cameraRetryHandler.removeCallbacks(this);
+            if (!cameraWanted || !simulatedByFallback || simulatedPhoneCamera == null
+                    || !isResumed() || getView() == null || firmwareUpdateInProgress) return;
+            if (usbPermissionRequestInFlight) {
+                cameraRetryHandler.postDelayed(this, 3000);
+                return;
+            }
+            UsbManager usbManager = (UsbManager) requireContext().getSystemService(Context.USB_SERVICE);
+            UsbSerialDriver reader = nextFallbackReader(usbManager);
+            if (reader == null) {
+                cameraRetryHandler.postDelayed(this, 3000);
+                return;
+            }
+            UsbDevice device = reader.getDevice();
+            if (manager.hasPermission(device)) {
+                DiagnosticSession.recordLog("USB", "Reader detected: switching the live camera to it");
+                toast(requireContext(), getString(R.string.live_source_reader_detected));
+                simulatedByFallback = false;
+                startGbxCartLiveCamera();
+                return;
+            }
+            if (!device.getDeviceName().equals(fallbackPermissionRequestedDevice)) {
+                fallbackPermissionRequestedDevice = device.getDeviceName();
+                requestUsbPermission(device);
+            }
+            cameraRetryHandler.postDelayed(this, 3000);
+        }
     };
     private PicoGbSerialCommands.ReceivePicoGbSerialAsyncTask picoGbSerialReceiveTask;
     private GBxCartCommands.LiveCameraAsyncTask gbxCartLiveCameraTask;
@@ -356,6 +402,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     }
                 }
                 updateUsbConnectionStatus(detectUsbConnectionState());
+                // a reader plugged in while the fallback phone camera runs:
+                // check for the switch immediately instead of waiting for the watcher
+                if (simulatedByFallback && simulatedPhoneCamera != null) {
+                    cameraRetryHandler.removeCallbacks(simulatedReaderWatch);
+                    cameraRetryHandler.post(simulatedReaderWatch);
+                }
                 return;
             }
             if (!ACTION_USB_PERMISSION.equals(action)) {
@@ -373,8 +425,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 toast(requireContext(), "USB permission denied");
                 if (cameraWanted && getView() != null) {
                     cameraRetryHandler.removeCallbacks(cameraRetry);
-                    tvGbxCartLiveCameraStatus.setText(R.string.live_camera_permission_denied);
-                    requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.VISIBLE);
+                    if (simulatedPhoneCamera == null) {
+                        // the live view is not running on the phone camera fallback:
+                        // the denial is blocking there, otherwise keep simulating
+                        tvGbxCartLiveCameraStatus.setText(R.string.live_camera_permission_denied);
+                        requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.VISIBLE);
+                    }
                 }
                 return;
             }
@@ -2038,6 +2094,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 // keep the manual retry button, without the 5 s auto-retry loop
                 DiagnosticSession.setCameraStatus("reader not compatible");
                 showManualCameraRetry(cameraCompatibilityMessage);
+            } else if (!CameraUsbDevices.hasCandidate((UsbManager) requireContext()
+                    .getSystemService(Context.USB_SERVICE))) {
+                // no reader is plugged in at all: the phone camera takes over
+                startSimulatedLiveCamera(true);
             } else {
                 DiagnosticSession.setCameraStatus("reader connection failed");
                 scheduleCameraRetry(tv.getText().toString());
@@ -2051,10 +2111,21 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
      * wire protocol and LiveCameraAsyncTask pipeline as a real reader.
      */
     private void startSimulatedLiveCamera() {
+        startSimulatedLiveCamera(false);
+    }
+
+    /**
+     * @param byFallback true when started automatically because no USB reader is
+     *                   plugged in; the source watcher then watches for a real
+     *                   reader and switches to it once its permission is granted.
+     */
+    private void startSimulatedLiveCamera(boolean byFallback) {
         stopGbxCartLiveCamera(false);
         cameraWanted = true;
         cameraFailure = null;
         cameraCompatibilityMessage = null;
+        simulatedByFallback = byFallback;
+        fallbackPermissionRequestedDevice = null;
         DiagnosticSession.setCameraStatus("initializing");
         DiagnosticSession.setCameraStage("simulated_reader_setup");
         setGbxCartLiveCameraLayout(true);
@@ -2065,6 +2136,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnRecordGbxCartLiveCamera.setEnabled(false);
         tvGbxCartLiveCameraStatus.setText(R.string.live_camera_connecting);
         requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.GONE);
+        if (byFallback) {
+            DiagnosticSession.recordLog("USB", "No USB reader present: live camera falls back to the phone camera");
+            toast(requireContext(), getString(R.string.live_source_fallback_phone_camera));
+        }
         if (ContextCompat.checkSelfPermission(requireContext(), android.Manifest.permission.CAMERA)
                 != PackageManager.PERMISSION_GRANTED) {
             DiagnosticSession.setCameraStatus("waiting for camera permission");
@@ -2291,6 +2366,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (cameraWanted && gbxCartLiveCameraAuto) livePreferences.saveSensor(gbxCartLiveCameraSettings);
         cameraWanted = false;
         cameraRetryHandler.removeCallbacks(cameraRetry);
+        cameraRetryHandler.removeCallbacks(simulatedReaderWatch);
+        simulatedByFallback = false;
+        fallbackPermissionRequestedDevice = null;
         if (pendingUsbAction == PendingUsbAction.GBX_LIVE_CAMERA) pendingUsbAction = PendingUsbAction.NONE;
         gbxCartLiveCameraRecording = null;
         stopPhoneTorch();
@@ -2329,13 +2407,36 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (!cameraWanted || !isResumed() || getView() == null) return;
         UsbManager usbManager = (UsbManager) requireContext().getSystemService(Context.USB_SERVICE);
         if (!CameraUsbDevices.hasCandidate(usbManager)) {
-            tvGbxCartLiveCameraStatus.setText(R.string.live_camera_waiting_reader);
-        } else {
-            tvGbxCartLiveCameraStatus.setText(getString(R.string.live_camera_retrying, reason));
+            // nothing plugged in at all: the phone camera takes over transparently
+            startSimulatedLiveCamera(true);
+            return;
         }
+        tvGbxCartLiveCameraStatus.setText(getString(R.string.live_camera_retrying, reason));
         requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.VISIBLE);
         cameraRetryHandler.removeCallbacks(cameraRetry);
         cameraRetryHandler.postDelayed(cameraRetry, 5000);
+    }
+
+    /**
+     * Picks the reader the fallback watcher should switch to: any candidate with
+     * USB permission already granted first, then the remembered reader, then the
+     * first enumerated candidate (whose permission still has to be requested).
+     */
+    private UsbSerialDriver nextFallbackReader(UsbManager usbManager) {
+        if (manager == null) return null;
+        List<UsbSerialDriver> drivers = CameraUsbDevices.findAllDrivers(usbManager);
+        List<UsbSerialDriver> candidates = drivers.isEmpty()
+                ? new ArrayList<>() : CameraUsbDevices.findAllCandidates(drivers);
+        if (candidates.isEmpty()) return null;
+        UsbSerialDriver remembered = null;
+        String rememberedName = rememberedCameraDeviceName(requireContext());
+        for (UsbSerialDriver candidate : candidates) {
+            UsbDevice device = candidate.getDevice();
+            if (manager.hasPermission(device)) return candidate;
+            if (remembered == null && rememberedName != null
+                    && rememberedName.equals(device.getDeviceName())) remembered = candidate;
+        }
+        return remembered != null ? remembered : candidates.get(0);
     }
 
     private void showManualCameraRetry(String reason) {
