@@ -2369,6 +2369,7 @@ public class GBxCartCommands {
                     }
                     long captureTimestampNanos = android.os.SystemClock.elapsedRealtimeNanos();
                     long captureTimeUs = captureTimestampNanos / 1000;
+                    SensorCalibration.onGbFrame(frame, settings, captureTimeUs);
                     previousParameters = settings.toParameterRegisters();
                     previousDither = settings.createDitherPatternRegisters();
                     frameCount++;

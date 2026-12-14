@@ -45,11 +45,16 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private static final long MIN_FRAME_INTERVAL_MS = 33;
     private static final long NEW_FRAME_WAIT_MS = 250;
     /**
-     * Exposure time ceiling for the phone sensor while emulating the Game Boy Camera:
-     * staying at or below ~1/3 of the 33 ms frame interval keeps the ~30 fps cadence,
-     * and longer Game Boy exposures are emulated with digital gain in the encoder.
+     * Exposure ceiling for the phone sensor while emulating the Game Boy Camera.
+     * The Game Boy-equivalent exposure is {@code phoneExposureUs * SENSOR_SENSITIVITY_RATIO};
+     * the ceiling only bounds the phone integration (250 ms, above the Game Boy
+     * auto exposure cadence cap of 200 ms). Long Game Boy exposures are therefore
+     * integrated optically, accepting the lower frame rate a real Game Boy Camera
+     * also has in the dark, instead of being faked with digital gain: gain cannot
+     * create photons, and beyond the optical range it just saturates the frame to
+     * white.
      */
-    private static final int MAX_PHONE_EXPOSURE_US = 10_000;
+    private static final int MAX_PHONE_EXPOSURE_US = 250_000;
     private static final int MIN_PHONE_EXPOSURE_US = 50;
     private static final int MANUAL_SENSITIVITY = 200;
     /** Re-arm the manual request when the wanted exposure moved by more than this. */
@@ -244,9 +249,9 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         int requestedUs = GbCameraFrameEncoder.exposureRegisterMicroseconds(parameterRegisters);
         // The phone sensor is SENSOR_SENSITIVITY_RATIO times more responsive than the
         // M64282FP, so it integrates proportionally less time to produce the signal a
-        // Game Boy Camera would produce at the requested exposure. The clamp only
-        // bounds the phone-side exposure; the Game Boy exposure beyond it is
-        // compensated digitally by the encoder's brightness factor.
+        // Game Boy Camera would produce at the requested exposure. The 250 ms clamp
+        // only bounds the phone-side integration; the Game Boy exposure beyond it is
+        // compensated digitally by the encoder's brightness factor (residual only).
         float ratio = GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO;
         int targetUs = Math.max(MIN_PHONE_EXPOSURE_US,
                 Math.min(MAX_PHONE_EXPOSURE_US, Math.round(requestedUs / ratio)));
@@ -350,7 +355,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     }
 
     /** Smallest YUV size large enough that downscaling averages several pixels. */
-    private static Size selectCaptureSize(StreamConfigurationMap map) {
+    static Size selectCaptureSize(StreamConfigurationMap map) {
         Size best = null;
         if (map != null) {
             List<Size> sizes = new ArrayList<>(Arrays.asList(map.getOutputSizes(ImageFormat.YUV_420_888)));
@@ -368,7 +373,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         return best;
     }
 
-    private static void applyFrameRateRange(CaptureRequest.Builder builder,
+    static void applyFrameRateRange(CaptureRequest.Builder builder,
                                             CameraCharacteristics characteristics) {
         android.util.Range<Integer>[] ranges = characteristics.get(
                 CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES);
@@ -407,7 +412,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         }
     }
 
-    private static byte[] rotate(byte[] source, int width, int height, int degrees) {
+    static byte[] rotate(byte[] source, int width, int height, int degrees) {
         int rotation = ((degrees % 360) + 360) % 360;
         if (rotation == 0) return source;
         byte[] output = new byte[source.length];
@@ -442,7 +447,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     }
 
     /** Center-crops to the sensor aspect (8:7) then box-averages to the target grid. */
-    private static byte[] cropAndDownscale(byte[] source, int width, int height,
+    static byte[] cropAndDownscale(byte[] source, int width, int height,
                                            int targetWidth, int targetHeight) {
         int cropWidth = Math.min(width, (int) ((long) height * targetWidth / targetHeight));
         int cropHeight = Math.min(height, (int) ((long) width * targetHeight / targetWidth));

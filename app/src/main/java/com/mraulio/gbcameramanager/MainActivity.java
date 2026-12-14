@@ -30,6 +30,7 @@ import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import com.mraulio.gbcameramanager.utils.AppFileLogger;
+import com.mraulio.gbcameramanager.gbxcart.SensorCalibration;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.CrashReportStore;
 import android.os.Build;
@@ -40,6 +41,7 @@ import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import static android.os.Build.VERSION.SDK_INT;
 
@@ -523,9 +525,12 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
      *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action usb
      *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action firmware
      *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action probe
+     *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action calib
      * "live" opens the camera view and starts the live camera, "usb" opens the raw USB
      * view, "firmware" flashes the bundled firmware without the confirmation dialog,
-     * "probe" runs a raw CH340 baud/command sweep logged to logcat (tag GBFlashFwUpdate).
+     * "probe" runs a raw CH340 baud/command sweep logged to logcat (tag GBFlashFwUpdate),
+     * "calib" opens the camera view and toggles the phone/GB sensor calibration capture
+     * (SensorCalibration, session under files/calibration/).
      */
     private void handleDebugAction(NavController navController, String action) {
         Bundle args = new Bundle();
@@ -534,6 +539,23 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 args.putBoolean("openLiveCamera", true);
                 navController.navigate(R.id.nav_camera, args);
                 break;
+            case "calib": {
+                args.putBoolean("openLiveCamera", true);
+                navController.navigate(R.id.nav_camera, args);
+                if (SensorCalibration.isActive()) {
+                    SensorCalibration.stop();
+                    Toast.makeText(this, SensorCalibration.currentSessionDir() == null
+                            ? "Calibration stopped"
+                            : "Calibration stopped: " + SensorCalibration.currentSessionDir(),
+                            Toast.LENGTH_LONG).show();
+                } else {
+                    SensorCalibration.start(this);
+                    Toast.makeText(this, SensorCalibration.isActive()
+                            ? "Calibration started: " + SensorCalibration.currentSessionDir()
+                            : "Calibration could not start (see log)", Toast.LENGTH_LONG).show();
+                }
+                break;
+            }
             case "firmware":
                 args.putBoolean("openLiveCamera", false);
                 args.putBoolean("firmwareOnStart", true);
@@ -588,6 +610,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     protected void onDestroy() {
         if (mLoadDialog != null) mLoadDialog.dismissDialog();
         unregisterReceiver(usbHotPlugReceiver);
+        SensorCalibration.stop();
         StaticValues.fab = null; // do not leak the destroyed activity through the static FAB
         super.onDestroy();
     }
