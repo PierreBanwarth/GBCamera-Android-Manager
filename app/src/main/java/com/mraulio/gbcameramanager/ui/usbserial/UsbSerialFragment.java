@@ -1945,6 +1945,29 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (framingGridOverlay != null) framingGridOverlay.setRotationDegrees(0);
     }
 
+    /**
+     * The viewfinder is usable in any grip: while it is up, let the system
+     * decide the orientation so auto-rotate turns the whole interface with the
+     * device (the orientation controller keeps the preview content upright);
+     * a system rotation lock still pins the screen as the user chose.
+     */
+    private void followSystemOrientationWhileLive() {
+        android.app.Activity activity = getActivity();
+        if (activity == null) return;
+        activity.setRequestedOrientation(
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
+    }
+
+    /** Restores the manifest-level portrait lock when the viewfinder closes. */
+    private void restoreActivityOrientationLock() {
+        android.app.Activity activity = getActivity();
+        if (activity == null) return;
+        if (getResources().getBoolean(R.bool.portrait_only)) {
+            activity.setRequestedOrientation(
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+        }
+    }
+
     private void setGbxCartLiveCameraLayout(boolean active) {
         View view = getView();
         if (view == null) return;
@@ -1956,8 +1979,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
             view.setBackgroundColor(Color.BLACK);
             startOrientationTracking();
+            followSystemOrientationWhileLive();
         } else if (hasSavedCameraRootBackground) {
             stopOrientationTracking();
+            restoreActivityOrientationLock();
             view.setBackground(originalCameraRootBackground);
             originalCameraRootBackground = null;
             hasSavedCameraRootBackground = false;
