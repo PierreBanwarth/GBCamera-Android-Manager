@@ -47,6 +47,8 @@
     <string name="live_camera_photo_saved">Photo saved to gallery.</string>
     <string name="live_camera_photo_error">Could not save photo: %1$s</string>
     <string name="live_camera_show_settings">Settings</string>
+    <string name="live_camera_switch_camera">Switch phone camera</string>
+    <string name="live_camera_switch_camera_unavailable">Camera switching only works with the simulated phone camera</string>
     <string name="live_camera_hide_settings">Hide settings</string>
     <string name="live_camera_close">Close camera</string>
     <string name="panorama_toggle_start">Start panorama</string>

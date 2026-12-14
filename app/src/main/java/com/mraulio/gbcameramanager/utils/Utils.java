@@ -305,6 +305,53 @@ public class Utils {
         return Math.max(1, imageBytes.length / GB_CAMERA_IMAGE_BYTES_PER_PIXEL_ROW);
     }
 
+    /**
+     * Rescales a borderless 128x112 sensor capture to the full 160x144 frame by
+     * stretching the 2-bit pixels (nearest neighbour) instead of adding a black
+     * border, so the image fills the standard gallery frame. Other sizes are
+     * returned unchanged.
+     */
+    public static byte[] scaleBorderlessGbcImageToFullFrame(byte[] imageBytes) {
+        if (!isBorderlessGbcImageBytes(imageBytes)) {
+            return imageBytes;
+        }
+        byte[] scaledBytes = new byte[GB_CAMERA_FULL_IMAGE_BYTES];
+        for (int y = 0; y < GB_CAMERA_IMAGE_HEIGHT; y++) {
+            int sourceY = y * GB_CAMERA_CORE_IMAGE_HEIGHT / GB_CAMERA_IMAGE_HEIGHT;
+            for (int x = 0; x < GB_CAMERA_IMAGE_WIDTH; x++) {
+                int sourceX = x * GB_CAMERA_CORE_IMAGE_WIDTH / GB_CAMERA_IMAGE_WIDTH;
+                int tone = getGbcImageTone(imageBytes, GB_CAMERA_CORE_IMAGE_TILE_COLUMNS, sourceX, sourceY);
+                setGbcImageTone(scaledBytes, GB_CAMERA_IMAGE_TILE_COLUMNS, x, y, tone);
+            }
+        }
+        return scaledBytes;
+    }
+
+    private static int getGbcImageTone(byte[] imageBytes, int tileColumns, int x, int y) {
+        int tileOffset = ((y / GB_CAMERA_TILE_SIZE) * tileColumns + (x / GB_CAMERA_TILE_SIZE)) * GB_CAMERA_TILE_BYTES;
+        int rowOffset = tileOffset + (y % GB_CAMERA_TILE_SIZE) * 2;
+        int bitMask = 1 << (7 - (x % GB_CAMERA_TILE_SIZE));
+        int lowBit = (imageBytes[rowOffset] & bitMask) == 0 ? 0 : 1;
+        int highBit = (imageBytes[rowOffset + 1] & bitMask) == 0 ? 0 : 1;
+        return (highBit << 1) | lowBit;
+    }
+
+    private static void setGbcImageTone(byte[] imageBytes, int tileColumns, int x, int y, int tone) {
+        int tileOffset = ((y / GB_CAMERA_TILE_SIZE) * tileColumns + (x / GB_CAMERA_TILE_SIZE)) * GB_CAMERA_TILE_BYTES;
+        int rowOffset = tileOffset + (y % GB_CAMERA_TILE_SIZE) * 2;
+        int bitMask = 1 << (7 - (x % GB_CAMERA_TILE_SIZE));
+        if ((tone & 1) != 0) {
+            imageBytes[rowOffset] |= bitMask;
+        } else {
+            imageBytes[rowOffset] &= ~bitMask;
+        }
+        if ((tone & 2) != 0) {
+            imageBytes[rowOffset + 1] |= bitMask;
+        } else {
+            imageBytes[rowOffset + 1] &= ~bitMask;
+        }
+    }
+
     public static byte[] convertToByteArray(String data) {
         if (data == null) return new byte[0];
         String[] byteStrings = data.split(" ");

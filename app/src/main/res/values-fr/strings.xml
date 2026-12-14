@@ -153,6 +153,8 @@
     <string name="live_camera_photo_saved">Photo enregistrée dans la galerie.</string>
     <string name="live_camera_photo_error">Impossible d’enregistrer la photo : %1$s</string>
     <string name="live_camera_show_settings">Réglages</string>
+    <string name="live_camera_switch_camera">Changer de caméra du téléphone</string>
+    <string name="live_camera_switch_camera_unavailable">Le changement de caméra ne fonctionne qu’avec la caméra simulée du téléphone</string>
     <string name="live_camera_hide_settings">Masquer réglages</string>
     <string name="live_camera_close">Fermer</string>
     <string name="panorama_toggle_start">Démarrer le panorama</string>

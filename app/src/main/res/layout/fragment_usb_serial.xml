@@ -813,6 +813,17 @@
                         android:padding="12dp"
                         android:src="@drawable/ic_live_settings" />
                     <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/btnGbxCartLiveSwitchCamera"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/live_control_button"
+                        android:backgroundTint="@null"
+                        android:contentDescription="@string/live_camera_switch_camera"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_live_camera_switch"
+                        android:visibility="gone" />
+                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveFlash"
                         android:layout_width="48dp"
                         android:layout_height="48dp"

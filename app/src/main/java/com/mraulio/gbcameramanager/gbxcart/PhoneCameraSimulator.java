@@ -61,6 +61,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private static final int EXPOSURE_REAPPLY_TOLERANCE_US = 50;
 
     private final Object lock = new Object();
+    private final int lensFacing;
     private android.os.HandlerThread cameraThread;
     private android.os.Handler handler;
     private CameraDevice camera;
@@ -77,12 +78,21 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private long lumaGeneration;
     private long lastFrameProducedMs;
 
+    public PhoneCameraSimulator() {
+        this(android.hardware.camera2.CameraMetadata.LENS_FACING_BACK);
+    }
+
+    /** @param lensFacing a {@code CameraMetadata.LENS_FACING_*} value. */
+    public PhoneCameraSimulator(int lensFacing) {
+        this.lensFacing = lensFacing;
+    }
+
     /** Starts the camera; must be called with the CAMERA permission granted. */
     @SuppressLint("MissingPermission")
     public void start(Context context) throws Exception {
         CameraManager manager = context.getSystemService(CameraManager.class);
-        String cameraId = selectBackCamera(manager);
-        if (cameraId == null) throw new IllegalStateException("No back camera available");
+        String cameraId = selectCamera(manager, lensFacing);
+        if (cameraId == null) throw new IllegalStateException("No camera available");
         CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraId);
         this.characteristics = characteristics;
         StreamConfigurationMap map = characteristics.get(
@@ -340,15 +350,17 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         }
     }
 
-    private static String selectBackCamera(CameraManager manager) {
+    /** First camera with the requested lens facing, falling back to any camera. */
+    private static String selectCamera(CameraManager manager, int lensFacing) {
         try {
+            String fallback = null;
             for (String id : manager.getCameraIdList()) {
                 Integer facing = manager.getCameraCharacteristics(id)
                         .get(CameraCharacteristics.LENS_FACING);
-                if (facing != null && facing == CameraMetadata.LENS_FACING_BACK) return id;
+                if (facing != null && facing == lensFacing) return id;
+                if (fallback == null) fallback = id;
             }
-            String[] ids = manager.getCameraIdList();
-            return ids.length > 0 ? ids[0] : null;
+            return fallback;
         } catch (Exception error) {
             return null;
         }

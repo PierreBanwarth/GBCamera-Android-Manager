@@ -33,7 +33,7 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
 
         byte[] imageBytes = StaticValues.db.imageDataDao().getDataByImageId(imageHash);
         if (imageBytes == null) return null; // no pixel data for this image
-        imageBytes = Utils.ensureGbcImageHasBlackBorder(imageBytes);
+        imageBytes = Utils.scaleBorderlessGbcImageToFullFrame(imageBytes);
         gbcImage.setImageBytes(imageBytes);
         if (gbcImage.getFramePaletteId() == null) gbcImage.setFramePaletteId("bw");
         GbcPalette palette = Utils.hashPalettes.get(gbcImage.getPaletteId());
@@ -80,7 +80,7 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
                     publishProgress();
                 imageBytes = imageDataDao.getDataByImageId(imageHash);
                 if (imageBytes == null) continue; // no pixel data for this image
-                imageBytes = Utils.ensureGbcImageHasBlackBorder(imageBytes);
+                imageBytes = Utils.scaleBorderlessGbcImageToFullFrame(imageBytes);
                 //Set the image bytes to the object
                 gbcImage.setImageBytes(imageBytes);
                 if (gbcImage.getFramePaletteId() == null) {

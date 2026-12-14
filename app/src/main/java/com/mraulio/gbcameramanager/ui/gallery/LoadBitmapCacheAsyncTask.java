@@ -48,7 +48,7 @@ public class LoadBitmapCacheAsyncTask extends AppTask<Void, Void, Result> {
             if (image == null) {
                 imageBytes = imageDataDao.getDataByImageId(imageHash);
                 if (imageBytes == null) continue; // no pixel data for this image
-                imageBytes = Utils.ensureGbcImageHasBlackBorder(imageBytes);
+                imageBytes = Utils.scaleBorderlessGbcImageToFullFrame(imageBytes);
                 //Set the image bytes to the object
                 gbcImage.setImageBytes(imageBytes);
                 if (gbcImage.getFramePaletteId() == null) {

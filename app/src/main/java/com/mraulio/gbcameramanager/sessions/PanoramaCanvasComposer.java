@@ -315,6 +315,7 @@ final class PanoramaCanvasComposer {
                 byte[] data = database.imageDataDao().getDataByImageId(frame.getMediaId());
                 if (data == null) data = image.getImageBytes();
                 if (data == null || data.length == 0) continue;
+                data = Utils.scaleBorderlessGbcImageToFullFrame(data);
                 GbcPalette palette = database.paletteDao().findByName(image.getPaletteId());
                 if (palette == null) palette = database.paletteDao().findByName("bw");
                 if (palette == null || palette.getPaletteColorsInt() == null) continue;

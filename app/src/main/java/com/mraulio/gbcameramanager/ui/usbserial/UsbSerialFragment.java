@@ -888,6 +888,20 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             liveSettingsButton.setContentDescription(getString(show
                     ? R.string.live_camera_hide_settings : R.string.live_camera_show_settings));
         });
+        view.findViewById(R.id.btnGbxCartLiveSwitchCamera).setOnClickListener(v -> {
+            if (simulatedPhoneCamera == null) {
+                toast(requireContext(), getString(R.string.live_camera_switch_camera_unavailable));
+                return;
+            }
+            boolean frontCamera = !livePreferences.values().getBoolean("simulated_front_camera", false);
+            livePreferences.values().edit().putBoolean("simulated_front_camera", frontCamera).apply();
+            DiagnosticSession.recordLog("USB", "Switching simulated camera to "
+                    + (frontCamera ? "front" : "back") + " lens");
+            // Full restart through the simulated-source pipeline: a new
+            // PhoneCameraSimulator opens the other lens with its own session.
+            stopGbxCartLiveCamera(false);
+            startSimulatedLiveCamera(false);
+        });
         view.findViewById(R.id.btnGbxCartLiveStop).setOnClickListener(v -> {
             if (isCameraDestination()) {
                 // Arrived through nav_camera: the raw-USB mode selector is not part of
@@ -2155,7 +2169,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (view == null || !isAdded()) return;
         Context appContext = requireContext().getApplicationContext();
         new Thread(() -> {
-            PhoneCameraSimulator simulator = new PhoneCameraSimulator();
+            int lensFacing = livePreferences.values().getBoolean("simulated_front_camera", false)
+                    ? android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT
+                    : android.hardware.camera2.CameraMetadata.LENS_FACING_BACK;
+            PhoneCameraSimulator simulator = new PhoneCameraSimulator(lensFacing);
             SimulatedReader reader = new SimulatedReader();
             try {
                 reader.connect();
@@ -2211,6 +2228,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         layoutCb.setVisibility(View.GONE);
         setGbxCartLiveCameraLayout(true);
         startPhoneTorch();
+        // Switching lenses only applies to the simulated phone camera.
+        requireView().findViewById(R.id.btnGbxCartLiveSwitchCamera)
+                .setVisibility(simulatedPhoneCamera != null ? View.VISIBLE : View.GONE);
         btnGbxCartLiveCamera.setText(R.string.live_camera_stop);
         lastGbxCartLiveCameraFrame = null;
         lastFramePalette = null;
@@ -2707,7 +2727,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             protected SaveImageAsyncTask doInBackground(Void... params) {
                 try {
-                    // Saved as captured: no default frame is added around live photos.
+                    // Live photos store the bare 128x112 sensor frame without
+                    // a border; decoders scale it to the 160x144 frame for
+                    // display instead of showing black bars.
                     byte[] frame = Arrays.copyOf(sourceFrame, sourceFrame.length);
                     GbcImage gbcImage = new GbcImage();
                     gbcImage.setPaletteId(palette.id);
@@ -2731,7 +2753,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     List<GbcImage> images = new ArrayList<>();
                     images.add(gbcImage);
                     List<Bitmap> bitmaps = new ArrayList<>();
-                    ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, Utils.GB_CAMERA_IMAGE_HEIGHT);
+                    boolean borderlessFrame = Utils.isBorderlessGbcImageBytes(frame);
+                    ImageCodec imageCodec = new ImageCodec(
+                            borderlessFrame ? Utils.GB_CAMERA_CORE_IMAGE_WIDTH : Utils.GB_CAMERA_IMAGE_WIDTH,
+                            borderlessFrame ? Utils.GB_CAMERA_CORE_IMAGE_HEIGHT : Utils.GB_CAMERA_IMAGE_HEIGHT);
                     bitmaps.add(imageCodec.decodeWithPalette(palette.getColors(), frame, false));
                     return new SaveImageAsyncTask(images, bitmaps, context,
                             null, 0, null, null, true) {

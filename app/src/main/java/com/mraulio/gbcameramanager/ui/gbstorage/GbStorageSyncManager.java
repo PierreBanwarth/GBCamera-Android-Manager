@@ -957,6 +957,7 @@ public final class GbStorageSyncManager {
         if (imageBytes == null || imageBytes.length == 0) {
             return null;
         }
+        imageBytes = Utils.scaleBorderlessGbcImageToFullFrame(imageBytes);
 
         int height = Utils.getGbcImageHeight(imageBytes);
         ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);

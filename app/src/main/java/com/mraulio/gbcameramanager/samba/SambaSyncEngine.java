@@ -147,7 +147,7 @@ final class SambaSyncEngine {
         if (palette == null || palette.getPaletteColorsInt() == null) {
             throw new IOException("No palette available for photo " + image.getHashCode());
         }
-        byte[] normalized = Utils.ensureGbcImageHasBlackBorder(raw);
+        byte[] normalized = Utils.scaleBorderlessGbcImageToFullFrame(raw);
         int height = Utils.getGbcImageHeight(normalized);
         ImageCodec decoder = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);
         Bitmap decoded = decoder.decodeWithPalette(palette.getPaletteColorsInt(), normalized, image.isInvertPalette());
