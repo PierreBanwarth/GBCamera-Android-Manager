@@ -98,12 +98,8 @@ final class LiveAutoExposure {
         int exposureBand = -1;
 
         // Tone-balance controller state (see nextToneBalance).
-        int toneDirection = 1;
-        double toneStep = 2.0;
         /** Entropy of the latest frame, for the status line. */
         double lastToneEntropy = -1;
-        /** Best entropy seen since the last turnaround; the walk turns back below it. */
-        double tonePeakEntropy = -1;
         /** Tone bin that means "bright" for the frame source: real GB Camera data uses
          *  0 (white) while the simulated sensor encodes bright luma as 3. */
         int toneBrightBin = 0;
@@ -113,17 +109,37 @@ final class LiveAutoExposure {
         /** Consecutive hold frames at or below the 80 ms plenty threshold; the gain
          *  controller steps down every four of them. */
         int toneCalmFrames;
-        int toneRegressions;
-        int toneFlatFrames;
         /** True once the walk converged: the exposure freezes until the scene changes. */
         boolean toneSettled;
-        /** Entropy at settle time; the hold wakes again when entropy falls below it minus SETTLE_WAKE_DROP. */
-        double toneSettleEntropy;
+        /** Entropy at settle time; the hold wakes again when entropy falls below it minus WAKE_ENTROPY_DROP. */
+        double settleEntropy;
         /** Consecutive wake-qualifying frames seen while settled. */
-        int toneLowStreak;
+        int wakeStreak;
         /** Set while a recording is open: the walk ramps gently because every captured
          *  frame is baked into the video, and the gain ratchet pauses. */
         boolean toneGentleRamp;
+
+        /** Fraction of pixels per oriented tone (0 = darkest ... 3 = brightest), raw
+         *  from the latest frame: the solver needs current data, and the per-frame
+         *  sampling noise (about 0.003) is far below the step deadband. */
+        final double[] rawFractions = new double[4];
+        boolean fractionsInitialized;
+        /** Estimated slope d(cumulative fraction)/d(log2 exposure) at each of the three
+         *  tone thresholds, in oriented space. Negative: raising the exposure moves
+         *  pixels upwards through each threshold, shrinking the darker cumulative mass. */
+        final double[] thresholdSlopes = {-0.25, -0.25, -0.25};
+        /** Cumulative oriented fractions at the last slope-qualifying exposure change. */
+        final double[] lastCumulative = new double[3];
+        /** Log2 exposure at which the slopes were last measured, for distance ageing. */
+        double slopesLogExposure = Double.NaN;
+        double lastLogExposure = Double.NaN;
+        /** Consecutive negligible-step frames; the walk settles after NEGLECT_STREAK of them. */
+        int settleStreak;
+        /** Entropy before the current discovery probe; -1 when no probe is in flight. */
+        double probeEntropy = -1;
+        int probeStartExposure;
+        int probeDirection;
+        int probeSteps;
 
         int filter(Measurement sample) {
             measurement = sample;
@@ -295,185 +311,374 @@ final class LiveAutoExposure {
 
     /** Exposure register units for 80 ms: at or below this, the calibration gain is plenty. */
     private static final int GAIN_CALM_EXPOSURE_UNITS = 5_000;
-    /** Entropy at which the walk declares the histogram rich and freezes the exposure. */
+    /** Entropy at which the histogram is rich enough to freeze the exposure. */
     private static final double SETTLE_ENTROPY = 0.85;
-    /** A settled hold wakes the walk again below settle entropy minus this margin. */
-    private static final double SETTLE_WAKE_DROP = 0.15;
+    /** Entropy drop below the settle value that qualifies as a scene change. */
+    private static final double WAKE_ENTROPY_DROP = 0.12;
     /** Consecutive wake-qualifying frames needed: dither noise must not wake the walk. */
-    private static final int SETTLE_WAKE_STREAK = 4;
+    private static final int WAKE_STREAK = 3;
+    /** Log2 exposure step while the frame shows a single tone (x1.5 blind search). */
+    private static final double BLIND_STEP_LOG2 = 0.585;
+    /** Largest per-frame log2 exposure step while tracking the entropy gradient (x1.25). */
+    private static final double TRACK_STEP_LOG2 = 0.322;
+    /** Predicted step below which the walk holds: it must sit above the smallest
+     *  ladder step (0.06) so noisy gentle steps are never applied — they fall
+     *  through to the discovery probe or the settle instead, and a probe walking
+     *  through a saddle is what carries the walk past local plateaus. */
+    private static final double HOLD_DEADBAND_LOG2 = 0.08;
+    /** Consecutive negligible-step frames needed to freeze the exposure. */
+    private static final int NEGLECT_STREAK = 3;
+    /** Log2 exposure step that probes for a tone that may exist beyond an empty threshold. */
+    private static final double EXPLORE_STEP_LOG2 = 0.15;
+    /** Probe steps beyond which an undiscovered tone is declared absent. */
+    private static final int PROBE_MAX_STEPS = 4;
+    /** Entropy gain that makes a probe a success. */
+    private static final double PROBE_GAIN = 0.02;
+    /** Entropy dip a probe may tolerate while it walks through the saddle towards
+     *  the hidden tone: the balance point is a local maximum along the populated
+     *  threshold, so the entropy first drops before the discovery pays off. */
+    private static final double PROBE_DIP_TOLERANCE = 0.06;
+    /** Log2 exposure distance over which a slope estimate loses its validity: a slope
+     *  describes the scene density at the threshold's current position, and probing
+     *  moves that position. */
+    private static final double SLOPE_MEMORY_LOG2 = 0.7;
+    /** Oriented-tone fraction above which a frame counts as blind. */
+    private static final double BLIND_FRACTION = 0.98;
+    /** Threshold slopes below this magnitude carry no mass and are gated out of the gradient. */
+    private static final double SLOPE_FLOOR = 0.02;
+    /** Slopes are physical cumulative fractions: clamp them to [-2, 0]. */
+    private static final double SLOPE_MAGNITUDE_CAP = 2.0;
+    /** Smallest exposure change (log2) that carries usable slope information. */
+    private static final double MIN_SLOPE_DELTA = 0.03;
+    /** Exponential smoothing weight for the threshold slopes. */
+    private static final double SLOPE_SMOOTHING = 0.6;
+    /** Decay applied to a slope when nothing crossed its threshold: an empty crossing
+     *  band is weak evidence of a low density, so the estimate shrinks gently instead
+     *  of being erased, and a tone just beyond the current position stays discoverable. */
+    private static final double SLOPE_NULL_DECAY = 0.15;
     /** Largest per-frame exposure step while a recording is open: a gentle visible ramp. */
     private static final double RECORDING_STEP_CAP = 1.15;
+    private static final double LN2 = Math.log(2);
 
     /**
-     * Tone-balance auto exposure. A hill-climb on the entropy of the 4-tone histogram
-     * runs only while it has not converged; once the entropy reaches SETTLE_ENTROPY,
-     * a real peak (peak at or above 0.5) is approached, or a plateau holds, the
-     * exposure freezes. The hold only wakes again after SETTLE_WAKE_STREAK consecutive
-     * frames at least SETTLE_WAKE_DROP below the settle entropy, so dither noise and
-     * single outliers never restart the walk: a frozen exposure is what keeps the
-     * picture from flickering. While settled and rich at a short exposure, a calm
-     * ratchet steps the gain down towards the calibration value, raising the exposure
-     * by the exact inverse ratio so the total captured light stays constant.
+     * Tone-balance auto exposure, driven by a scene model instead of by probing the
+     * live image. With a static scene and a fixed gain, the cumulative fraction of
+     * pixels below each tone threshold is a monotone function of log2(exposure), and
+     * all three thresholds slide over the same scene distribution. The controller
+     * estimates the local slopes d(cumulative)/d(log2 exposure) from the frames where
+     * the exposure actually changed, forms the exact entropy gradient
+     * dH/dt = sum_m log2(p_m/p_{m-1}) * dq_m/dt, and takes bounded steps along it:
+     * no blind direction reversals, no oscillation around the peak, and every
+     * exposure change also feeds the slope estimates, so the walk converges instead
+     * of strobing. The walk freezes on a rich histogram (entropy >= SETTLE_ENTROPY)
+     * or after a short run of negligible gradients; the freeze only wakes after
+     * WAKE_STREAK consecutive frames at least WAKE_ENTROPY_DROP below the settle
+     * entropy, so dither noise and single outliers never restart the walk. A frame
+     * dominated by a single oriented tone is searched with fixed multiplicative
+     * strides, and a blind frame blocked at a bound signals the gain controller.
+     * While settled and rich at a short exposure, a calm ratchet steps the gain down
+     * towards the calibration value, raising the exposure by the exact inverse ratio
+     * so the total captured light stays constant.
      */
     static int nextToneBalance(Session session, int exposure, int gainIndex, byte[] frame) {
         int[] histogram = toneHistogram(frame);
         double entropy = toneEntropy(histogram);
         session.lastToneEntropy = entropy;
         session.toneGainAdjust = 0;
-        if (session.tonePeakEntropy < 0) {
-            // First frame only sets the baseline.
-            session.tonePeakEntropy = entropy;
-            return Math.max(0x10, Math.min(0xFFFF, exposure));
+        double[] fractions = orientedFractions(session, histogram);
+        double logExposure = Math.log(exposure) / LN2;
+        if (!session.fractionsInitialized) {
+            session.fractionsInitialized = true;
+            System.arraycopy(fractions, 0, session.rawFractions, 0, 4);
+            double[] cumulative = cumulativeFractions(fractions);
+            System.arraycopy(cumulative, 0, session.lastCumulative, 0, 3);
+            session.lastLogExposure = logExposure;
+            return constrainExposureRegister(exposure);
         }
+        updateModel(session, fractions, logExposure, !session.toneSettled);
         if (session.toneSettled) {
-            if (entropy >= session.toneSettleEntropy - SETTLE_WAKE_DROP) {
-                session.toneLowStreak = 0;
-                if (entropy >= 0.5 && !session.toneGentleRamp
-                        && exposure <= GAIN_CALM_EXPOSURE_UNITS
-                        && gainIndex > GBxCartCommands.GAIN_CALIBRATION_INDEX
-                        && ++session.toneCalmFrames >= 4) {
-                    // The hold sits at a short exposure with gain to spare: step the gain
-                    // down and raise the exposure by the inverse ratio, so the picture
-                    // brightness stays constant and the hold survives the step.
-                    session.toneGainAdjust = -1;
-                    session.toneCalmFrames = 0;
-                    long next = Math.round(exposure * GBxCartCommands.gainDownRatio(gainIndex));
-                    return Math.max(0x10, Math.min(0xFFFF, snapToFlickerSafe((int) next)));
-                }
-                return exposure;
+            if (entropy >= session.settleEntropy - WAKE_ENTROPY_DROP) {
+                session.wakeStreak = 0;
+                return holdOrRatchet(session, exposure, gainIndex);
             }
-            if (++session.toneLowStreak < SETTLE_WAKE_STREAK) return exposure;
-            // Sustained entropy loss: the scene changed, walk again from here towards
-            // the tone the frame is now dominated by. The walk restarts moderately —
-            // a x2 stride at a few FPS reads as strobing — and accelerates through the
-            // progress branch if the scene really is far away.
+            if (++session.wakeStreak < WAKE_STREAK) return exposure;
+            // Sustained entropy loss: the scene changed, walk again from here. The
+            // slope estimates keep their last tracking values and refresh from the
+            // frames of the new walk, so the restart moves gently.
             session.toneSettled = false;
-            session.toneLowStreak = 0;
-            session.tonePeakEntropy = entropy;
-            session.toneStep = 1.6;
-            session.toneRegressions = 0;
-            session.toneFlatFrames = 0;
-            session.toneCalmFrames = 0;
-            int dominantBin = 0;
-            for (int bin = 1; bin < 4; bin++) {
-                if (histogram[bin] > histogram[dominantBin]) dominantBin = bin;
-            }
-            if (dominantBin == session.toneBrightBin) session.toneDirection = -1;
-            else if (dominantBin == 3 - session.toneBrightBin) session.toneDirection = 1;
-            return walk(session, exposure, histogram);
+            session.wakeStreak = 0;
+            session.settleStreak = 0;
+            session.probeEntropy = -1;
         }
         if (entropy >= SETTLE_ENTROPY) {
             settle(session, entropy);
-            return exposure;
+            return settleSnap(exposure);
         }
-        if (entropy > session.tonePeakEntropy + 0.004) {
-            // Progress towards a richer histogram: keep the direction, let the step recover.
-            session.tonePeakEntropy = entropy;
-            session.toneRegressions = 0;
-            session.toneFlatFrames = 0;
-            session.toneStep = Math.min(2.0, session.toneStep * 1.2);
-        } else if (session.tonePeakEntropy - entropy > 0.15) {
-            // Far below the best seen: the walk overshot a narrow peak or the scene changed;
-            // search back the other way from here. A structured scene (peak at or above 0.6)
-            // gets the refined stride: a x2 stride would just strobe across its peak.
-            session.tonePeakEntropy = entropy;
-            session.toneDirection = -session.toneDirection;
-            session.toneStep = session.tonePeakEntropy >= 0.6
-                    ? Math.min(1.4, session.toneStep) : 2.0;
-            session.toneRegressions = 0;
-            session.toneFlatFrames = 0;
-        } else if (entropy < session.tonePeakEntropy - 0.004) {
-            // Slightly below the best seen: probably just past the peak.
-            session.toneFlatFrames = 0;
-            if (++session.toneRegressions >= 2) {
-                if (session.tonePeakEntropy >= 0.5) {
-                    // A real peak was found and the walk drifted just past it: freeze here
-                    // instead of ping-ponging around the maximum.
-                    settle(session, session.tonePeakEntropy);
-                    return exposure;
+        int blindTone = blindTone(session);
+        if (blindTone >= 0) {
+            session.probeEntropy = -1;
+            return blindStep(session, exposure, blindTone);
+        }
+        if (session.probeEntropy >= 0) {
+            // A discovery probe owns the loop until it succeeds or gives up: the
+            // ordinary walk must not re-balance the populated thresholds underneath it.
+            if (entropy >= session.probeEntropy + PROBE_GAIN) {
+                // The probe found hidden mass: walk again from here.
+                session.probeEntropy = -1;
+                session.settleStreak = 0;
+                return constrainExposureRegister(exposure);
+            }
+            boolean failed = entropy < session.probeEntropy - PROBE_DIP_TOLERANCE;
+            if (!failed && ++session.probeSteps < PROBE_MAX_STEPS) {
+                return stepExposure(session, exposure, session.probeDirection * EXPLORE_STEP_LOG2);
+            }
+            // Nothing beyond the balance: walk back to where the probe started and freeze.
+            double undoLog = Math.log((double) session.probeStartExposure / exposure) / LN2;
+            session.probeEntropy = -1;
+            settle(session, entropy);
+            return stepExposure(session, exposure, undoLog);
+        }
+        double[] modelGain = new double[1];
+        double deltaLog = modelPredictiveStep(session, modelGain);
+        if (modelGain[0] >= PREDICTED_GAIN_FLOOR && Math.abs(deltaLog) >= HOLD_DEADBAND_LOG2) {
+            session.settleStreak = 0;
+            return stepExposure(session, exposure, deltaLog);
+        }
+        int undiscovered = undiscoveredThreshold(session, logExposure);
+        if (undiscovered >= 0) {
+            session.probeEntropy = entropy;
+            session.probeStartExposure = exposure;
+            session.probeSteps = 0;
+            session.probeDirection = session.rawFractions[undiscovered] == 0 ? 1 : -1;
+            return stepExposure(session, exposure, session.probeDirection * EXPLORE_STEP_LOG2);
+        }
+        // The solve wants less than a perceptible step and no tone hides beyond an
+        // empty threshold: hold, and settle once the quiet stretch is confirmed.
+        if (++session.settleStreak >= NEGLECT_STREAK) {
+            if (modelGain[0] > 0) {
+                // The model holds, but the histogram is not rich yet: the linear
+                // model underestimates the gain where a threshold is just entering
+                // dense scene mass, so probe once towards its most promising
+                // direction before freezing. A failed probe undoes exactly and
+                // settles; a successful one resumes the walk from beyond the
+                // plateau the model could not see past.
+                session.probeEntropy = entropy;
+                session.probeStartExposure = exposure;
+                session.probeSteps = 0;
+                session.probeDirection = deltaLog >= 0 ? 1 : -1;
+                return stepExposure(session, exposure, session.probeDirection * EXPLORE_STEP_LOG2);
+            }
+            settle(session, entropy);
+            return settleSnap(exposure);
+        }
+        return constrainExposureRegister(exposure);
+    }
+
+    /** Stores the latest tone fractions and, while the walk moves the exposure,
+     *  updates the threshold slope estimates from the observed cumulative changes.
+     *  While settled the baseline stays fresh instead, so a wake restarts from clean
+     *  data and the ratchet's exposure raises do not teach the model that slopes
+     *  are zero. */
+    private static void updateModel(Session session, double[] fractions, double logExposure,
+                                    boolean walking) {
+        System.arraycopy(fractions, 0, session.rawFractions, 0, 4);
+        double deltaLog = logExposure - session.lastLogExposure;
+        session.lastLogExposure = logExposure;
+        double[] cumulative = cumulativeFractions(fractions);
+        if (!walking || Math.abs(deltaLog) < MIN_SLOPE_DELTA) {
+            System.arraycopy(cumulative, 0, session.lastCumulative, 0, 3);
+            return;
+        }
+        double scale = 1 / deltaLog;
+        for (int m = 0; m < 3; m++) {
+            double raw = (cumulative[m] - session.lastCumulative[m]) * scale;
+            raw = Math.max(-SLOPE_MAGNITUDE_CAP, Math.min(0, raw));
+            double blend = Math.abs(raw) < 0.005 ? SLOPE_NULL_DECAY : SLOPE_SMOOTHING;
+            session.thresholdSlopes[m] += blend * (raw - session.thresholdSlopes[m]);
+            session.lastCumulative[m] = cumulative[m];
+        }
+        session.slopesLogExposure = logExposure;
+    }
+
+    /** Fractions per oriented tone: oriented 3 is the brightest tone regardless of the
+     *  frame source's polarity, so raising the exposure always moves mass upwards. */
+    private static double[] orientedFractions(Session session, int[] histogram) {
+        int total = 0;
+        for (int count : histogram) total += count;
+        double[] oriented = new double[4];
+        if (total == 0) return oriented;
+        for (int tone = 0; tone < 4; tone++) {
+            int o = session.toneBrightBin == 0 ? 3 - tone : tone;
+            oriented[o] = (double) histogram[tone] / total;
+        }
+        return oriented;
+    }
+
+    private static double[] cumulativeFractions(double[] fractions) {
+        double[] cumulative = new double[3];
+        double run = 0;
+        for (int m = 0; m < 3; m++) {
+            run += fractions[m];
+            cumulative[m] = run;
+        }
+        return cumulative;
+    }
+
+    /** The oriented tone that dominates the frame, or -1 when several tones are present. */
+    private static int blindTone(Session session) {
+        for (int o = 0; o < 4; o++) {
+            if (session.rawFractions[o] >= BLIND_FRACTION) return o;
+        }
+        return -1;
+    }
+
+    /** One bounded tracking step. The threshold slopes turn the current tone
+     *  fractions into a local model of the histogram at any candidate exposure, and
+     *  the candidate the model predicts to gain the most entropy is applied. The
+     *  model is only followed within its predicted gain, which keeps the delayed
+     *  measurement loop from overshooting into limit cycles. */
+    private static final double[] STEP_LADDER = {0.06, 0.12, 0.19, 0.26, TRACK_STEP_LOG2};
+    /** Predicted entropy gain below which the model says the walk should hold. The
+     *  linear slope model underestimates the gain in convex regions of the scene
+     *  distribution (a threshold that just entered the dense mass still carries the
+     *  small slope measured at the distribution edge), so the floor stays small.
+     *  Steps rejected here fall through to the discovery probe or the settle, and
+     *  the floor must stay well above the slope-measurement noise or the walk
+     *  oscillates on plateaus. */
+    private static final double PREDICTED_GAIN_FLOOR = 0.003;
+
+    /** Best predicted entropy gain of a ladder step from the current position, written
+     *  into {@code out[0]} (0 when every direction loses entropy). */
+    private static double modelPredictiveStep(Session session, double[] out) {
+        double base = predictedEntropy(session, 0);
+        double bestDelta = 0;
+        double bestGain = 0;
+        for (double magnitude : STEP_LADDER) {
+            for (int sign = 0; sign < 2; sign++) {
+                double delta = sign == 0 ? magnitude : -magnitude;
+                double gain = predictedEntropy(session, delta) - base;
+                if (gain > bestGain) {
+                    bestGain = gain;
+                    bestDelta = delta;
                 }
-                session.toneDirection = -session.toneDirection;
-                session.toneStep = Math.max(1.1, session.toneStep / 1.4);
-                session.toneRegressions = 0;
-                session.tonePeakEntropy = entropy;
             }
-        } else {
-            // Entropy unchanged: keep walking, refining the step, until a tone boundary
-            // appears or the plateau holds enough tones to settle on.
-            if (++session.toneFlatFrames >= 4 && entropy >= 0.5) {
-                settle(session, entropy);
-                return exposure;
-            }
-            session.toneStep = Math.max(1.1, session.toneStep / 1.5);
         }
-        int next = walk(session, exposure, histogram);
-        if (next == exposure && entropy < 0.5 && session.toneFlatFrames >= 4) {
-            // Blind scene and the walk is blocked at a bound: search the other way, and
-            // signal the gain controller. An all-bright frame at any bound means too much
-            // light or gain; an all-dark frame only means too little light when even the
-            // longest exposure cannot fill the histogram (blocked at the upper bound) —
-            // at the lower bound it is what an over-gained bright scene also looks like,
-            // so it must not raise the gain.
-            int dominantBin = 0;
-            for (int bin = 1; bin < 4; bin++) {
-                if (histogram[bin] > histogram[dominantBin]) dominantBin = bin;
-            }
-            if (dominantBin == session.toneBrightBin) {
-                session.toneGainAdjust = -1;
-            } else if (dominantBin == 3 - session.toneBrightBin && session.toneDirection > 0) {
-                session.toneGainAdjust = 1;
-            }
-            session.toneDirection = -session.toneDirection;
-            session.toneStep = 2.0;
-            session.toneFlatFrames = 0;
-            return exposure;
+        out[0] = bestGain;
+        return bestDelta;
+    }
+
+    /** Entropy the slope model predicts for a log2 exposure step from the current
+     *  position: every threshold sweeps its share of the scene distribution, so the
+     *  cumulative fractions move by slope * delta. */
+    private static double predictedEntropy(Session session, double delta) {
+        double[] fractions = new double[4];
+        double previousQ = 0;
+        double run = 0;
+        for (int m = 1; m < 4; m++) {
+            run += session.rawFractions[m - 1];
+            double q = run + session.thresholdSlopes[m - 1] * delta;
+            q = Math.max(previousQ, Math.min(1, q));
+            fractions[m - 1] = q - previousQ;
+            previousQ = q;
         }
-        return next;
+        fractions[3] = 1 - previousQ;
+        double entropy = 0;
+        for (double fraction : fractions) {
+            if (fraction <= 0) continue;
+            entropy -= fraction * (Math.log(fraction) / LN2) / 2;
+        }
+        return entropy;
+    }
+
+    /** An empty tone next to a threshold whose aged slope still credibly promises
+     *  scene mass beyond it, or -1 when every tone is either populated or unreachable. */
+    private static int undiscoveredThreshold(Session session, double logExposure) {
+        for (int m = 1; m < 4; m++) {
+            boolean emptyAbove = session.rawFractions[m] <= 0;
+            boolean emptyBelow = session.rawFractions[m - 1] <= 0;
+            if (emptyAbove == emptyBelow) continue;
+            if (Math.abs(agedSlope(session, m, logExposure)) < SLOPE_FLOOR) continue;
+            return m;
+        }
+        return -1;
+    }
+
+    /** Slope estimate aged by the exposure distance travelled since it was measured:
+     *  a slope describes the scene density at the threshold's current position, and
+     *  every probing step moves that position. */
+    private static double agedSlope(Session session, int threshold, double logExposure) {
+        double slope = session.thresholdSlopes[threshold - 1];
+        if (Double.isNaN(session.slopesLogExposure)) return slope;
+        double distance = Math.abs(logExposure - session.slopesLogExposure);
+        return slope * Math.exp(-distance / SLOPE_MEMORY_LOG2);
+    }
+
+    /** A frame dominated by one oriented tone: stride towards filling the histogram,
+     *  and signal the gain controller when a bound blocks the stride. */
+    private static int blindStep(Session session, int exposure, int blindTone) {
+        session.settleStreak = 0;
+        int direction = blindTone == 3 ? -1 : 1;
+        if (direction > 0 && exposure >= 0xFFFF) {
+            // Even the longest exposure cannot fill the histogram: ask for gain.
+            session.toneGainAdjust = 1;
+            direction = -1;
+        } else if (direction < 0 && exposure <= 0x10) {
+            // An all-bright frame at the shortest exposure means too much light or gain.
+            session.toneGainAdjust = -1;
+            direction = 1;
+        }
+        return stepExposure(session, exposure, direction * BLIND_STEP_LOG2);
+    }
+
+    /** The settled hold: freeze, or ratchet the gain down at a short exposure while
+     *  keeping the total captured light constant. */
+    private static int holdOrRatchet(Session session, int exposure, int gainIndex) {
+        if (session.lastToneEntropy >= 0.5 && !session.toneGentleRamp
+                && exposure <= GAIN_CALM_EXPOSURE_UNITS
+                && gainIndex > GBxCartCommands.GAIN_CALIBRATION_INDEX
+                && ++session.toneCalmFrames >= 4) {
+            // The hold sits at a short exposure with gain to spare: step the gain
+            // down and raise the exposure by the inverse ratio, so the picture
+            // brightness stays constant and the hold survives the step.
+            session.toneGainAdjust = -1;
+            session.toneCalmFrames = 0;
+            long next = Math.round(exposure * GBxCartCommands.gainDownRatio(gainIndex));
+            return Math.max(0x10, Math.min(0xFFFF, snapToFlickerSafe((int) next)));
+        }
+        return exposure;
     }
 
     private static void settle(Session session, double entropy) {
         session.toneSettled = true;
-        session.toneSettleEntropy = entropy;
-        session.toneLowStreak = 0;
-        session.toneRegressions = 0;
-        session.toneFlatFrames = 0;
+        session.settleEntropy = entropy;
+        session.wakeStreak = 0;
+        session.settleStreak = 0;
         session.toneCalmFrames = 0;
+        session.probeEntropy = -1;
     }
 
-    /** One multiplicative step of the exposure walk in the current direction. */
-    private static int walk(Session session, int exposure, int[] histogram) {
-        double step = session.toneStep;
-        int dominant = 0;
-        for (int count : histogram) dominant = Math.max(dominant, count);
-        if (dominant * 2 >= 128 * 112) step = 2.0;
-        if (session.tonePeakEntropy >= 0.6 && step > 1.4) {
-            // A structured scene has a real entropy peak: a x2 stride would jump over it.
-            step = 1.4;
-        }
-        if (session.toneGentleRamp && step > RECORDING_STEP_CAP) {
-            // Every captured frame is baked into the recording, so adaptation moves
-            // in small visible ramps instead of strobes.
-            step = RECORDING_STEP_CAP;
-        }
-        long next;
-        if (session.toneDirection > 0) {
-            next = Math.round(exposure * step);
-            if (next <= exposure) next = exposure + 1;
-        } else {
-            next = Math.round(exposure / step);
-            if (next >= exposure) next = exposure - 1;
-        }
-        int candidate = Math.max(0x10, Math.min(0xFFFF, (int) next));
-        int snapped = Math.max(0x10, Math.min(0xFFFF, snapToFlickerSafe((int) next)));
+    /** One bounded multiplicative step with a one-unit floor so the walk always moves.
+     *  Transit steps are exact: the mains snap is applied once at settle time instead,
+     *  so the snapping can never inflate a bounded step into a visible jump. */
+    private static int stepExposure(Session session, int exposure, double deltaLog2) {
         if (session.toneGentleRamp) {
-            // Keep the mains snap only when it does not turn the gentle ramp into a jump.
-            double ratio = (double) snapped / exposure;
-            if (ratio <= RECORDING_STEP_CAP * 1.02 && ratio >= 1 / (RECORDING_STEP_CAP * 1.02)) {
-                return snapped;
-            }
-            return candidate;
+            double rampLimit = Math.log(RECORDING_STEP_CAP) / LN2;
+            deltaLog2 = Math.max(-rampLimit, Math.min(rampLimit, deltaLog2));
         }
-        return snapped;
+        long next = Math.round(exposure * Math.pow(2.0, deltaLog2));
+        if (next == exposure) next = deltaLog2 > 0 ? exposure + 1 : exposure - 1;
+        return constrainExposureRegister((int) next);
+    }
+
+    /** Settle-time flicker snap: pulls the frozen exposure to the nearest multiple of
+     *  one 50 Hz half period when that moves it by at most 1/8, so the hold sits on a
+     *  mains-cycle boundary and the picture does not pulse while it is stable. */
+    private static int settleSnap(int exposure) {
+        return constrainExposureRegister(snapToFlickerSafe(exposure));
+    }
+
+    private static int constrainExposureRegister(int exposure) {
+        return Math.max(0x10, Math.min(0xFFFF, exposure));
     }
 
     /**

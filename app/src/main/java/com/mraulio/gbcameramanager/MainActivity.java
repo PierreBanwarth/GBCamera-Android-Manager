@@ -497,7 +497,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             if (CameraUsbDevices.isCandidate(device)) {
                 Bundle args = new Bundle();
                 args.putString("cameraUsbDeviceName", device.getDeviceName());
-                navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
+                openCameraDestination(navController, args);
             } else {
                 navController.navigate(R.id.nav_usbserial);
             }
@@ -521,6 +521,22 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     }
 
     /**
+     * Opens the camera destination unless it is already current: nav_camera is the
+     * graph's start destination and already holds a live camera instance, and
+     * re-navigating over it with popUpTo(inclusive) while that entry is still
+     * INITIALIZED (cold start) crashes Navigation. The skipped args only ever
+     * restate what the start destination already does (openLiveCamera defaults to
+     * true) or name the reader the live camera detects by itself.
+     */
+    private void openCameraDestination(NavController navController, Bundle args) {
+        androidx.navigation.NavDestination current = navController.getCurrentDestination();
+        if (current != null && current.getId() == R.id.nav_camera) {
+            return;
+        }
+        navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
+    }
+
+    /**
      * Debug-only headless entry point for adb testing, never active in release builds:
      *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action live
      *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action usb
@@ -538,11 +554,11 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         switch (action) {
             case "live":
                 args.putBoolean("openLiveCamera", true);
-                navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
+                openCameraDestination(navController, args);
                 break;
             case "calib": {
                 args.putBoolean("openLiveCamera", true);
-                navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
+                openCameraDestination(navController, args);
                 if (SensorCalibration.isActive()) {
                     SensorCalibration.stop();
                     Toast.makeText(this, SensorCalibration.currentSessionDir() == null
@@ -560,7 +576,14 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             case "firmware":
                 args.putBoolean("openLiveCamera", false);
                 args.putBoolean("firmwareOnStart", true);
-                navController.navigate(R.id.nav_camera, args, replaceCameraStartOptions());
+                openCameraDestination(navController, args);
+                if (navController.getCurrentDestination() != null
+                        && navController.getCurrentDestination().getId() == R.id.nav_camera) {
+                    // Cold start: the skipped navigation also skips firmwareOnStart;
+                    // say so instead of flashing silently never.
+                    android.util.Log.w("GBCamera Manager",
+                            "gbcam.action=firmware ignored on a cold start already on the camera view");
+                }
                 break;
             case "probe":
                 // raw CH340 baud/command sweep, results go to logcat (tag GBFlashFwUpdate)

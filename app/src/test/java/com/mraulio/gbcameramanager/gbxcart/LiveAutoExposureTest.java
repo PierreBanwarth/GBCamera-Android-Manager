@@ -469,7 +469,8 @@ public class LiveAutoExposureTest {
         for (int frame = 0; frame < 20; frame++) {
             exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
         }
-        assertEquals(1024, exposure);
+        assertTrue("converged to a rich histogram: " + entropyOf(modelFrame(exposure)),
+                entropyOf(modelFrame(exposure)) >= 0.85);
         // The scene gets brighter (everything reflects 1.5x more light).
         int changed = -1;
         for (int frame = 0; frame < 40; frame++) {
@@ -525,5 +526,119 @@ public class LiveAutoExposureTest {
         }
         assertTrue("walk kept climbing to " + peak, peak < 0xFFFF);
         assertTrue("never recovered entropy", entropyOf(modelFrame(exposure)) >= 0.85);
+    }
+
+    @Test
+    public void gradientWalkDoesNotOvershootThePeak() {
+        // The model-driven walk approaches the entropy peak monotonically: at most one
+        // direction change, and the bounded tracking step must not strobe around it.
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 3000;
+        int lastDirection = 0;
+        int directionChanges = 0;
+        for (int frame = 0; frame < 40; frame++) {
+            int next = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
+            if (next != exposure && entropyOf(modelFrame(exposure)) < 0.85) {
+                int direction = Integer.compare(next, exposure);
+                if (lastDirection != 0 && direction != lastDirection) directionChanges++;
+                lastDirection = direction;
+                if (!session.toneSettled) {
+                    double ratio = (double) next / exposure;
+                    assertTrue("step x" + ratio, ratio <= 1.26 && ratio >= 1 / 1.26);
+                }
+            }
+            exposure = next;
+            if (session.toneSettled) break;
+        }
+        assertTrue("direction changes: " + directionChanges, directionChanges <= 1);
+        assertTrue("never settled", session.toneSettled);
+        assertTrue("entropy " + entropyOf(modelFrame(exposure)), entropyOf(modelFrame(exposure)) >= 0.85);
+    }
+
+    @Test
+    public void settledHoldToleratesSensorNoiseWithoutRestarting() {
+        // Per-frame tone flips near the thresholds (dither and sensor noise) must not
+        // accumulate into wake/restart cycling: the exposure stays frozen.
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 1024;
+        for (int frame = 0; frame < 10; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
+        }
+        java.util.Random random = new java.util.Random(7);
+        for (int frame = 0; frame < 40; frame++) {
+            byte[] noisy = modelFrame(exposure);
+            // Flip a few pixels to a neighbouring tone, like threshold noise does.
+            for (int n = 0; n < 40; n++) {
+                int x = random.nextInt(FRAME_WIDTH), y = random.nextInt(FRAME_HEIGHT);
+                int tile = (y / 8) * 16 + (x / 8);
+                int row = y % 8;
+                int bit = 7 - (x % 8);
+                noisy[tile * 16 + row * 2] ^= (byte) (1 << bit);
+            }
+            int next = LiveAutoExposure.nextToneBalance(session, exposure, 4, noisy);
+            assertEquals("noise must not move a settled exposure", exposure, next);
+        }
+        assertTrue(session.toneSettled);
+    }
+
+    @Test
+    public void singleToneSceneWalksToARicherHistogram() {
+        // A narrow reflectance band captured inside one middle tone: no direction is
+        // obviously right, but the walk must spread the histogram instead of freezing
+        // on entropy 0.
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 950; // narrowScene(950) is entirely tone 1
+        for (int frame = 0; frame < 40; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, narrowScene(exposure));
+            assertTrue(exposure >= 0x10 && exposure <= 0xFFFF);
+        }
+        // The narrow band can hold at most two adjacent tones, so its entropy ceiling
+        // is 0.5; the walk must reach most of the way there from 0 and settle.
+        assertTrue("entropy " + entropyOf(narrowScene(exposure)),
+                entropyOf(narrowScene(exposure)) >= 0.45);
+        assertTrue("never settled", session.toneSettled);
+    }
+
+    /** A scene whose reflectance spans less than one tone width, so whole-tone frames
+     *  exist and the histogram only spreads across a narrow exposure window. */
+    private static byte[] narrowScene(int exposure) {
+        byte[] frame = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        for (int y = 0; y < FRAME_HEIGHT; y++) {
+            for (int x = 0; x < FRAME_WIDTH; x++) {
+                int base = 70 + ((x * 7 + y * 13) % 61);
+                int luma = Math.min(255, base * exposure / 1000);
+                setPixel(frame, x, y, Math.min(3, luma / 64));
+            }
+        }
+        return frame;
+    }
+
+    @Test
+    public void invertedPolarityConvergesLikeTheSimulatedOne() {
+        // Real GB Camera data encodes bright luma as tone 0; the walk must converge
+        // exactly the same way in that polarity.
+        LiveAutoExposure.Session session = new LiveAutoExposure.Session();
+        session.toneBrightBin = 0;
+        int exposure = 0xFFFF;
+        for (int frame = 0; frame < 30; frame++) {
+            byte[] frame2 = inverted(modelFrame(exposure));
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, frame2);
+            assertTrue(exposure >= 0x10 && exposure <= 0xFFFF);
+        }
+        assertTrue("entropy " + entropyOf(inverted(modelFrame(exposure))),
+                entropyOf(inverted(modelFrame(exposure))) >= 0.85);
+        for (int frame = 0; frame < 10; frame++) {
+            assertEquals("frozen exposure", exposure,
+                    LiveAutoExposure.nextToneBalance(session, exposure, 4, inverted(modelFrame(exposure))));
+        }
+    }
+
+    /** Flips every tone value (0 <-> 3, 1 <-> 2), like the M64282FP inverted output. */
+    private static byte[] inverted(byte[] frame) {
+        byte[] copy = new byte[frame.length];
+        for (int i = 0; i < frame.length; i++) {
+            copy[i] = (byte) ~frame[i];
+        }
+        return copy;
     }
 }

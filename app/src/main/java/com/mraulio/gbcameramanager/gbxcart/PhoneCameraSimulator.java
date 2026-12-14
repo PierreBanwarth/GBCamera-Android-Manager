@@ -313,6 +313,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         // compensated digitally by the encoder's brightness factor (residual only).
         int targetUs = Math.max(MIN_PHONE_EXPOSURE_US,
                 Math.min(MAX_PHONE_EXPOSURE_US, Math.round(requestedUs / ratio)));
+        targetUs = snapToMainsHalfPeriod(targetUs);
         if (manualExposureFailed) return 0;
         CameraDevice device = camera;
         CameraCaptureSession captureSession = session;
@@ -353,6 +354,26 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                 CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
         if (range == null) return MANUAL_SENSITIVITY;
         return Math.max(range.getLower(), Math.min(range.getUpper(), MANUAL_SENSITIVITY));
+    }
+
+    /**
+     * Half period of the 50 Hz mains (the same 10 ms convention as the Game Boy
+     * register flicker snap): a phone exposure that is a multiple of 10 ms integrates
+     * an integer number of the 100 Hz light-power modulation of mains-lit LED and
+     * fluorescent lighting, so a fixed exposure no longer pulses frame to frame.
+     * Without the snap, every frame integrates a different phase and the picture
+     * breathes even when the controller holds the exposure perfectly still.
+     */
+    private static final int MAINS_HALF_PERIOD_US = 10_000;
+    /** Largest accepted relative distance between the wanted exposure and a mains multiple. */
+    private static final int MAINS_SNAP_DENOMINATOR = 8;
+
+    private static int snapToMainsHalfPeriod(int exposureUs) {
+        if (exposureUs < MAINS_HALF_PERIOD_US) return exposureUs;
+        long snapped = Math.round((double) exposureUs / MAINS_HALF_PERIOD_US) * MAINS_HALF_PERIOD_US;
+        long delta = Math.abs(snapped - exposureUs);
+        if (delta <= exposureUs / MAINS_SNAP_DENOMINATOR) return (int) snapped;
+        return exposureUs;
     }
 
     /** Falls back to the historical auto-exposure request when manual sensor control fails. */
