@@ -878,10 +878,11 @@
                     android:id="@+id/btnGbxCartLiveGallery"
                     android:layout_width="64dp"
                     android:layout_height="48dp"
-                    android:background="@drawable/live_control_button"
+                    android:background="@drawable/live_latest_media_button"
                     android:backgroundTint="@null"
                     android:contentDescription="@string/menu_gallery"
                     android:padding="12dp"
+                    android:scaleType="centerCrop"
                     android:src="@drawable/ic_gallery"
                     android:tint="#FFFFFFFF" />
                 <androidx.appcompat.widget.AppCompatButton

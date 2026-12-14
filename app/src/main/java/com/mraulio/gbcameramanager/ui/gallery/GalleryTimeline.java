@@ -292,7 +292,7 @@ final class GalleryTimeline {
         return media;
     }
 
-    private static long videoTimestamp(String name) {
+    static long videoTimestamp(String name) {
         if (name == null) return 0;
         int marker = name.indexOf("GBCamera_Live_");
         if (marker < 0 || name.length() < marker + "GBCamera_Live_".length() + 15) return 0;

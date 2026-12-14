@@ -22,6 +22,7 @@ import android.content.IntentFilter;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.content.res.ColorStateList;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.Paint;
@@ -43,6 +44,8 @@ import androidx.fragment.app.Fragment;
 import androidx.core.content.ContextCompat;
 import androidx.navigation.fragment.NavHostFragment;
 import androidx.media3.common.util.UnstableApi;
+import androidx.core.graphics.drawable.RoundedBitmapDrawable;
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import com.mraulio.gbcameramanager.BuildConfig;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
@@ -80,6 +83,8 @@ import com.hoho.android.usbserial.driver.Ch34xSerialDriver;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
+import com.mraulio.gbcameramanager.ui.gallery.LatestMedia;
+import com.mraulio.gbcameramanager.ui.gallery.LiveVideoLibrary;
 import com.mraulio.gbcameramanager.ui.gallery.SaveImageAsyncTask;
 import com.mraulio.gbcameramanager.ui.gbstorage.GoogleDriveSyncManager;
 import com.mraulio.gbcameramanager.ui.importFile.ImagesImportDialog;
@@ -132,6 +137,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * By Mraulio
@@ -325,6 +331,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private GBxCartCommands.LiveCameraAsyncTask gbxCartLiveCameraTask;
     private LiveCameraRecording gbxCartLiveCameraRecording;
     private boolean gbxCartRecordingActive;
+    /** Bumped on each latest-media thumbnail load so stale results are dropped. */
+    private int latestMediaThumbnailGeneration;
     /** Simulated GBxCart fed by the phone camera (live camera without hardware). */
     private SimulatedReader simulatedLiveReader;
     private PhoneCameraSimulator simulatedPhoneCamera;
@@ -2255,6 +2263,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         btnDelSav.setVisibility(View.GONE);
         layoutCb.setVisibility(View.GONE);
         setGbxCartLiveCameraLayout(true);
+        refreshLatestMediaThumbnail();
         startPhoneTorch();
         // Switching lenses only applies to the simulated phone camera.
         requireView().findViewById(R.id.btnGbxCartLiveSwitchCamera)
@@ -2273,7 +2282,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 btnRecordGbxCartLiveCamera.setEnabled(gbxCartLiveCameraTask != null);
             }
             if (error == null) {
-                toast(appContext, appContext.getString(R.string.live_video_saved, location));
+                // No confirmation toast: the latest-media thumbnail in the
+                // viewfinder bar is the save feedback.
+                refreshLatestMediaThumbnail();
             } else {
                 DiagnosticSession.recordException("Live video recording", error);
                 toast(appContext, appContext.getString(R.string.live_video_error, error.getMessage()));
@@ -2801,7 +2812,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                                 if (panoramaController != null) panoramaController.onFrameSaved(panoramaFrame.getFrameId());
                                 toast(context, context.getString(R.string.panorama_frame_saved));
                             } else {
-                                toast(context, context.getString(R.string.live_camera_photo_saved));
+                                // No confirmation toast: the latest-media thumbnail
+                                // in the viewfinder bar is the save feedback.
+                                refreshLatestMediaThumbnail();
                             }
                             updatePanoramaControls();
                         }
@@ -2850,6 +2863,87 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 }
             }
         }.bindToLifecycle(UsbSerialFragment.this).execute();
+    }
+
+    /**
+     * Refreshes the viewfinder gallery button with a thumbnail of the newest
+     * gallery media (photo or video). Purely presentational: loading happens
+     * on a worker thread and a stale result is dropped via a generation
+     * counter. Falls back to the gallery icon when there is no media.
+     */
+    private void refreshLatestMediaThumbnail() {
+        if (!isAdded()) return;
+        Context appContext = requireContext().getApplicationContext();
+        final int generation = ++latestMediaThumbnailGeneration;
+        Thread loader = new Thread(() -> {
+            Drawable mediaDrawable = null;
+            try {
+                List<GbcImage> photos = new ArrayList<>(Utils.gbcImagesList);
+                photos.removeAll(panoramaSourceMediaIds());
+                List<LiveVideoLibrary.Video> videos = LiveVideoLibrary.load(appContext);
+                LatestMedia latest = LatestMedia.pick(photos, videos);
+                if (latest != null) {
+                    Bitmap thumbnail = latest.loadThumbnail(appContext);
+                    if (thumbnail != null && !thumbnail.isRecycled()) {
+                        mediaDrawable = roundedThumbnail(appContext, thumbnail);
+                    }
+                }
+            } catch (IOException | RuntimeException error) {
+                Log.w("UsbSerial", "Could not load the latest media thumbnail", error);
+            }
+            final Drawable loaded = mediaDrawable;
+            ui(() -> {
+                if (generation != latestMediaThumbnailGeneration || getView() == null) return;
+                ImageView thumbnailView = getView().findViewById(R.id.btnGbxCartLiveGallery);
+                if (thumbnailView == null) return;
+                if (loaded != null) {
+                    thumbnailView.setImageTintList(null);
+                    thumbnailView.setPadding(dp(appContext, 4), dp(appContext, 4),
+                            dp(appContext, 4), dp(appContext, 4));
+                    thumbnailView.setImageDrawable(loaded);
+                } else {
+                    // No media (or it failed to decode): keep the gallery icon.
+                    thumbnailView.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+                    thumbnailView.setPadding(dp(appContext, 12), dp(appContext, 12),
+                            dp(appContext, 12), dp(appContext, 12));
+                    thumbnailView.setImageResource(R.drawable.ic_gallery);
+                }
+            });
+        }, "gbcamera-live-latest-thumb");
+        loader.start();
+    }
+
+    /** Media ids of saved panorama frames that the gallery hides behind a stitched output. */
+    private Set<String> panoramaSourceMediaIds() {
+        try {
+            Set<String> sessionsWithOutput = new HashSet<>();
+            for (PanoramaSession session : StaticValues.db.panoramaSessionDao().getAllSessions()) {
+                if (session.getOutputUri() != null) sessionsWithOutput.add(session.getSessionId());
+            }
+            Set<String> mediaIds = new HashSet<>();
+            for (PanoramaFrame frame : StaticValues.db.panoramaSessionDao().getSavedMediaFrames()) {
+                if (PanoramaFrame.STATUS_SAVED.equals(frame.getCaptureStatus()) && frame.getMediaId() != null
+                        && sessionsWithOutput.contains(frame.getSessionId())) {
+                    mediaIds.add(frame.getMediaId());
+                }
+            }
+            return mediaIds;
+        } catch (RuntimeException error) {
+            Log.w("UsbSerial", "Could not read panorama frames for the latest-media thumbnail", error);
+            return Collections.emptySet();
+        }
+    }
+
+    /** Light rounded corners matching the round live control buttons. */
+    private static Drawable roundedThumbnail(Context context, Bitmap bitmap) {
+        RoundedBitmapDrawable drawable = RoundedBitmapDrawableFactory.create(context.getResources(), bitmap);
+        drawable.setAntiAlias(true);
+        drawable.setCornerRadius(dp(context, 8));
+        return drawable;
+    }
+
+    private static int dp(Context context, int dp) {
+        return Math.round(dp * context.getResources().getDisplayMetrics().density);
     }
 
     private String createGbxCartLiveCameraDuplicateHash(String originalHash, List<GbcImage> pendingImages) {
