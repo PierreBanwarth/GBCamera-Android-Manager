@@ -30,20 +30,35 @@ public final class LiveVideoEncoder implements AutoCloseable {
     private final MediaMuxer muxer;
     private final MediaCodec.BufferInfo bufferInfo = new MediaCodec.BufferInfo();
     private final int[] pixels;
+    private final int declaredFrameRate;
     private int track = -1;
     private boolean muxerStarted;
     private boolean codecStarted;
     private boolean finished;
     private long firstTimestampUs = -1;
     private long lastPresentationUs = -1;
+    private long lastSyncPresentationUs = -1;
     private int frameCount;
 
     public LiveVideoEncoder(File output, int width, int height) throws IOException {
+        this(output, width, height, 0);
+    }
+
+    /**
+     * @param measuredFpsHint capture frame rate measured by the live loop; hardware encoders
+     *                        schedule their keyframes every declaredFps x I_FRAME_INTERVAL frames,
+     *                        so a declared rate far above the real one stretches the GOP (a
+     *                        declared 15 fps with a real 4 fps gave one keyframe every ~4 s and
+     *                        made flat palette colors boil between keyframes).
+     */
+    public LiveVideoEncoder(File output, int width, int height, double measuredFpsHint) throws IOException {
         if (width <= 0 || height <= 0 || (width & 1) != 0 || (height & 1) != 0) {
             throw new IllegalArgumentException("Video dimensions must be positive and even");
         }
         this.width = width;
         this.height = height;
+        this.declaredFrameRate = Math.max(1, (int) Math.round(
+                measuredFpsHint > 0 ? Math.min(measuredFpsHint, 30) : 4));
         pixels = new int[width * height];
         MediaCodecInfo selected = null;
         int selectedColor = 0;
@@ -87,7 +102,7 @@ public final class LiveVideoEncoder implements AutoCloseable {
             // Full range keeps Game Boy gray values exact: Y maps 0->0 and 255->255
             // with no studio-swing squeeze (writeYuv420 coefficients match this).
             format.setInteger(MediaFormat.KEY_COLOR_RANGE, MediaFormat.COLOR_RANGE_FULL);
-            format.setInteger(MediaFormat.KEY_FRAME_RATE, 15);
+            format.setInteger(MediaFormat.KEY_FRAME_RATE, declaredFrameRate);
             format.setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1);
             createdCodec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE);
             createdMuxer = new MediaMuxer(output.getAbsolutePath(), MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
@@ -102,7 +117,7 @@ public final class LiveVideoEncoder implements AutoCloseable {
         muxer = createdMuxer;
         Log.i("LiveVideoEncoder", "H.264 encoder: " + selected.getName() + ", output " + outWidth + "x"
                 + outHeight + " (scale " + scale + "), colorFormat 0x"
-                + Integer.toHexString(colorFormat) + ", full-range luma");
+                + Integer.toHexString(colorFormat) + ", full-range luma, declared fps " + declaredFrameRate);
     }
 
     public void addFrame(Bitmap bitmap, long timestampUs) throws IOException {
@@ -120,7 +135,16 @@ public final class LiveVideoEncoder implements AutoCloseable {
         buffer.clear();
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
         writeYuv420(buffer);
-        codec.queueInputBuffer(input, 0, outWidth * outHeight * 3 / 2, presentationUs, 0);
+        // Capture FPS varies (roughly 2-8 fps) while KEY_FRAME_RATE only declares 15 fps,
+        // so some encoders schedule their keyframes every 15 frames (~4 s at 4 fps). Between
+        // those keyframes the P frames drift off the four palette colors and the flat pixel-art
+        // colors boil. Force a sync frame at least once per second of presentation time.
+        int flags = 0;
+        if (lastPresentationUs < 0 || presentationUs - lastSyncPresentationUs >= 1_000_000) {
+            flags |= MediaCodec.BUFFER_FLAG_SYNC_FRAME;
+            lastSyncPresentationUs = presentationUs;
+        }
+        codec.queueInputBuffer(input, 0, outWidth * outHeight * 3 / 2, presentationUs, flags);
         lastPresentationUs = presentationUs;
         frameCount++;
         drain(false);

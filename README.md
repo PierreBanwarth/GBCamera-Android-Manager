@@ -238,7 +238,7 @@ Capture speed still degrades with long exposures the way a real Game Boy Camera'
 The camera source is 128 × 112 pixels with an 8:7 aspect ratio.
 
 - **Scaling:** choose the largest supported integer scale (4×, 2× or 1×). A device supporting 4× records 512 × 448 without a smoothing resize.
-- **Codec:** H.264 YUV 4:2:0 at a higher bitrate for pixel art. It is still lossy, not a copy of the original 2-bit data.
+- **Codec:** H.264 YUV 4:2:0 at a higher bitrate for pixel art. It is still lossy, not a copy of the original 2-bit data. Keyframes are placed about once per second of video (the encoder is declared the measured capture frame rate, so hardware encoders do not stretch the GOP beyond real time), which bounds the drift of the flat palette colors between keyframes.
 - **Palette:** each frame uses the palette active at capture time. Palette changes affect later frames; with the raw-frame archive enabled, the video editor can re-encode a saved recording with another palette.
 
 ### Microphone gain

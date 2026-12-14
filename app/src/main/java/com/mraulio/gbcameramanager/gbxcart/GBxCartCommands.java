@@ -2463,6 +2463,7 @@ public class GBxCartCommands {
                         fps = fpsFrames * 1000.0 / elapsed;
                         fpsFrames = 0;
                         fpsStart += elapsed;
+                        recording.setMeasuredFpsHint(fps);
                     }
                     LivePalette palette = settingsController.getPalette();
                     recording.onFrame(frame, palette, captureTimeUs);

@@ -54,11 +54,18 @@ public final class LiveCameraRecording {
         final boolean archiveRaw;
         LiveRawArchive.Writer archive;
         File archiveFile;
+        volatile double measuredFpsHint;
 
         Session(boolean microphone, boolean archiveRaw) {
             this.microphone = microphone;
             this.archiveRaw = archiveRaw;
         }
+    }
+
+    /** Feeds the encoder the capture frame rate so its keyframe interval matches real time. */
+    public void setMeasuredFpsHint(double fps) {
+        Session current = session;
+        if (current != null) current.measuredFpsHint = fps;
     }
 
     private static final class Frame {
@@ -232,7 +239,8 @@ public final class LiveCameraRecording {
                     output = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
                     pixels = new int[width * height];
                     current.temporaryFile = File.createTempFile("gbcamera-live-", ".mp4", context.getCacheDir());
-                    current.encoder = new LiveVideoEncoder(current.temporaryFile, width, height);
+                    current.encoder = new LiveVideoEncoder(current.temporaryFile, width, height,
+                            current.measuredFpsHint);
                 } else if (width != output.getWidth() || height != output.getHeight()) {
                     throw new IOException("Live camera frame size changed during recording");
                 }
