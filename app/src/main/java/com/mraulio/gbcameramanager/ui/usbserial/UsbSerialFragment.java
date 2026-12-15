@@ -183,7 +183,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private TextView tvPanoramaFrameCount;
     private View layoutPanoramaSession;
     private Button btnPanoramaFinish;
-    private ImageButton btnGbxCartPanoramaToggle;
     private PanoramaController panoramaController;
     private PanoramaSession panoramaSession;
     private Context panoramaAppContext;
@@ -916,8 +915,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 reportTorchError(e);
             }
         });
-        btnGbxCartPanoramaToggle = view.findViewById(R.id.btnGbxCartPanoramaToggle);
-        btnGbxCartPanoramaToggle.setOnClickListener(v -> togglePanoramaSession());
         View liveSettings = view.findViewById(R.id.layoutGbxCartLiveSettings);
         View previewContainer = (View) liveSettings.getParent();
         int maxSettingsHeight = Math.round(220 * getResources().getDisplayMetrics().density);
@@ -1126,7 +1123,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         LinearLayout buttonsColumn = view.findViewById(R.id.liveButtonsColumn);
         LinearLayout buttonsStack = view.findViewById(R.id.liveButtonsStack);
         LinearLayout shutterSlot = view.findViewById(R.id.liveShutterSlot);
-        LinearLayout modeBar = view.findViewById(R.id.liveCaptureModeBar);
         View shutterSpacerLeft = view.findViewById(R.id.liveShutterSpacerLeft);
         View shutterSpacerRight = view.findViewById(R.id.liveShutterSpacerRight);
         View carousel = view.findViewById(R.id.liveCameraPaletteCarousel);
@@ -1160,9 +1156,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             shutterSpacerLeft.setVisibility(View.GONE);
             shutterSpacerRight.setVisibility(View.GONE);
-            moveView(modeBar, shutterSlot, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(36 * density),
-                    Gravity.CENTER_HORIZONTAL));
             shutterRow.setOrientation(LinearLayout.VERTICAL);
             stackColumnChildren(shutterRow, spacing);
             moveView(shutterRow, shutterSlot, new LinearLayout.LayoutParams(
@@ -1190,8 +1183,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
             shutterSpacerLeft.setVisibility(View.VISIBLE);
             shutterSpacerRight.setVisibility(View.VISIBLE);
-            moveView(modeBar, controls, new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, Math.round(36 * density)));
             shutterRow.setOrientation(LinearLayout.HORIZONTAL);
             stackColumnChildren(shutterRow, 0);
             moveView(shutterRow, controls, new LinearLayout.LayoutParams(
@@ -1343,16 +1334,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
         capturePhotoEnabled = canTakePhoto;
         updateCaptureButton();
-        if (btnGbxCartPanoramaToggle != null) {
-            btnGbxCartPanoramaToggle.setSelected(active);
-            btnGbxCartPanoramaToggle.setImageResource(active
-                    ? R.drawable.ic_panorama_cancel : R.drawable.ic_panorama);
-            btnGbxCartPanoramaToggle.setContentDescription(getString(active
-                    ? R.string.panorama_toggle_cancel : R.string.panorama_toggle_start));
-            btnGbxCartPanoramaToggle.setEnabled(!panoramaStartPending
-                    && (!active || (!pendingCapture && !panoramaPhotoSaving))
-                    && gbxCartLiveCameraTask != null);
-        }
         if (btnPanoramaFinish != null) {
             boolean canFinish = (PanoramaSession.STATE_READY.equals(state) || paused) && !calibrationCountdown;
             btnPanoramaFinish.setVisibility(active ? View.VISIBLE : View.GONE);
@@ -1462,7 +1443,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         tvPanoramaFrameCount = null;
         layoutPanoramaSession = null;
         btnPanoramaFinish = null;
-        btnGbxCartPanoramaToggle = null;
         super.onDestroyView();
     }
 
