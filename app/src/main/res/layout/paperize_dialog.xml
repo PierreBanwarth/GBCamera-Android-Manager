@@ -48,14 +48,15 @@
                         android:layout_height="wrap_content"
                         android:layout_margin="3dp"
                         android:layout_weight="1"
-                        android:background="@color/white"
+                        android:background="@drawable/bg_paper_swatch_normal"
                         android:orientation="vertical"
                         android:padding="5dp">
 
                         <ImageView
                             android:layout_width="50dp"
                             android:layout_height="30dp"
-                            android:background="@color/white" />
+                            android:background="@drawable/bg_paper_swatch_chip"
+                            android:backgroundTint="@color/white" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -64,14 +65,15 @@
                         android:layout_height="wrap_content"
                         android:layout_margin="3dp"
                         android:layout_weight="1"
-                        android:background="@color/white"
+                        android:background="@drawable/bg_paper_swatch_normal"
                         android:orientation="vertical"
                         android:padding="5dp">
 
                         <ImageView
                             android:layout_width="50dp"
                             android:layout_height="30dp"
-                            android:background="@color/paper_color_yellow" />
+                            android:background="@drawable/bg_paper_swatch_chip"
+                            android:backgroundTint="@color/paper_color_yellow" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -80,14 +82,15 @@
                         android:layout_height="wrap_content"
                         android:layout_margin="3dp"
                         android:layout_weight="1"
-                        android:background="@color/white"
+                        android:background="@drawable/bg_paper_swatch_normal"
                         android:orientation="vertical"
                         android:padding="5dp">
 
                         <ImageView
                             android:layout_width="50dp"
                             android:layout_height="30dp"
-                            android:background="@color/paper_color_blue" />
+                            android:background="@drawable/bg_paper_swatch_chip"
+                            android:backgroundTint="@color/paper_color_blue" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -96,14 +99,15 @@
                         android:layout_height="wrap_content"
                         android:layout_margin="3dp"
                         android:layout_weight="1"
-                        android:background="@color/white"
+                        android:background="@drawable/bg_paper_swatch_normal"
                         android:orientation="vertical"
                         android:padding="5dp">
 
                         <ImageView
                             android:layout_width="50dp"
                             android:layout_height="30dp"
-                            android:background="@color/paper_color_green" />
+                            android:background="@drawable/bg_paper_swatch_chip"
+                            android:backgroundTint="@color/paper_color_green" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -112,14 +116,15 @@
                         android:layout_height="wrap_content"
                         android:layout_margin="3dp"
                         android:layout_weight="1"
-                        android:background="@color/white"
+                        android:background="@drawable/bg_paper_swatch_normal"
                         android:orientation="vertical"
                         android:padding="5dp">
 
                         <ImageView
                             android:layout_width="50dp"
                             android:layout_height="30dp"
-                            android:background="@color/paper_color_pink" />
+                            android:background="@drawable/bg_paper_swatch_chip"
+                            android:backgroundTint="@color/paper_color_pink" />
                     </LinearLayout>
 
                     <LinearLayout
@@ -128,14 +133,15 @@
                         android:layout_height="wrap_content"
                         android:layout_margin="3dp"
                         android:layout_weight="1"
-                        android:background="@color/white"
+                        android:background="@drawable/bg_paper_swatch_normal"
                         android:orientation="vertical"
                         android:padding="5dp">
 
                         <ImageView
                             android:layout_width="50dp"
                             android:layout_height="30dp"
-                            android:background="@color/paper_color_purple" />
+                            android:background="@drawable/bg_paper_swatch_chip"
+                            android:backgroundTint="@color/paper_color_purple" />
                     </LinearLayout>
                 </LinearLayout>
 
@@ -157,7 +163,7 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
                         android:layout_margin="3dp"
-                        android:background="@color/white"
+                        android:background="@drawable/bg_paper_swatch_normal"
                         android:gravity="center"
                         android:orientation="horizontal"
                         android:padding="5dp">
@@ -166,7 +172,8 @@
                             android:id="@+id/ivCustomPaperColor"
                             android:layout_width="50dp"
                             android:layout_height="30dp"
-                            android:background="@color/white" />
+                            android:background="@drawable/bg_paper_swatch_chip"
+                            android:backgroundTint="@color/white" />
 
                     </LinearLayout>
 

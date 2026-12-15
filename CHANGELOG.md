@@ -8,6 +8,7 @@
 - Rounded gallery tiles with touch feedback: photo, video and panorama thumbnails in the gallery now sit on cards with 10 dp rounded corners and a ripple press effect, instead of sharp square tiles. The programmatic tile backgrounds (theme color for plain photos, favourite/super-favourite colors, night-mode white/dark in multi-selection) now go through the card background so the rounding survives; the same rounded cells apply to the import grid, the Gb Storage grid and the delete dialog grid.
 - The live-view capture button now gives tactile press feedback: the ring shutter gently sinks to 88% of its size while pressed and springs back on release (a state list animator, no code changes to the capture logic).
 - The tag editor shows flow chips instead of stacked checkboxes: in the single- and multi-image tag dialogs the tags now wrap as Material chips (checkmark = the tag will be saved) instead of one full-width checkbox per line, which made long tag lists eat the whole dialog. Chip extends the checkbox widget, so the edit/save logic is byte-for-byte unchanged.
+- The paperize dialog color picker got a modern look: the seven paper colors are now rounded swatch cards with pill-shaped color chips inside (a subtle border in the unselected state, the teal highlight as a rounded card instead of a raw square), and the custom color chip keeps its pill shape when the picked color changes.
 
 ## v1.8.0 - 2026-12-15
 

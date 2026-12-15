@@ -237,7 +237,7 @@ public class PaperUtils {
 
         final boolean[] isCustomSelected = {false};
         ImageView ivCustomPaperColor = dialog.findViewById(R.id.ivCustomPaperColor);
-        ivCustomPaperColor.setBackgroundColor(customColorPaper);
+        ivCustomPaperColor.setBackgroundTintList(android.content.res.ColorStateList.valueOf(customColorPaper));
 
         Map<LinearLayout, Integer> colorMap = new HashMap<>();
         colorMap.put(lyWhitePaperColor, context.getColor(R.color.white));
@@ -269,7 +269,7 @@ public class PaperUtils {
                                 .setPositiveButton("ok", new ColorPickerClickListener() {
                                     @Override
                                     public void onClick(DialogInterface dialog, int selectedColor, Integer[] allColors) {
-                                        ivCustomPaperColor.setBackgroundColor(selectedColor);
+                                        ivCustomPaperColor.setBackgroundTintList(android.content.res.ColorStateList.valueOf(selectedColor));
                                         paperColor[0] = selectedColor;
                                         customColorPaper = selectedColor;
                                         colorMap.put(lyCustomPaperColor, selectedColor);
@@ -287,16 +287,16 @@ public class PaperUtils {
                     } else isCustomSelected[0] = true;
                 } else isCustomSelected[0] = false;
 
-                //Reset the layout color to WHITE
-                lyWhitePaperColor.setBackgroundColor(context.getColor(android.R.color.white));
-                lyYellowPaperColor.setBackgroundColor(context.getColor(android.R.color.white));
-                lyBluePaperColor.setBackgroundColor(context.getColor(android.R.color.white));
-                lyGreenPaperColor.setBackgroundColor(context.getColor(android.R.color.white));
-                lyPinkPaperColor.setBackgroundColor(context.getColor(android.R.color.white));
-                lyPurplePaperColor.setBackgroundColor(context.getColor(android.R.color.white));
-                lyCustomPaperColor.setBackgroundColor(context.getColor(android.R.color.white));
+                //Reset the layout to the unselected swatch drawable
+                lyWhitePaperColor.setBackgroundResource(R.drawable.bg_paper_swatch_normal);
+                lyYellowPaperColor.setBackgroundResource(R.drawable.bg_paper_swatch_normal);
+                lyBluePaperColor.setBackgroundResource(R.drawable.bg_paper_swatch_normal);
+                lyGreenPaperColor.setBackgroundResource(R.drawable.bg_paper_swatch_normal);
+                lyPinkPaperColor.setBackgroundResource(R.drawable.bg_paper_swatch_normal);
+                lyPurplePaperColor.setBackgroundResource(R.drawable.bg_paper_swatch_normal);
+                lyCustomPaperColor.setBackgroundResource(R.drawable.bg_paper_swatch_normal);
                 //Set the clicked layout bg
-                v.setBackgroundColor(context.getColor(R.color.teal_200));
+                v.setBackgroundResource(R.drawable.bg_paper_swatch_selected);
                 paperColor[0] = colorMap.get(v);
             }
         };
