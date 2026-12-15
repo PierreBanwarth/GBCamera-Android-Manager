@@ -27,6 +27,9 @@
 
     <!--Settings fragment xml strings-->
     <string name="export_txt">Exportar como TXT.</string>
+    <string name="export_dialog_title_share">Compartilhar imagem</string>
+    <string name="export_dialog_title_save">Exportar imagem</string>
+    <string name="export_dialog_size_prompt">Escolha o tamanho da exportação:</string>
     <string name="export_png">Exportar como PNG.</string>
     <string name="png_size">Tamanho do PNG:\u0020</string>
     <string name="images_page">Imagens por página:\u0020</string>

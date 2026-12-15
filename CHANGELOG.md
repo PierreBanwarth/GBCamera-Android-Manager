@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Redesigned the image share/export dialog: the PNG/TXT radio buttons became two segmented Material buttons, and the ten export-size buttons (whose "10x" pill overflowed its bubble and broke the row alignment) became Material chips that size themselves to their content and flow across lines — no overflow in any locale or density. Tapping a size still exports immediately. The dialog title and size prompt were also translated (they previously stayed in English in every language: French, Spanish, German, Catalan, Brazilian Portuguese now have them).
+
 ## v1.8.0 - 2026-12-15
 
 ### Changed

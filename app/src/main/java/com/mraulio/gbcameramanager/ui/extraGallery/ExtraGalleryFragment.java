@@ -39,9 +39,11 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.chip.Chip;
 import android.widget.CheckBox;
 import android.widget.ProgressBar;
-import android.widget.RadioButton;
 import android.widget.Switch;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -543,16 +545,15 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         builder.setTitle(share ? R.string.export_dialog_title_share : R.string.export_dialog_title_save);
         builder.setNegativeButton(R.string.cancel, null);
 
-        RadioButton rbExportPng = exportView.findViewById(R.id.rbExportPng);
-        RadioButton rbExportTxt = exportView.findViewById(R.id.rbExportTxt);
+        MaterialButtonToggleGroup tgExportFormat = exportView.findViewById(R.id.tgExportFormat);
+        MaterialButton btnExportTxt = exportView.findViewById(R.id.btnExportTxt);
         CheckBox cbExportMetadata = exportView.findViewById(R.id.cbExportMetadataDialog);
         CheckBox cbExportSquare = exportView.findViewById(R.id.cbExportSquareDialog);
         TextView tvExportSizePrompt = exportView.findViewById(R.id.tvExportSizePrompt);
 
         boolean gifSource = isGif(sourceFile);
-        rbExportPng.setChecked(true);
-        rbExportTxt.setChecked(false);
-        rbExportTxt.setEnabled(false);
+        tgExportFormat.check(R.id.btnExportPng);
+        btnExportTxt.setEnabled(false);
         cbExportMetadata.setChecked(false);
         cbExportMetadata.setEnabled(false);
         cbExportSquare.setChecked(StaticValues.exportSquare);
@@ -560,15 +561,15 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         tvExportSizePrompt.setEnabled(!gifSource);
 
         AlertDialog exportDialog = builder.create();
-        int[] buttonIds = new int[]{
-                R.id.btnExport1x, R.id.btnExport2x, R.id.btnExport3x, R.id.btnExport4x, R.id.btnExport5x,
-                R.id.btnExport6x, R.id.btnExport7x, R.id.btnExport8x, R.id.btnExport9x, R.id.btnExport10x
+        int[] chipIds = new int[]{
+                R.id.chipExport1x, R.id.chipExport2x, R.id.chipExport3x, R.id.chipExport4x, R.id.chipExport5x,
+                R.id.chipExport6x, R.id.chipExport7x, R.id.chipExport8x, R.id.chipExport9x, R.id.chipExport10x
         };
-        for (int i = 0; i < buttonIds.length; i++) {
-            Button sizeButton = exportView.findViewById(buttonIds[i]);
+        for (int i = 0; i < chipIds.length; i++) {
+            Chip sizeChip = exportView.findViewById(chipIds[i]);
             final int exportSize = i + 1;
-            sizeButton.setEnabled(!gifSource || exportSize == 1);
-            sizeButton.setOnClickListener(v -> {
+            sizeChip.setEnabled(!gifSource || exportSize == 1);
+            sizeChip.setOnClickListener(v -> {
                 GalleryUtils.ExportOptions options = new GalleryUtils.ExportOptions(true, exportSize, cbExportSquare.isChecked(), false);
                 if (share) {
                     shareExtraFile(sourceFile, options);

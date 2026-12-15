@@ -1,34 +1,40 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:padding="20dp">
 
-    <RadioGroup
-        android:id="@+id/rg_export_type"
+    <com.google.android.material.button.MaterialButtonToggleGroup
+        android:id="@+id/tgExportFormat"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical">
+        app:singleSelection="true"
+        app:selectionRequired="true">
 
-        <RadioButton
-            android:id="@+id/rbExportPng"
-            android:layout_width="wrap_content"
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnExportPng"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="@string/export_png" />
 
-        <RadioButton
-            android:id="@+id/rbExportTxt"
-            android:layout_width="wrap_content"
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnExportTxt"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
+            android:layout_weight="1"
             android:text="@string/export_txt" />
-    </RadioGroup>
+    </com.google.android.material.button.MaterialButtonToggleGroup>
 
     <CheckBox
         android:id="@+id/cbExportMetadataDialog"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
+        android:layout_marginTop="12dp"
         android:text="@string/export_metadata" />
 
     <CheckBox
@@ -44,106 +50,82 @@
         android:layout_marginTop="12dp"
         android:text="@string/export_dialog_size_prompt" />
 
-    <LinearLayout
+    <com.google.android.material.chip.ChipGroup
+        android:id="@+id/cgExportSizes"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:orientation="vertical">
+        android:layout_marginTop="4dp"
+        app:chipSpacingHorizontal="8dp">
 
-        <LinearLayout
-            android:layout_width="match_parent"
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport1x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:weightSum="5">
+            android:text="1x" />
 
-            <Button
-                android:id="@+id/btnExport1x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="1x" />
-
-            <Button
-                android:id="@+id/btnExport2x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="2x" />
-
-            <Button
-                android:id="@+id/btnExport3x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="3x" />
-
-            <Button
-                android:id="@+id/btnExport4x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="4x" />
-
-            <Button
-                android:id="@+id/btnExport5x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="5x" />
-        </LinearLayout>
-
-        <LinearLayout
-            android:layout_width="match_parent"
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport2x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:orientation="horizontal"
-            android:weightSum="5">
+            android:text="2x" />
 
-            <Button
-                android:id="@+id/btnExport6x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="6x" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport3x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="3x" />
 
-            <Button
-                android:id="@+id/btnExport7x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="7x" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport4x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="4x" />
 
-            <Button
-                android:id="@+id/btnExport8x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="8x" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport5x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="5x" />
 
-            <Button
-                android:id="@+id/btnExport9x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="9x" />
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport6x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="6x" />
 
-            <Button
-                android:id="@+id/btnExport10x"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_margin="2dp"
-                android:layout_weight="1"
-                android:text="10x" />
-        </LinearLayout>
-    </LinearLayout>
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport7x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="7x" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport8x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="8x" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport9x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="9x" />
+
+        <com.google.android.material.chip.Chip
+            android:id="@+id/chipExport10x"
+            style="@style/Widget.Material3.Chip.Assist"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="10x" />
+    </com.google.android.material.chip.ChipGroup>
 
 </LinearLayout>

@@ -77,6 +77,9 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.media3.common.util.UnstableApi;
 
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.button.MaterialButtonToggleGroup;
+import com.google.android.material.chip.Chip;
 import com.google.android.material.datepicker.MaterialDatePicker;
 
 import com.google.gson.Gson;
@@ -309,38 +312,36 @@ public class GalleryUtils {
         builder.setTitle(share ? R.string.export_dialog_title_share : R.string.export_dialog_title_save);
         builder.setNegativeButton(R.string.cancel, null);
 
-        RadioButton rbExportPng = exportView.findViewById(R.id.rbExportPng);
-        RadioButton rbExportTxt = exportView.findViewById(R.id.rbExportTxt);
+        MaterialButtonToggleGroup tgExportFormat = exportView.findViewById(R.id.tgExportFormat);
+        MaterialButton btnExportPng = exportView.findViewById(R.id.btnExportPng);
         CheckBox cbExportMetadata = exportView.findViewById(R.id.cbExportMetadataDialog);
         CheckBox cbExportSquare = exportView.findViewById(R.id.cbExportSquareDialog);
         TextView tvExportSizePrompt = exportView.findViewById(R.id.tvExportSizePrompt);
 
-        rbExportPng.setChecked(StaticValues.exportPng);
-        rbExportTxt.setChecked(!StaticValues.exportPng);
+        tgExportFormat.check(StaticValues.exportPng ? R.id.btnExportPng : R.id.btnExportTxt);
         cbExportMetadata.setChecked(StaticValues.exportMetadata);
         cbExportSquare.setChecked(StaticValues.exportSquare);
 
         Runnable updatePngControls = () -> {
-            boolean exportPng = rbExportPng.isChecked();
+            boolean exportPng = btnExportPng.isChecked();
             cbExportMetadata.setEnabled(exportPng);
             cbExportSquare.setEnabled(exportPng);
             tvExportSizePrompt.setEnabled(exportPng);
         };
-        rbExportPng.setOnClickListener(v -> updatePngControls.run());
-        rbExportTxt.setOnClickListener(v -> updatePngControls.run());
+        tgExportFormat.addOnButtonCheckedListener((group, checkedId, isChecked) -> updatePngControls.run());
         updatePngControls.run();
 
         AlertDialog exportDialog = builder.create();
-        int[] buttonIds = new int[]{
-                R.id.btnExport1x, R.id.btnExport2x, R.id.btnExport3x, R.id.btnExport4x, R.id.btnExport5x,
-                R.id.btnExport6x, R.id.btnExport7x, R.id.btnExport8x, R.id.btnExport9x, R.id.btnExport10x
+        int[] chipIds = new int[]{
+                R.id.chipExport1x, R.id.chipExport2x, R.id.chipExport3x, R.id.chipExport4x, R.id.chipExport5x,
+                R.id.chipExport6x, R.id.chipExport7x, R.id.chipExport8x, R.id.chipExport9x, R.id.chipExport10x
         };
-        for (int i = 0; i < buttonIds.length; i++) {
-            Button sizeButton = exportView.findViewById(buttonIds[i]);
+        for (int i = 0; i < chipIds.length; i++) {
+            Chip sizeChip = exportView.findViewById(chipIds[i]);
             final int exportSize = i + 1;
-            sizeButton.setOnClickListener(v -> {
+            sizeChip.setOnClickListener(v -> {
                 ExportOptions options = new ExportOptions(
-                        rbExportPng.isChecked(),
+                        btnExportPng.isChecked(),
                         exportSize,
                         cbExportSquare.isChecked(),
                         cbExportMetadata.isChecked());

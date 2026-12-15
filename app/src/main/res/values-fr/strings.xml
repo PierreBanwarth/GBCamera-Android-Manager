@@ -185,6 +185,9 @@
     <string name="total_images">Total des images:\u0020</string>
     <string name="no_images">Pas d\’images importées. Aller dans le menu Importer</string>
     <string name="export_txt">Exporter au format TXT.</string>
+    <string name="export_dialog_title_share">Partager l’image</string>
+    <string name="export_dialog_title_save">Exporter l’image</string>
+    <string name="export_dialog_size_prompt">Choisis la taille d’export :</string>
     <string name="export_png">Exporter au format PNG.</string>
     <string name="png_size">Taille fichier PNG:\u0020</string>
     <string name="images_page">Images par page:\u0020</string>
