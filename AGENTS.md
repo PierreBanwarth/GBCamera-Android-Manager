@@ -29,8 +29,23 @@ Facts about hardware and USB protocols carry an explicit confidence level — se
 | Persistence | Room 2.5.0, database version 10 (`db/AppDatabase.java`), schemas in `app/schemas/` |
 | USB serial | `com.github.mik3y:usb-serial-for-android:3.10.0` (JitPack) |
 | UI | View binding, Material 1.10.0, Navigation 2.5.3, single activity (`MainActivity`) + fragments |
+| Orientation | follows the system rotation (no portrait lock); `MainActivity` handles orientation config changes itself, so a turn never recreates the activity or the fragments — never add code that assumes portrait |
 | Tests | JUnit 4.13.2 (unit, `app/src/test`), Espresso/androidx.test (instrumented, `app/src/androidTest`) |
 | Package | `com.mraulio.gbcameramanager` — exactly ONE app on the owner's device, see §6 |
+
+**The live view is the app's home screen (owner's explicit requirement):** every
+arrival on the camera/reader screen — `nav_camera` (start destination) and
+`nav_usbserial`, the same `UsbSerialFragment` — auto-opens the live view. No
+entry point may land on the stopped reader screen. On `nav_usbserial` only the
+live camera starts (the raw-USB mode selector must stay reachable once the user
+closes it); on `nav_camera` the auto-start also switches to the GBxCart mode
+controls and stop returns to the gallery. A live view closed by the user never
+restarts on its own while the user stays on the same screen instance; it
+restarts on the next arrival. Reopening the app itself (activity resume after
+it was stopped: home, screen off, launcher relaunch) also re-opens the live
+view — on the reader when one is connected, on the phone camera otherwise —
+so opening the app never lands on the stopped reader screen. Preserve this
+rule in any navigation change.
 
 Key source roots (under `app/src/main/java/com/mraulio/gbcameramanager/`):
 

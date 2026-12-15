@@ -53,7 +53,8 @@ final class LiveCameraPreferences {
     LiveEffect loadEffect() {
         String mode = preferences.getString("effect", LiveEffect.Mode.NONE.name());
         LiveEffect.Mode value = LiveEffect.Mode.FADE.name().equals(mode) ? LiveEffect.Mode.FADE
-                : LiveEffect.Mode.TRAIL.name().equals(mode) ? LiveEffect.Mode.TRAIL : LiveEffect.Mode.NONE;
+                : LiveEffect.Mode.TRAIL.name().equals(mode) ? LiveEffect.Mode.TRAIL
+                : LiveEffect.Mode.LUMA.name().equals(mode) ? LiveEffect.Mode.LUMA : LiveEffect.Mode.NONE;
         return new LiveEffect(value, Math.max(0, Math.min(100, preferences.getInt("strength", 50))));
     }
 }

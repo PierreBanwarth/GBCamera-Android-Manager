@@ -27,7 +27,9 @@ import java.util.concurrent.atomic.AtomicInteger;
  * MainActivity and its navigation graph instead of inflating layouts, but they
  * never touch USB hardware: the "live" checks navigate with
  * openLiveCamera=false so the live camera is not started even when a reader
- * is plugged in.
+ * is plugged in. The "usb" entry lands on the raw USB view, which auto-starts
+ * the live camera on every arrival (owner's rule); those tests only assert
+ * widget presence, so the live view may be running while they execute.
  */
 @RunWith(AndroidJUnit4.class)
 public class MainActivityNavigationInstrumentedTest {

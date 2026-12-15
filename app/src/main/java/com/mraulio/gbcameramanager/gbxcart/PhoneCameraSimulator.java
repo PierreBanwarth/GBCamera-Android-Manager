@@ -83,11 +83,13 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private long lumaGeneration;
     private long lastFrameProducedMs;
     private Context appContext;
+    /** The sensor's fixed mounting rotation (SENSOR_ORIENTATION), set at start. */
+    private volatile int sensorOrientation = 90;
     /**
-     * Rotation baked into produced frames so they live in one fixed portrait
-     * reference, like the M64282FP bolted to the cartridge: turning the phone
-     * turns the scene inside the frame instead of being compensated away.
-     * Recordings and photos therefore always save portrait-reference frames.
+     * Rotation baked into produced frames: the sensor's fixed mounting
+     * rotation minus the current display rotation (standard camera math).
+     * In landscape the frames go through untouched; the preview draws them
+     * as they come.
      */
     private volatile int frameRotation;
 
@@ -114,8 +116,9 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         int sensorOrientation = characteristics.get(
                 CameraCharacteristics.SENSOR_ORIENTATION) != null
                 ? characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) : 90;
+        this.sensorOrientation = ((sensorOrientation % 360) + 360) % 360;
         appContext = context.getApplicationContext();
-        frameRotation = ((sensorOrientation % 360) + 360) % 360;
+        this.frameRotation = frameRotationFor(this.sensorOrientation, isFrontFacing(), 0);
 
         cameraThread = new android.os.HandlerThread("GbCameraSimulator");
         cameraThread.start();
@@ -363,6 +366,41 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     }
 
     // ------------------------------------------------------------- internals
+
+    /**
+     * Sets the display rotation (0/1/2/3 counterclockwise quarter turns from the
+     * natural orientation, exactly {@code Display.getRotation()}). The frames
+     * are produced upright for that orientation — standard camera math, no
+     * other rotation is applied: in landscape the raw sensor frame goes through
+     * untouched, and the preview draws the frames as they come.
+     */
+    public void setDisplayRotation(int displayRotationQuarters) {
+        this.frameRotation = frameRotationFor(sensorOrientation, isFrontFacing(), displayRotationQuarters);
+    }
+
+    /** The rotation currently baked into produced frames, for the debug readout. */
+    public int getFrameRotation() {
+        return frameRotation;
+    }
+
+    /**
+     * Frame rotation for one display orientation, so produced frames (and
+     * everything the app saves from them) read upright on the screen
+     * orientation they were captured in. The back camera follows the classic
+     * formula — the sensor's mounting rotation minus the display rotation.
+     * The front lens mirrors the view, so the display rotation adds up
+     * instead of subtracting; sharing the back formula there leaves the
+     * landscape preview upside down.
+     */
+    static int frameRotationFor(int sensorOrientation, boolean frontFacing, int displayRotationQuarters) {
+        int delta = (frontFacing ? 90 : -90) * displayRotationQuarters;
+        return (((sensorOrientation + delta) % 360) + 360) % 360;
+    }
+
+    /** True when the selected lens faces the user (mirrored view). */
+    private boolean isFrontFacing() {
+        return lensFacing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT;
+    }
 
     private void processImage(Image image, int rotation) {
         Image.Plane plane = image.getPlanes()[0];

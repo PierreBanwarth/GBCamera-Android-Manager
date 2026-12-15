@@ -15,6 +15,7 @@ import static com.mraulio.gbcameramanager.utils.Utils.toast;
 import android.app.AlertDialog;
 import android.net.Uri;
 import android.content.Intent;
+import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
 import android.os.Build;
@@ -456,6 +457,19 @@ public class SettingsFragment extends Fragment {
             }
         });
 
+
+        // Live camera options moved out of the live settings sheet: they are
+        // plain preferences, read by the live view from the same file.
+        SharedPreferences livePrefs = requireContext()
+                .getSharedPreferences("LiveCamera", Context.MODE_PRIVATE);
+        CheckBox cbLiveMicrophone = view.findViewById(R.id.cb_live_microphone);
+        cbLiveMicrophone.setChecked(livePrefs.getBoolean("microphone", false));
+        cbLiveMicrophone.setOnCheckedChangeListener((button, checked) ->
+                livePrefs.edit().putBoolean("microphone", checked).apply());
+        CheckBox cbLiveArchiveRaw = view.findViewById(R.id.cb_live_archive_raw);
+        cbLiveArchiveRaw.setChecked(livePrefs.getBoolean("archive_raw", false));
+        cbLiveArchiveRaw.setOnCheckedChangeListener((button, checked) ->
+                livePrefs.edit().putBoolean("archive_raw", checked).apply());
 
         cbRotation.setChecked(StaticValues.showRotationButton);
         cbRotation.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {

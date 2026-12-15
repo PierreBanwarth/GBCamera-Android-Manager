@@ -150,6 +150,10 @@
     <string name="live_camera_default_preset">Rétablir les réglages par défaut</string>
     <string name="live_camera_default_preset_applied">Réglages par défaut appliqués</string>
     <string name="live_camera_exposure_snap">Limiter l’exposition aux valeurs gb-photo</string>
+    <string name="settings_section_live">Caméra en direct</string>
+    <string name="live_capture_mode_photo">Photo</string>
+    <string name="live_capture_mode_video">Vidéo</string>
+    <string name="live_capture_mode_panorama">Panorama</string>
     <string name="live_camera_photo">Photo</string>
     <string name="live_camera_photo_saved">Photo enregistrée dans la galerie.</string>
     <string name="live_camera_photo_error">Impossible d’enregistrer la photo : %1$s</string>
@@ -163,6 +167,7 @@
     <string name="live_camera_palette">Palette</string>
     <string name="live_camera_no_palettes">Aucune palette disponible.</string>
     <string name="live_camera_palette_error">Cette palette n’est pas valide.</string>
+    <string name="live_camera_no_frame_to_save">Aucune image live à enregistrer pour l’instant : attendez la première image capturée.</string>
     <string name="live_torch_off">Flash éteint</string>
     <string name="live_torch_on">Flash allumé</string>
     <string name="live_torch_unavailable">Flash du téléphone indisponible</string>

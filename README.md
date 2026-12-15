@@ -94,14 +94,14 @@ The phone and GB rows share one monotonic clock; the analysis restricts itself t
 
 ## UI flows
 
-`nav_camera` and `nav_usbserial` are the same `UsbSerialFragment`; only the `openLiveCamera` argument differs (`true` by default on `nav_camera`, so a fresh launch or a USB attach with a reader plugged in starts the live camera directly).
+`nav_camera` and `nav_usbserial` are the same `UsbSerialFragment`; both auto-open the live camera on every arrival (you never land on the stopped reader screen). `nav_camera` is camera-first (no raw-USB mode selector, stop returns to the gallery), while `nav_usbserial` keeps the mode selector and its local stop button, so closing the live view there exposes the classic USB tools again.
 
 ```mermaid
 flowchart TD
     A[App launch ACTION_MAIN] --> C[nav_camera: start destination, live auto-start]
     G[nav_gallery: Gallery grid, menu/FAB]
     USB[USB_DEVICE_ATTACHED intent] -->|candidate reader| C
-    USB -->|other device| U[nav_usbserial: USB view]
+    USB -->|other device| U[nav_usbserial: USB view, live auto-start]
     FILE[VIEW / SEND .sav .gbc .json ...] --> I[nav_import: import fileUri]
     G -->|FAB galleryFloatingCamera| C
     G --> E[nav_extra_gallery] & SV[nav_savmanager] & P[nav_palettes] & F[nav_frames] & B[nav_gbstorage] & SE[nav_settings] & O[nav_orientation_diagnostic]
@@ -256,7 +256,7 @@ This can prevent clipping introduced by digital gain, but cannot undo distortion
 ### Connect and open the camera
 
 - Choose **Camera** in the main menu and grant USB permission if Android asks.
-- The live camera is the app's home screen: `nav_camera` is the navigation graph's start destination, so a launcher start (or a fresh open with a candidate reader) lands directly on the viewfinder — with a supported FTDI, CH34x, or CDC-ACM reader connected it captures from the cartridge, otherwise it runs on the phone camera as the simulated source. USB IDs are shared by other hardware, so detection cannot prove a device is a GBxCart RW, GBFlash, Game Bub, or Joey Jr.
+- The live camera is the app's home screen: `nav_camera` is the navigation graph's start destination, so a launcher start (or a fresh open with a candidate reader) lands directly on the viewfinder — with a supported FTDI, CH34x, or CDC-ACM reader connected it captures from the cartridge, otherwise it runs on the phone camera as the simulated source. The **USB Serial** menu entry behaves the same way: every arrival on that screen auto-opens the live view, and closing it there brings the mode selector back. USB IDs are shared by other hardware, so detection cannot prove a device is a GBxCart RW, GBFlash, Game Bub, or Joey Jr.
 - Opening a file takes priority. Restoring an existing screen does not restart the camera.
 - Connection failures appear in the camera view. The app retries every five seconds while that view is active; use **Retry now** to retry immediately or request USB permission again.
 

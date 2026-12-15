@@ -44,6 +44,10 @@
     <string name="live_camera_default_preset">Restore default camera settings</string>
     <string name="live_camera_default_preset_applied">Default camera settings applied</string>
     <string name="live_camera_exposure_snap">Constrain exposure to gb-photo values</string>
+    <string name="settings_section_live">Live camera</string>
+    <string name="live_capture_mode_photo">Photo</string>
+    <string name="live_capture_mode_video">Video</string>
+    <string name="live_capture_mode_panorama">Panorama</string>
     <string name="live_camera_photo">Take photo</string>
     <string name="live_camera_photo_saved">Photo saved to gallery.</string>
     <string name="live_camera_photo_error">Could not save photo: %1$s</string>
@@ -57,6 +61,7 @@
     <string name="live_camera_palette">Palette</string>
     <string name="live_camera_no_palettes">No palettes are available.</string>
     <string name="live_camera_palette_error">This palette is invalid.</string>
+    <string name="live_camera_no_frame_to_save">No live frame to save yet: wait for the first captured frame.</string>
     <string name="live_torch_off">Flash off</string>
     <string name="live_torch_on">Flash on</string>
     <string name="live_torch_unavailable">Phone flash unavailable</string>

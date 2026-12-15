@@ -196,9 +196,10 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (getResources().getBoolean(R.bool.portrait_only)) {
-            setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
-        }
+        // The app follows the system rotation: landscape is a first-class
+        // orientation everywhere, and MainActivity handles the orientation
+        // config changes itself so a turn never recreates the activity (the
+        // USB stream, the live camera and the recordings must survive it).
 
         manager = (UsbManager) getSystemService(Context.USB_SERVICE);
 
@@ -544,7 +545,8 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
      *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action probe
      *   adb shell am start -n <pkg>/.MainActivity --es gbcam.action calib
      * "live" opens the camera view and starts the live camera, "usb" opens the raw USB
-     * view, "firmware" flashes the bundled firmware without the confirmation dialog,
+     * view (which auto-starts the live camera like every arrival on this screen),
+     * "firmware" flashes the bundled firmware without the confirmation dialog,
      * "probe" runs a raw CH340 baud/command sweep logged to logcat (tag GBFlashFwUpdate),
      * "calib" opens the camera view and toggles the phone/GB sensor calibration capture
      * (SensorCalibration, session under files/calibration/).

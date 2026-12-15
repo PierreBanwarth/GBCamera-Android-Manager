@@ -44,7 +44,7 @@ public class LiveCameraLayoutInstrumentedTest {
             assertEquals(width, preview.getWidth());
             assertTrue(preview.getHeight() >= Math.round(200 * density));
             assertInside(root, root.findViewById(R.id.btnSaveGbxCartLiveCameraFrame));
-            assertInside(root, root.findViewById(R.id.btnRecordGbxCartLiveCamera));
+            assertInside(root, root.findViewById(R.id.liveCaptureModeBar));
             assertInside(root, root.findViewById(R.id.btnGbxCartLiveGallery));
             int previewHeight = preview.getHeight();
             HorizontalScrollView topControls = root.findViewById(R.id.liveCameraTopControls);

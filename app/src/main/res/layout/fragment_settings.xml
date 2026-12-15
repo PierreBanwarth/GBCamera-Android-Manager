@@ -243,6 +243,28 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
+            <!-- ==================== Live camera ==================== -->
+            <TextView
+                style="@style/AppSectionHeader"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/page_padding_horizontal"
+                android:text="@string/settings_section_live" />
+
+            <CheckBox
+                android:id="@+id/cb_live_microphone"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:text="@string/live_video_microphone" />
+
+            <CheckBox
+                android:id="@+id/cb_live_archive_raw"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:text="@string/live_video_archive_raw" />
+
             <!-- ==================== Data and backup ==================== -->
             <TextView
                 style="@style/AppSectionHeader"

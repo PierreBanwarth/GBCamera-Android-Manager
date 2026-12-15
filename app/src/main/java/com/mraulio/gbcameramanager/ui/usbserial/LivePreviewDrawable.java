@@ -30,7 +30,6 @@ final class LivePreviewDrawable extends Drawable {
     private Canvas canvasB;
     private long startedMs;
     private boolean fading;
-    private int rotationDegrees;
 
     LivePreviewDrawable() {
         this(SystemClock::uptimeMillis);
@@ -41,22 +40,9 @@ final class LivePreviewDrawable extends Drawable {
         paint.setFilterBitmap(false);
     }
 
-    /** Viewfinder rotation in degrees (multiple of 90, clockwise on screen). */
-    void setRotationDegrees(int degrees) {
-        int normalized = ((degrees % 360) + 360) % 360;
-        if (normalized == rotationDegrees) return;
-        rotationDegrees = normalized;
-        invalidateSelf();
-    }
-
-    /**
-     * Scale fitting the (rotated) frame inside a view of the given size: the
-     * frame swaps its dimensions for quarter-turn rotations.
-     */
-    static float fitScale(int viewWidth, int viewHeight, int frameWidth, int frameHeight, int rotationDegrees) {
-        float width = rotationDegrees % 180 == 0 ? frameWidth : frameHeight;
-        float height = rotationDegrees % 180 == 0 ? frameHeight : frameWidth;
-        return Math.min(viewWidth / width, viewHeight / height);
+    /** Scale fitting the frame inside a view of the given size. */
+    static float fitScale(int viewWidth, int viewHeight, int frameWidth, int frameHeight) {
+        return Math.min(viewWidth / (float) frameWidth, viewHeight / (float) frameHeight);
     }
 
     void setFrame(@NonNull Bitmap frame, boolean blend) {
@@ -110,10 +96,9 @@ final class LivePreviewDrawable extends Drawable {
         long now = clock.uptimeMillis();
         canvas.save();
         float scale = fitScale(getBounds().width(), getBounds().height(),
-                target.getWidth(), target.getHeight(), rotationDegrees);
+                target.getWidth(), target.getHeight());
         float centerX = getBounds().exactCenterX();
         float centerY = getBounds().exactCenterY();
-        canvas.rotate(rotationDegrees, centerX, centerY);
         canvas.translate(centerX - target.getWidth() * scale / 2f,
                 centerY - target.getHeight() * scale / 2f);
         canvas.scale(scale, scale);
@@ -131,14 +116,12 @@ final class LivePreviewDrawable extends Drawable {
 
     @Override
     public int getIntrinsicWidth() {
-        int width = target == null ? 128 : target.getWidth();
-        return rotationDegrees % 180 == 0 ? width : (target == null ? 112 : target.getHeight());
+        return target == null ? 128 : target.getWidth();
     }
 
     @Override
     public int getIntrinsicHeight() {
-        int height = target == null ? 112 : target.getHeight();
-        return rotationDegrees % 180 == 0 ? height : (target == null ? 128 : target.getWidth());
+        return target == null ? 112 : target.getHeight();
     }
 
     @Override public void setAlpha(int alpha) {}

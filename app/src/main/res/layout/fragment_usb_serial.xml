@@ -613,6 +613,7 @@
                 android:fillViewport="true"
                 android:scrollbars="horizontal">
                 <LinearLayout
+                    android:id="@+id/liveOptionsRow"
                     android:layout_width="wrap_content"
                     android:layout_height="match_parent"
                     android:gravity="center_vertical"
@@ -671,7 +672,25 @@
                 </LinearLayout>
             </HorizontalScrollView>
 
+            <!-- Landscape left column: the options row moves here on rotation
+                 (re-parented in UsbSerialFragment, never re-inflated). -->
+            <ScrollView
+                android:id="@+id/liveOptionsColumn"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:scrollbars="none"
+                android:visibility="gone" />
+
+            <!-- Center column: preview, status and messages. -->
+            <LinearLayout
+                android:id="@+id/liveCameraStage"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:orientation="vertical">
+
             <FrameLayout
+                android:id="@+id/livePreviewFrame"
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1">
@@ -689,6 +708,32 @@
                     android:visibility="gone" />
                 <include layout="@layout/live_camera_settings" />
             </FrameLayout>
+
+            <!-- Sliding capture-mode selector right under the preview: swipe
+                 across it (or tap a label) to switch Photo / Video / Panorama,
+                 the single capture button below adapts to the selection. -->
+            <LinearLayout
+                android:id="@+id/liveCaptureModeBar"
+                android:layout_width="wrap_content"
+                android:layout_height="32dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginVertical="2dp"
+                android:background="@drawable/live_mode_bar"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/liveModePhoto"
+                    style="@style/LiveModeChip"
+                    android:text="@string/live_capture_mode_photo" />
+                <TextView
+                    android:id="@+id/liveModeVideo"
+                    style="@style/LiveModeChip"
+                    android:text="@string/live_capture_mode_video" />
+                <TextView
+                    android:id="@+id/liveModePanorama"
+                    style="@style/LiveModeChip"
+                    android:text="@string/live_capture_mode_panorama" />
+            </LinearLayout>
 
             <TextView
                 android:id="@+id/tvGbxCartLiveCameraStatus"
@@ -762,8 +807,20 @@
                 android:layout_gravity="center"
                 android:text="@string/gbx_diagnostic_copy"
                 android:visibility="gone" />
+            </LinearLayout>
+
+            <!-- Landscape settings column: the settings sheet moves here (a
+                 column between the preview and the shutter buttons) instead
+                 of overlaying the image. -->
+            <LinearLayout
+                android:id="@+id/liveSettingsColumn"
+                android:layout_width="280dp"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:visibility="gone" />
 
             <FrameLayout
+                android:id="@+id/liveBottomFrame"
                 android:layout_width="match_parent"
                 android:layout_height="124dp">
 
@@ -775,6 +832,7 @@
                     android:fillViewport="true"
                     android:scrollbars="horizontal">
                     <LinearLayout
+                        android:id="@+id/liveQuickRow"
                         android:layout_width="wrap_content"
                         android:layout_height="match_parent"
                         android:gravity="center"
@@ -869,6 +927,7 @@
             </FrameLayout>
 
             <LinearLayout
+                android:id="@+id/liveShutterRow"
                 android:layout_width="match_parent"
                 android:layout_height="112dp"
                 android:gravity="center"
@@ -894,15 +953,39 @@
                     android:backgroundTint="@null"
                     android:contentDescription="@string/live_camera_photo"
                     android:text="" />
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnRecordGbxCartLiveCamera"
-                    android:layout_width="64dp"
-                    android:layout_height="64dp"
-                    android:background="@drawable/live_shutter_video"
-                    android:backgroundTint="@null"
-                    android:contentDescription="@string/live_video_start"
-                    android:enabled="false"
-                    android:text="" />
+            </LinearLayout>
+
+            <!-- Landscape right side: TWO separate columns, mirroring the two
+                 portrait rows — the quick controls column (scrollable) and
+                 the shutter column (gallery/photo/video, pinned to the
+                 bottom). -->
+            <LinearLayout
+                android:id="@+id/liveButtonsColumn"
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:orientation="horizontal"
+                android:visibility="gone">
+
+                <ScrollView
+                    android:id="@+id/liveQuickColumnScroller"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:scrollbars="none">
+
+                    <LinearLayout
+                        android:id="@+id/liveButtonsStack"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+
+                <LinearLayout
+                    android:id="@+id/liveShutterSlot"
+                    android:layout_width="wrap_content"
+                    android:layout_height="match_parent"
+                    android:layout_marginStart="8dp"
+                    android:gravity="bottom|center_horizontal"
+                    android:orientation="vertical" />
             </LinearLayout>
 
         </LinearLayout>
