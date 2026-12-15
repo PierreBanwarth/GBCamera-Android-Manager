@@ -1155,11 +1155,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             moveView(quickRow, buttonsStack, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             // The shutter row stacks vertically in landscape: gallery,
-            // shutter and selfie pile up, pinned to the bottom.
+            // shutter and selfie pile up, pinned to the bottom. The portrait
+            // side margins must go, or the row gravity pushes the children
+            // out of the column and onto the quick controls.
             shutterSpacerLeft.setVisibility(View.GONE);
             shutterSpacerRight.setVisibility(View.GONE);
             shutterRow.setOrientation(LinearLayout.VERTICAL);
             stackColumnChildren(shutterRow, spacing);
+            clearRowSideMargins(shutterRow);
             moveView(shutterRow, shutterSlot, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             moveView(carousel, previewFrame, new FrameLayout.LayoutParams(
@@ -1187,6 +1190,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             shutterSpacerRight.setVisibility(View.VISIBLE);
             shutterRow.setOrientation(LinearLayout.HORIZONTAL);
             stackColumnChildren(shutterRow, 0);
+            // Bring back the portrait side margins the column pass cleared.
+            int sideMargin = Math.round(16 * density);
+            LinearLayout.LayoutParams galleryParams =
+                    (LinearLayout.LayoutParams) shutterRow.findViewById(R.id.btnGbxCartLiveGallery).getLayoutParams();
+            galleryParams.setMarginStart(sideMargin);
+            shutterRow.findViewById(R.id.btnGbxCartLiveGallery).setLayoutParams(galleryParams);
+            LinearLayout.LayoutParams flipParams =
+                    (LinearLayout.LayoutParams) shutterRow.findViewById(R.id.btnGbxCartLiveSwitchCamera).getLayoutParams();
+            flipParams.setMarginEnd(sideMargin);
+            shutterRow.findViewById(R.id.btnGbxCartLiveSwitchCamera).setLayoutParams(flipParams);
             moveView(shutterRow, controls, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, shutterRowHeight));
             // The settings sheet goes back to overlaying the preview bottom.
@@ -1216,6 +1229,20 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         ViewGroup oldParent = (ViewGroup) child.getParent();
         if (oldParent != null) oldParent.removeView(child);
         newParent.addView(child, params);
+    }
+
+    /** Drops the start/end margins the portrait row used as spacing. */
+    private static void clearRowSideMargins(LinearLayout row) {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            ViewGroup.LayoutParams lp = child.getLayoutParams();
+            if (lp instanceof LinearLayout.LayoutParams) {
+                LinearLayout.LayoutParams llp = (LinearLayout.LayoutParams) lp;
+                llp.setMarginStart(0);
+                llp.setMarginEnd(0);
+                child.setLayoutParams(llp);
+            }
+        }
     }
 
     /** Spaces the children of a row that just flipped into a vertical column. */
