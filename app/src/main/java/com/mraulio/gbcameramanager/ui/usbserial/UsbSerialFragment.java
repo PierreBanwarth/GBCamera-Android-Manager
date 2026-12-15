@@ -34,6 +34,7 @@ import android.hardware.usb.UsbEndpoint;
 import android.hardware.usb.UsbInterface;
 import android.hardware.usb.UsbManager;
 import android.hardware.camera2.CameraAccessException;
+import android.hardware.display.DisplayManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -62,6 +63,7 @@ import android.util.Log;
 import android.view.Gravity;
 import android.view.GestureDetector;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.LayoutInflater;
 
 import android.view.View;
@@ -1079,12 +1081,49 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         // never re-inflated: if the screen is already landscape at creation
         // time, slide the live view into its side columns right away.
         liveViewInLandscapeLayout = false;
+        liveViewColumnsMirrored = false;
         applyLiveViewLayoutOrientation(view, getResources().getConfiguration().orientation);
+        registerDisplayRotationListener(view);
         return view;
     }
 
     /** True while the live view controls sit in the landscape side columns. */
     private boolean liveViewInLandscapeLayout;
+
+    /** True while the landscape columns sit reversed (display rotation 270). */
+    private boolean liveViewColumnsMirrored;
+
+    private DisplayManager displayManager;
+    private DisplayManager.DisplayListener displayRotationListener;
+
+    /**
+     * A 180-degree flip between the two landscape angles is not a
+     * Configuration change (the orientation stays landscape), so the live
+     * columns are mirrored through the display listener instead.
+     */
+    private void registerDisplayRotationListener(View view) {
+        DisplayManager manager = (DisplayManager) requireContext()
+                .getSystemService(Context.DISPLAY_SERVICE);
+        if (manager == null) return;
+        displayManager = manager;
+        displayRotationListener = new DisplayManager.DisplayListener() {
+            @Override
+            public void onDisplayAdded(int displayId) {}
+
+            @Override
+            public void onDisplayRemoved(int displayId) {}
+
+            @Override
+            public void onDisplayChanged(int displayId) {
+                View current = getView();
+                if (current != null) {
+                    applyLiveViewLayoutOrientation(current,
+                            getResources().getConfiguration().orientation);
+                }
+            }
+        };
+        manager.registerDisplayListener(displayRotationListener, null);
+    }
 
     @Override
     public void onConfigurationChanged(@NonNull Configuration newConfig) {
@@ -1103,8 +1142,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private void applyLiveViewLayoutOrientation(View view, int screenOrientation) {
         if (view == null) return;
         boolean landscape = screenOrientation == Configuration.ORIENTATION_LANDSCAPE;
-        if (landscape == liveViewInLandscapeLayout) return;
+        android.view.Display display = view.getDisplay();
+        int displayRotation = display != null ? display.getRotation() : Surface.ROTATION_0;
+        // Rotation 270 turns the phone the other way around: the columns swap
+        // so the capture side always faces the navigation-bar edge (the USB-C
+        // side) and the options stay next to the top edge of the screen.
+        boolean mirror = landscape && displayRotation == Surface.ROTATION_270;
+        if (landscape == liveViewInLandscapeLayout && mirror == liveViewColumnsMirrored) return;
         liveViewInLandscapeLayout = landscape;
+        liveViewColumnsMirrored = mirror;
 
         LinearLayout controls = view.findViewById(R.id.layoutGbxCartLiveCameraControls);
         LinearLayout optionsRow = view.findViewById(R.id.liveOptionsRow);
@@ -1170,6 +1216,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             moveView(settingsSheet, settingsColumn, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             applySettingsColumnVisibility(view);
+            if (mirror) {
+                orderChildren(controls, buttonsColumn, settingsColumn, stage, optionsColumn, optionsStrip);
+            } else {
+                orderChildren(controls, optionsStrip, optionsColumn, settingsColumn, stage, buttonsColumn);
+            }
         } else {
             optionsColumn.setVisibility(View.GONE);
             optionsStrip.setVisibility(View.VISIBLE);
@@ -1207,6 +1258,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             moveView(carousel, bottomFrame, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, carouselHeight,
                     Gravity.TOP | Gravity.START));
+            orderChildren(controls, optionsStrip, optionsColumn, stage, settingsColumn,
+                    bottomFrame, shutterRow, buttonsColumn);
         }
     }
 
@@ -1241,6 +1294,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 child.setLayoutParams(llp);
             }
         }
+    }
+
+    /** Re-orders the direct children that currently belong to the parent. */
+    private static void orderChildren(LinearLayout parent, View... order) {
+        List<View> present = new ArrayList<>();
+        for (View child : order) {
+            if (child.getParent() == parent) present.add(child);
+        }
+        for (View child : present) parent.removeView(child);
+        for (View child : present) parent.addView(child);
     }
 
     /** Spaces the children of a row that just flipped into a vertical column. */
@@ -1470,6 +1533,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         tvPanoramaFrameCount = null;
         layoutPanoramaSession = null;
         btnPanoramaFinish = null;
+        if (displayManager != null && displayRotationListener != null) {
+            displayManager.unregisterDisplayListener(displayRotationListener);
+        }
+        displayManager = null;
+        displayRotationListener = null;
         super.onDestroyView();
     }
 
