@@ -65,6 +65,7 @@ import android.view.MotionEvent;
 import android.view.Surface;
 import android.view.LayoutInflater;
 
+import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.AdapterView;
@@ -2343,7 +2344,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (panoramaSession == null || PanoramaSession.STATE_COMPLETED.equals(panoramaSession.getState())
                 || PanoramaSession.STATE_FAILED.equals(panoramaSession.getState())
                 || PanoramaSession.STATE_CANCELLED.equals(panoramaSession.getState())) {
-            flashCaptureFeedback();
+            photoCaptureFeedback();
             saveLastGbxCartLiveCameraFrame();
             return;
         }
@@ -2361,8 +2362,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
-    /** Brief white flash over the preview when a photo is captured. */
-    private void flashCaptureFeedback() {
+    /** Photo capture feedback: a short haptic click on the shutter, then the
+     * white flash over the preview. */
+    private void photoCaptureFeedback() {
+        if (btnSaveGbxCartLiveCameraFrame != null) {
+            btnSaveGbxCartLiveCameraFrame.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP);
+        }
         if (getView() == null) return;
         View flash = getView().findViewById(R.id.liveCaptureFlash);
         if (flash == null) return;

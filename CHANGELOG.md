@@ -12,6 +12,7 @@
 - The active capture mode (PHOTO / VIDÉO / PANORAMIQUE) now sits on a translucent amber pill in addition to the amber label, like modern camera apps; the pill follows mode taps and swipes under the live preview.
 - The press feedback of the capture button now applies to every live view control: the quick-control round buttons (reader picker, palette, auto exposure, framing grid, settings, flash, stop, camera flip) and the gallery thumbnail sink to 88% while pressed and spring back on release, like the shutter.
 - Camera-app capture flash: taking a photo in the live view blinks a short white flash over the preview, like a real shutter. Photo mode only (video start/stop and panorama frames stay quiet).
+- The photo capture also gives a short haptic click on the shutter (through the system haptic feedback, so it respects the phone's touch settings).
 
 ## v1.8.0 - 2026-12-15
 
