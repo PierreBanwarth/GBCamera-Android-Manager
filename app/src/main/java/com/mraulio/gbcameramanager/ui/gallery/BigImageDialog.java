@@ -143,23 +143,8 @@ public class BigImageDialog {
 
         //Autocomplete text view Text Write tag
         AutoCompleteTextView autoCAddTag = dialog.findViewById(R.id.etWriteTag);
-        List<String> availableTotalTags = new ArrayList<>(tagsHash);
         List<String> availableTotalTagsSpinner = new ArrayList<>();
-        List<String> availableTotalTagsAutoComplete = new ArrayList<>();
-
-        for (String tag : availableTotalTags) {
-            if (tag.equals(FILTER_FAVOURITE)) {
-                tag = TAG_FAVOURITE;
-            } else if (tag.equals(FILTER_SUPER_FAVOURITE)) {
-                tag = TAG_SUPER_FAVOURITE;
-                ; // Not adding this tags, as they are non removable
-            } else if (tag.equals(FILTER_DUPLICATED)) {
-                continue; // Not adding this tags, as they are non removable
-            } else if (tag.equals(FILTER_TRANSFORMED)) {
-                continue;
-            }
-            availableTotalTagsAutoComplete.add(tag);
-        }
+        List<String> availableTotalTagsAutoComplete = buildAvailableTagsForPicker();
         availableTotalTagsSpinner.add("~ " + context.getString(R.string.tags_dialog_title) + " ~");
         availableTotalTagsSpinner.addAll(availableTotalTagsAutoComplete);
 
@@ -167,17 +152,7 @@ public class BigImageDialog {
                 android.R.layout.simple_dropdown_item_1line, availableTotalTagsAutoComplete);
 
         autoCAddTag.setAdapter(adapterAutoComplete);
-        autoCAddTag.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override
-            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_DONE) {
-                    InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                    imm.hideSoftInputFromWindow(autoCAddTag.getWindowToken(), 0);
-                    return true;
-                }
-                return false;
-            }
-        });
+        hideKeyboardOnDone(autoCAddTag);
 
 
         TextView tvCreationDate = dialog.findViewById(R.id.tvMetadata);
@@ -268,15 +243,7 @@ public class BigImageDialog {
                 String newTag = autoCAddTag.getText().toString().trim();
                 if (newTag.isEmpty())
                     return;
-                if (newTag.equals(TAG_FAVOURITE)) {
-                    newTag = FILTER_FAVOURITE;//Reverse the tag
-                } else if (newTag.equals(TAG_SUPER_FAVOURITE)) {
-                    newTag = FILTER_SUPER_FAVOURITE;
-                } else if (newTag.equals(TAG_DUPLICATED)) {
-                    newTag = FILTER_DUPLICATED;
-                } else if (newTag.equals(TAG_TRANSFORMED)) {
-                    newTag = FILTER_TRANSFORMED;
-                }
+                newTag = mapDisplayTagToInternal(newTag);
                 if (!tempTags.contains(newTag)) {
                     //Generate dynamically new checkboxes
                     createTagCheckBoxSingleImage(newTag, tagsLayout, tempTags, globalImageIndex, editingTags, editingName[0], btnUpdateImage);
@@ -305,16 +272,7 @@ public class BigImageDialog {
                 if (position == 0) {
                     return;
                 }
-                String selectedTag = adapter.getItem(position);
-                if (selectedTag.equals(TAG_FAVOURITE)) {
-                    selectedTag = FILTER_FAVOURITE;//Reverse the tag
-                } else if (selectedTag.equals(TAG_SUPER_FAVOURITE)) {
-                    selectedTag = FILTER_SUPER_FAVOURITE;
-                } else if (selectedTag.equals(TAG_DUPLICATED)) {
-                    selectedTag = FILTER_DUPLICATED;
-                } else if (selectedTag.equals(TAG_TRANSFORMED)) {
-                    selectedTag = FILTER_TRANSFORMED;
-                }
+                String selectedTag = mapDisplayTagToInternal(adapter.getItem(position));
                 if (!tempTags.contains(selectedTag)) {
                     //Generate dynamically new checkboxes
                     createTagCheckBoxSingleImage(adapter.getItem(position), tagsLayout, tempTags, globalImageIndex, editingTags, editingName[0], btnUpdateImage);
@@ -478,23 +436,9 @@ public class BigImageDialog {
 
 //        //Autocomplete text view Text Write tag
         AutoCompleteTextView autoCAddTag = dialog.findViewById(R.id.etWriteTag);
-        List<String> availableTotalTags = new ArrayList<>(tagsHash);
         List<String> availableTotalTagsSpinner = new ArrayList<>();
-        List<String> availableTotalTagsAutoComplete = new ArrayList<>();
         List<String> showingTags = new ArrayList<>(filteredGbcImages.get(selectedImages.get(0)).getTags());
-        for (String tag : availableTotalTags) {
-            if (tag.equals(FILTER_FAVOURITE)) {
-                tag = TAG_FAVOURITE;
-            } else if (tag.equals(FILTER_SUPER_FAVOURITE)) {
-                tag = TAG_SUPER_FAVOURITE;
-                ; // Not adding this tags, as they are non removable
-            } else if (tag.equals(FILTER_DUPLICATED)) {
-                continue; // Not adding this tags, as they are non removable
-            } else if (tag.equals(FILTER_TRANSFORMED)) {
-                continue;
-            }
-            availableTotalTagsAutoComplete.add(tag);
-        }
+        List<String> availableTotalTagsAutoComplete = buildAvailableTagsForPicker();
         availableTotalTagsSpinner.add("~ " + context.getString(R.string.tags_dialog_title) + " ~");
         availableTotalTagsSpinner.addAll(availableTotalTagsAutoComplete);
 
@@ -502,17 +446,7 @@ public class BigImageDialog {
                 android.R.layout.simple_dropdown_item_1line, availableTotalTagsAutoComplete);
 
         autoCAddTag.setAdapter(adapterAutoComplete);
-        autoCAddTag.setOnEditorActionListener(new TextView.OnEditorActionListener() {
-            @Override
-            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
-                if (actionId == EditorInfo.IME_ACTION_DONE) {
-                    InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
-                    imm.hideSoftInputFromWindow(autoCAddTag.getWindowToken(), 0);
-                    return true;
-                }
-                return false;
-            }
-        });
+        hideKeyboardOnDone(autoCAddTag);
 
 
         LinearLayout editTagsLayout = dialog.findViewById(R.id.editTagsLayout);
@@ -536,15 +470,7 @@ public class BigImageDialog {
                 String newTag = autoCAddTag.getText().toString().trim();
                 if (newTag.isEmpty())
                     return;
-                if (newTag.equals(TAG_FAVOURITE)) {
-                    newTag = FILTER_FAVOURITE;//Reverse the tag
-                } else if (newTag.equals(TAG_SUPER_FAVOURITE)) {
-                    newTag = FILTER_SUPER_FAVOURITE;
-                } else if (newTag.equals(FILTER_DUPLICATED)) {
-                    newTag = TAG_DUPLICATED;
-                } else if (newTag.equals(FILTER_TRANSFORMED)) {
-                    newTag = TAG_TRANSFORMED;
-                }
+                newTag = mapDisplayTagToInternal(newTag);
                 if (!tempTags.contains(newTag)) {
                     //Generate dynamically new checkboxes
                     createTagCheckBoxMultipleImages(newTag, tagsLayout, tempTags, editingTags, btnUpdateImage, true);
@@ -568,16 +494,7 @@ public class BigImageDialog {
                 if (position == 0) {
                     return;
                 }
-                String selectedTag = adapter.getItem(position);
-                if (selectedTag.equals(FILTER_FAVOURITE)) {
-                    selectedTag = TAG_FAVOURITE;
-                } else if (selectedTag.equals(FILTER_SUPER_FAVOURITE)) {
-                    selectedTag = TAG_SUPER_FAVOURITE;
-                } else if (selectedTag.equals(FILTER_DUPLICATED)) {
-                    selectedTag = TAG_DUPLICATED;
-                } else if (selectedTag.equals(FILTER_TRANSFORMED)) {
-                    selectedTag = TAG_TRANSFORMED;
-                }
+                String selectedTag = mapDisplayTagToInternal(adapter.getItem(position));
                 if (!showingTags.contains(selectedTag)) {
                     if (!tempTags.contains(selectedTag)) {
                         //Generate dynamically new checkboxes
@@ -789,6 +706,64 @@ public class BigImageDialog {
             }
         });
         tagsLayout.addView(tagCb);
+    }
+
+    /**
+     * Builds the removable tag names offered by the tag picker: all known
+     * tags, with the filter-only tags (duplicated, transformed) excluded and
+     * the internal favourite markers shown with their display names.
+     */
+    private List<String> buildAvailableTagsForPicker() {
+        List<String> availableTotalTagsAutoComplete = new ArrayList<>();
+        for (String tag : tagsHash) {
+            if (tag.equals(FILTER_FAVOURITE)) {
+                availableTotalTagsAutoComplete.add(TAG_FAVOURITE);
+            } else if (tag.equals(FILTER_SUPER_FAVOURITE)) {
+                availableTotalTagsAutoComplete.add(TAG_SUPER_FAVOURITE);
+            } else if (tag.equals(FILTER_DUPLICATED)) {
+                continue; // Not adding this tags, as they are non removable
+            } else if (tag.equals(FILTER_TRANSFORMED)) {
+                continue;
+            } else {
+                availableTotalTagsAutoComplete.add(tag);
+            }
+        }
+        return availableTotalTagsAutoComplete;
+    }
+
+    /**
+     * Hides the soft keyboard when the user presses the done action on the
+     * tag input field.
+     */
+    private void hideKeyboardOnDone(AutoCompleteTextView tagInput) {
+        tagInput.setOnEditorActionListener(new TextView.OnEditorActionListener() {
+            @Override
+            public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    InputMethodManager imm = (InputMethodManager) activity.getSystemService(Context.INPUT_METHOD_SERVICE);
+                    imm.hideSoftInputFromWindow(tagInput.getWindowToken(), 0);
+                    return true;
+                }
+                return false;
+            }
+        });
+    }
+
+    /**
+     * Maps a user-facing tag name (TAG_*) to its internal value (FILTER_*).
+     * Any other tag is returned unchanged.
+     */
+    private static String mapDisplayTagToInternal(String tag) {
+        if (tag.equals(TAG_FAVOURITE)) {
+            return FILTER_FAVOURITE;//Reverse the tag
+        } else if (tag.equals(TAG_SUPER_FAVOURITE)) {
+            return FILTER_SUPER_FAVOURITE;
+        } else if (tag.equals(TAG_DUPLICATED)) {
+            return FILTER_DUPLICATED;
+        } else if (tag.equals(TAG_TRANSFORMED)) {
+            return FILTER_TRANSFORMED;
+        }
+        return tag;
     }
 
     private boolean checkIfTagsHide(HashSet<String> removedTags, HashSet<String> tagsToSave) {

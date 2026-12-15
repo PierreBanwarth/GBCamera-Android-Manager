@@ -505,7 +505,8 @@ public class RgbUtils {
         });
 
         rgbImage = combineImages(rgbnBitmaps, redFactor[0], greenFactor[0], blueFactor[0]);
-        rgbImageView.setImageBitmap(extraGallery ? rgbImage : Bitmap.createScaledBitmap(rgbImage, rgbImage.getWidth() * 4, rgbImage.getHeight() * 4, false));
+        if (rgbImage != null)
+            rgbImageView.setImageBitmap(extraGallery ? rgbImage : Bitmap.createScaledBitmap(rgbImage, rgbImage.getWidth() * 4, rgbImage.getHeight() * 4, false));
 
         AlertDialog dialog = builder.create();
 
@@ -521,6 +522,7 @@ public class RgbUtils {
         btnSave.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                if (rgbImage == null) return; // compose failed (mismatched channel sizes)
                 LocalDateTime now = null;
                 Date nowDate = new Date();
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
@@ -581,7 +583,8 @@ public class RgbUtils {
     private void updateRgbImage() {
 
         rgbImage = combineImages(rgbnBitmaps, redFactor[0], greenFactor[0], blueFactor[0]);
-        rgbImageView.setImageBitmap(extraGallery ? rgbImage : Bitmap.createScaledBitmap(rgbImage, rgbImage.getWidth() * 4, rgbImage.getHeight() * 4, false));
+        if (rgbImage != null)
+            rgbImageView.setImageBitmap(extraGallery ? rgbImage : Bitmap.createScaledBitmap(rgbImage, rgbImage.getWidth() * 4, rgbImage.getHeight() * 4, false));
     }
 
     private void updateImageViewBackground(GridAdapterRGB.ViewHolder viewHolder, int position) {
@@ -610,50 +613,52 @@ public class RgbUtils {
     }
 
     private Bitmap combineImages(List<Bitmap> bitmapsRGB, float redFactor, float greenFactor, float blueFactor) {
-
-        Bitmap firstImage;
-        Bitmap secondImage;
-        Bitmap thirdImage;
-        Bitmap fourthImage = null;
-
-        firstImage = bitmapsRGB.get(0);
-        secondImage = bitmapsRGB.get(1);
-        thirdImage = bitmapsRGB.get(2);
-
-        if (bitmapsRGB.size() == 4) {
-            fourthImage = bitmapsRGB.get(3);
+        Bitmap combined = null;
+        try {
+            combined = composeRgbPixels(bitmapsRGB, addNeutral, crop, redFactor, greenFactor, blueFactor);
+        } catch (IllegalArgumentException e) {
+            Utils.toast(context, context.getString(R.string.sizes_exception));
         }
+        // May be null when the channel bitmaps have mismatched dimensions;
+        // callers check before displaying
+        return combined;
+    }
+
+    /**
+     * Composes one RGB bitmap from channel bitmaps: red from the first, green
+     * from the second, blue from the third, optionally blended against the
+     * neutral (fourth) image. Pixel access throws IllegalArgumentException
+     * when the bitmaps have mismatched dimensions.
+     */
+    private static Bitmap composeRgbPixels(List<Bitmap> bitmapsRGB, boolean addNeutral, boolean crop,
+                                           float redFactor, float greenFactor, float blueFactor) {
+        Bitmap firstImage = bitmapsRGB.get(0);
+        Bitmap secondImage = bitmapsRGB.get(1);
+        Bitmap thirdImage = bitmapsRGB.get(2);
+        Bitmap fourthImage = addNeutral && bitmapsRGB.size() > 3 ? bitmapsRGB.get(3) : null;
 
         int width = firstImage.getWidth();
         int height = firstImage.getHeight();
         Bitmap combined = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        try {
-            for (int y = 0; y < height; y++) {
-                for (int x = 0; x < width; x++) {
-                    int red = Color.red(firstImage.getPixel(x, y));
-                    int green = Color.green(secondImage.getPixel(x, y));
-                    int blue = Color.blue(thirdImage.getPixel(x, y));
-                    int neutral = fourthImage != null && addNeutral ? Color.red(fourthImage.getPixel(x, y)) : 255;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int red = Color.red(firstImage.getPixel(x, y));
+                int green = Color.green(secondImage.getPixel(x, y));
+                int blue = Color.blue(thirdImage.getPixel(x, y));
+                red = Math.min((int) (red * redFactor), 255);
+                green = Math.min((int) (green * greenFactor), 255);
+                blue = Math.min((int) (blue * blueFactor), 255);
 
-                    red = Math.min((int) (red * redFactor), 255);
-                    green = Math.min((int) (green * greenFactor), 255);
-                    blue = Math.min((int) (blue * blueFactor), 255);
-
-                    int combinedColor;
-                    if (fourthImage != null) {
-                        int finalRed = blendChannel(red, neutral);
-                        int finalGreen = blendChannel(green, neutral);
-                        int finalBlue = blendChannel(blue, neutral);
-                        combinedColor = Color.rgb(finalRed, finalGreen, finalBlue);
-                    } else {
-                        combinedColor = Color.rgb(red, green, blue);
-                    }
-
-                    combined.setPixel(x, y, combinedColor);
+                int combinedColor;
+                if (fourthImage != null) {
+                    int neutral = Color.red(fourthImage.getPixel(x, y));
+                    combinedColor = Color.rgb(blendChannel(red, neutral), blendChannel(green, neutral), blendChannel(blue, neutral));
+                } else {
+                    combinedColor = Color.rgb(red, green, blue);
                 }
+
+                combined.setPixel(x, y, combinedColor);
             }
-        } catch (IllegalArgumentException e) {
-            Utils.toast(context, context.getString(R.string.sizes_exception));
         }
 
         if (crop) {
@@ -669,7 +674,7 @@ public class RgbUtils {
         return combined;
     }
 
-    private int blendChannel(int color, int neutral) {
+    private static int blendChannel(int color, int neutral) {
         return (int) (color * (neutral / 255.0));
     }
 
@@ -803,47 +808,7 @@ public class RgbUtils {
         if (!hasMatchingDimensions(bitmapsRGB) || bitmapsRGB.size() < 3) {
             throw new IllegalArgumentException(StaticValues.fab.getContext().getString(R.string.sizes_exception));
         }
-
-        Bitmap firstImage = bitmapsRGB.get(0);
-        Bitmap secondImage = bitmapsRGB.get(1);
-        Bitmap thirdImage = bitmapsRGB.get(2);
-        Bitmap fourthImage = addNeutral && bitmapsRGB.size() > 3 ? bitmapsRGB.get(3) : null;
-
-        int width = firstImage.getWidth();
-        int height = firstImage.getHeight();
-        Bitmap combined = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                int red = Color.red(firstImage.getPixel(x, y));
-                int green = Color.green(secondImage.getPixel(x, y));
-                int blue = Color.blue(thirdImage.getPixel(x, y));
-                int neutral = fourthImage != null ? Color.red(fourthImage.getPixel(x, y)) : 255;
-
-                int combinedColor;
-                if (fourthImage != null) {
-                    combinedColor = Color.rgb(blendChannelStatic(red, neutral), blendChannelStatic(green, neutral), blendChannelStatic(blue, neutral));
-                } else {
-                    combinedColor = Color.rgb(red, green, blue);
-                }
-
-                combined.setPixel(x, y, combinedColor);
-            }
-        }
-
-        if (crop) {
-            if (height == 144) {
-                combined = Bitmap.createBitmap(combined, 16, 16, 128, 112);
-            } else if (height == 224) {
-                combined = Bitmap.createBitmap(combined, 16, 40, 128, 112);
-            }
-        }
-
-        return combined;
-    }
-
-    private static int blendChannelStatic(int color, int neutral) {
-        return (int) (color * (neutral / 255.0));
+        return composeRgbPixels(bitmapsRGB, addNeutral, crop, 1f, 1f, 1f);
     }
 
     private static int saveComposeResults(Context context, List<Bitmap> outputs, boolean extraGallery, boolean averageRgb) throws IOException {
