@@ -368,6 +368,7 @@ public class BigImageDialog {
             imageViewMini.setPadding(5, 5, 5, 5);
             Bitmap image = Utils.imageBitmapCache.get(gbcImage.getHashCode());
             imageViewMini.setImageBitmap(rotateBitmap(image, gbcImage));
+            GalleryUtils.roundViewCorners(imageViewMini, 10 * context.getResources().getDisplayMetrics().density);
 
             imageViewList.add(imageViewMini);
             layoutSelected.addView(imageViewMini);

@@ -51,6 +51,7 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Outline;
 import android.graphics.PorterDuff;
 
 import android.graphics.drawable.Drawable;
@@ -64,6 +65,7 @@ import android.util.DisplayMetrics;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewOutlineProvider;
 import android.view.Window;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -1335,6 +1337,21 @@ public class GalleryUtils {
             e.printStackTrace();
         }
         return image;
+    }
+
+    /**
+     * Clips the view to a rounded rectangle. The outline follows the view bounds,
+     * so both the image content and any background color set on the view are
+     * rounded (unlike a rounded bitmap drawable, which leaves a square background).
+     */
+    public static void roundViewCorners(View view, float radiusPx) {
+        view.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline outline) {
+                outline.setRoundRect(0, 0, v.getWidth(), v.getHeight(), radiusPx);
+            }
+        });
+        view.setClipToOutline(true);
     }
 
 

@@ -1480,6 +1480,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             imageViewMini.setPadding(5, 5, 5, 5);
             Bitmap image = Utils.imageBitmapCache.get(gbcImage.getHashCode());
             imageViewMini.setImageBitmap(rotateBitmap(image, gbcImage));
+            GalleryUtils.roundViewCorners(imageViewMini, 10 * context.getResources().getDisplayMetrics().density);
             if (gbcImage.getTags().contains(FILTER_SUPER_FAVOURITE)) {
                 imageViewMini.setBackgroundColor(context.getColor(R.color.star_color));
             } else if (gbcImage.getTags().contains(FILTER_FAVOURITE)) {
