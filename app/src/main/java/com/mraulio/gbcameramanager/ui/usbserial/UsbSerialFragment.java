@@ -1199,17 +1199,18 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             stackColumnChildren(quickRow, spacing);
             moveView(quickRow, buttonsStack, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            // The shutter row stacks vertically in landscape: gallery,
-            // shutter and selfie pile up, pinned to the bottom. The portrait
-            // side margins must go, or the row gravity pushes the children
-            // out of the column and onto the quick controls.
-            shutterSpacerLeft.setVisibility(View.GONE);
-            shutterSpacerRight.setVisibility(View.GONE);
+            // The shutter row turns into the capture column: it fills the
+            // slot height and the same weighted spacers that spread the
+            // portrait row now spread gallery, shutter and selfie over the
+            // column. The portrait side margins must go, or the row gravity
+            // pushes the children out of the column and onto the quick
+            // controls.
+            shutterSpacerLeft.setVisibility(View.VISIBLE);
+            shutterSpacerRight.setVisibility(View.VISIBLE);
             shutterRow.setOrientation(LinearLayout.VERTICAL);
-            stackColumnChildren(shutterRow, spacing);
             clearRowSideMargins(shutterRow);
             moveView(shutterRow, shutterSlot, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
             moveView(carousel, previewFrame, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, carouselHeight, Gravity.BOTTOM));
             // The settings sheet becomes a column between the preview and the
