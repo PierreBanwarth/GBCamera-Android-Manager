@@ -1077,6 +1077,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             ContextCompat.registerReceiver(requireContext(), usbPermissionReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
             usbReceiverRegistered = true;
         }
+        // Arrivals that auto-open the live view show the camera screen from
+        // the very first frame: the reader interface never flashes while the
+        // start settles, and with no USB reader plugged in the live view goes
+        // straight to the simulated phone camera.
+        if (openCameraOnStart && !firmwareOnStart) {
+            setGbxCartLiveCameraLayout(true, view);
+        }
         // The activity handles orientation changes itself, so the layout is
         // never re-inflated: if the screen is already landscape at creation
         // time, slide the live view into its side columns right away.
@@ -1464,16 +1471,19 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         updateUsbConnectionStatus(usbPermissionRequestInFlight
             ? UsbConnectionState.WAITING : detectUsbConnectionState());
         if (openCameraOnStart) {
-            requireView().post(() -> {
-                if (!isAdded() || getView() == null || !isResumed() || !openCameraOnStart) return;
-                openCameraOnStart = false;
-                // Camera-first destinations also switch to the GBxCart mode
-                // controls; the reader screen (nav_usbserial) keeps its mode
-                // selector available once the live view is closed, so only
-                // the live camera starts there.
-                if (isCameraDestination()) {
-                    prepareGbxCameraMode();
-                }
+            openCameraOnStart = false;
+            // Camera-first destinations also switch to the GBxCart mode
+            // controls; the reader screen (nav_usbserial) keeps its mode
+            // selector available once the live view is closed, so only
+            // the live camera starts there.
+            if (isCameraDestination()) {
+                prepareGbxCameraMode();
+            }
+            // The startup loading may still be running (palettes, gallery):
+            // starting before it finishes aborts for lack of palettes and
+            // drops the user on the reader interface. Wait for the load.
+            MainActivity.whenLoaded(() -> {
+                if (!isAdded() || getView() == null || !isResumed()) return;
                 startGbxCartLiveCamera();
             });
         } else if (firmwareOnStart) {
@@ -2254,6 +2264,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private void setGbxCartLiveCameraLayout(boolean active) {
         View view = getView();
         if (view == null) return;
+        setGbxCartLiveCameraLayout(active, view);
+    }
+
+    private void setGbxCartLiveCameraLayout(boolean active, View view) {
         setNavigationBarForLiveCamera(active);
         if (active) {
             if (!hasSavedCameraRootBackground) {
@@ -2528,6 +2542,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void startGbxCartLiveCamera() {
+        // No USB reader plugged in: skip the reader connection attempt and
+        // its log screen entirely - the live view lands straight on the
+        // simulated phone camera, and the source watcher still switches to a
+        // real reader when one appears with USB permission.
+        if (!firmwareUpdateInProgress && !CameraUsbDevices.hasCandidate((UsbManager)
+                requireContext().getSystemService(Context.USB_SERVICE))) {
+            startSimulatedLiveCamera(true);
+            return;
+        }
         extractionGeneration++;
         stopGbxCartLiveCamera(false);
         cameraWanted = true;

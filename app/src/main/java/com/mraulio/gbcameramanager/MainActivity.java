@@ -89,6 +89,7 @@ import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -109,6 +110,39 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     LoadingDialog mLoadDialog;
     public static boolean pressBack = true;
     public static boolean doneLoading = false;
+
+    /** Runnables deferred until the startup loading finishes (main thread only). */
+    private static final List<Runnable> whenLoadedRunnables = new ArrayList<>();
+
+    /**
+     * Runs the runnable now when the startup loading is done, otherwise
+     * defers it until the load finishes (or fails). Called on the main
+     * thread only. Used by the camera fragment to auto-open the live view
+     * only after the palettes and the gallery are ready - starting earlier
+     * makes it abort for lack of palettes and drops the user on the reader
+     * interface.
+     */
+    public static void whenLoaded(Runnable runnable) {
+        if (doneLoading) {
+            runnable.run();
+        } else {
+            whenLoadedRunnables.add(runnable);
+        }
+    }
+
+    /** Marks the loading done and runs everything deferred through it. */
+    private static void finishStartupLoading() {
+        doneLoading = true;
+        runWhenLoadedQueue();
+    }
+
+    private static void runWhenLoadedQueue() {
+        List<Runnable> pending = new ArrayList<>(whenLoadedRunnables);
+        whenLoadedRunnables.clear();
+        for (Runnable runnable : pending) {
+            runnable.run();
+        }
+    }
     public static UsbManager manager;
     public static boolean openedFromFile = false;
     private final ActivityResultLauncher<IntentSenderRequest> googleDriveAuthorizationLauncher =
@@ -961,13 +995,14 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
         @Override
         protected void onPostExecute(Void aVoid) {
-            doneLoading = true;
             openingFromIntent(mNavController);
             GalleryFragment.updateActiveFromMain(MainActivity.this);
             if (mLoadDialog != null && mLoadDialog.isShowing()) {
                 mLoadDialog.dismissDialog();
             }
-
+            // Deferred work (the live view auto-open) runs last so any
+            // navigation from the intent has settled first.
+            finishStartupLoading();
         }
 
         @Override
@@ -977,6 +1012,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 mLoadDialog.dismissDialog();
             }
             toast(MainActivity.this, getString(R.string.error_restored_database));
+            // Do not leave deferred work hanging: let the live view attempt
+            // its start (doneLoading stays false so a recreate retries).
+            runWhenLoadedQueue();
         }
     }
 
