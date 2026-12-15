@@ -2,7 +2,6 @@ package com.mraulio.gbcameramanager.gameboycameralib.codecs;
 
 import android.graphics.Bitmap;
 
-import com.mraulio.gbcameramanager.model.GbcImage;
 
 import java.io.IOException;
 

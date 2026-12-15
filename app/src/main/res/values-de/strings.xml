@@ -99,7 +99,6 @@
     <string name="arduino_mode">Arduino Drucker Emulator MODUS</string>
     <string name="print_mode">DRUCK MODUS</string>
     <string name="gbxcart_mode">GBxCart Reader MODUS</string>
-    <string name="no_good_dump">\nSCHLECHTER SAV DUMP.</string>
     <string name="sav_parts">\nSav teile:\u0020</string>
     <string name="rom_name">\nDer Name des ROMs ist:\u0020</string>
     <string name="dumping_rom_wait">\nLese 1MB ROM, das dauert ca. 45 Sekunden...\n...</string>

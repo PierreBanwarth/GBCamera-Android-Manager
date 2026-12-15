@@ -16,7 +16,6 @@
                 android:id="@+id/rgb_image"
                 android:layout_width="match_parent"
                 android:layout_height="300dp"
-                android:layout_centerHorizontal="true"
                 android:layout_marginTop="16dp"
                 android:layout_marginBottom="16dp" />
 
@@ -24,7 +23,6 @@
                 android:id="@+id/rv_RGB"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_below="@id/rgb_image"
                 android:clipToPadding="false"
                 android:orientation="vertical"
                 android:padding="8dp"
@@ -35,7 +33,6 @@
                 android:id="@+id/ly_sw"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_below="@id/rv_RGB"
                 android:gravity="center"
                 android:orientation="horizontal">
 
@@ -61,7 +58,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:visibility="gone"
-                android:layout_below="@id/ly_sw"
                 android:orientation="vertical"
                 android:paddingHorizontal="10dp">
 
@@ -202,7 +198,6 @@
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_below="@id/ly_sbs"
                 android:layout_marginTop="10dp"
                 android:gravity="center_horizontal"
                 android:orientation="horizontal">

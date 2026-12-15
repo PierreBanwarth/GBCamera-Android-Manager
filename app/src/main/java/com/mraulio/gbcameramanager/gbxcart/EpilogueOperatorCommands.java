@@ -123,7 +123,6 @@ final class EpilogueOperatorCommands {
     private static final int DEFAULT_TIMEOUT_MS = 5000;
     private static final int CAMERA_CAPTURE_TIMEOUT_MS = 15000;
     private static final int DONE_WRITE_TIMEOUT_MS = 120000;
-    private static final int STALE_QUIET_MS = 300;
 
     private final SerialLink port;
     private int requestId = 0;

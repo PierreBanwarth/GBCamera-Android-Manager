@@ -98,7 +98,6 @@
     <string name="arduino_mode">MODE Arduino Printer Emulator</string>
     <string name="print_mode">MODE IMPRIMIR</string>
     <string name="gbxcart_mode">MODE GBxCart</string>
-    <string name="no_good_dump">\nNO ÉS UN BON BOLCAT DE SAV.</string>
     <string name="sav_parts">\nParts del sav:\u0020</string>
     <string name="rom_name">\nEl nom de la ROM És:\u0020</string>
     <string name="dumping_rom_wait">\Bolcant 1MB ROM, si us plau, espereu uns 45 segons...</string>

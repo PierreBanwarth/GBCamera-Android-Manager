@@ -1,7 +1,6 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
@@ -100,7 +99,6 @@ public final class SimulatedReader implements SerialLink {
     private int statusPollsDone;
     private int clockToggles;
 
-    private boolean ackSupported;
     private boolean ackEnabled;
     private int ackWindowRemaining = GbxRwAckState.WINDOW_SIZE;
     private int ackSequence;
@@ -395,11 +393,6 @@ public final class SimulatedReader implements SerialLink {
         System.arraycopy(sram, offset, window, 0, count);
         address += count;
         enqueue(window);
-    }
-
-    private void writeToSram(int value) {
-        writeToSramAt(address, value);
-        address++;
     }
 
     private void writeToSramAt(int writeAddress, int value) {

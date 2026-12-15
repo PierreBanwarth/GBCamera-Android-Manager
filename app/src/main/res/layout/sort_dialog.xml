@@ -42,7 +42,6 @@
                 android:id="@+id/rbSortImportDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_centerHorizontal="true"
                 android:layout_marginHorizontal="10dp"
                 android:text="@string/sort_by_import_date" />
 

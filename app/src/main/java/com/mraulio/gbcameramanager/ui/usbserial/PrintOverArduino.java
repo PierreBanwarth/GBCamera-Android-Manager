@@ -1,6 +1,5 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
-import android.content.Context;
 import android.hardware.usb.UsbConstants;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbDeviceConnection;
@@ -8,10 +7,7 @@ import android.hardware.usb.UsbEndpoint;
 import android.hardware.usb.UsbInterface;
 import android.widget.TextView;
 
-import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.R;
-import com.mraulio.gbcameramanager.model.GbcImage;
-import com.mraulio.gbcameramanager.utils.Utils;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -33,7 +29,6 @@ public class PrintOverArduino {
 
     //DATA at the bottom of the Class
     private final int TIMEOUT_SEND = 5000;//finite timeout so a stuck printer cannot hang the thread forever
-    private final int TIMEOUT_READ = 100;
     public static int sleepTime = 0;
     public boolean banner = false;
 

@@ -18,7 +18,6 @@ import androidx.core.content.ContextCompat;
 
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
-import com.hoho.android.usbserial.driver.UsbSerialProber;
 
 import com.mraulio.gbcameramanager.ui.usbserial.CameraUsbDevices;
 
@@ -154,11 +153,6 @@ public final class GBFlashFirmwareUpdater {
         byte[] payload = payloadLen > 0 ? readFully(port, payloadLen, deadline) : new byte[0];
         readFully(port, 4, deadline); // outro
         return new Packet(seq, command, payload);
-    }
-
-    private static UsbDevice findCh34xDevice(UsbManager manager) {
-        List<UsbDevice> devices = findCh34xDevices(manager);
-        return devices.isEmpty() ? null : devices.get(0);
     }
 
     private static List<UsbDevice> findCh34xDevices(UsbManager manager) {

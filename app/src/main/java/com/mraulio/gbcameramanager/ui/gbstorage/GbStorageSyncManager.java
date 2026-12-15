@@ -17,7 +17,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
-import android.widget.Button;
 import android.widget.EditText;
 import android.widget.CheckBox;
 import android.widget.ImageView;
@@ -27,7 +26,6 @@ import android.widget.ProgressBar;
 import android.widget.RadioButton;
 import android.widget.RadioGroup;
 import android.widget.ScrollView;
-import android.widget.Spinner;
 import android.widget.TextView;
 
 import com.mraulio.gbcameramanager.R;
@@ -765,56 +763,6 @@ public final class GbStorageSyncManager {
         builder.show();
     }
 
-    private static void showSyncPreviewDialog(Activity activity, List<SyncPreviewItem> previewItems, Set<String> overwriteHashes, String timestampSource) {
-        List<SyncPreviewItem> itemsToSync = new ArrayList<>();
-        for (SyncPreviewItem item : previewItems) {
-            if (!item.duplicate || overwriteHashes.contains(item.image.getHashCode())) {
-                itemsToSync.add(item);
-            }
-        }
-
-        int selectedCount = previewItems.size();
-        int overwriteCount = overwriteHashes.size();
-        int skippedCount = selectedCount - itemsToSync.size();
-
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity);
-        builder.setTitle(activity.getString(R.string.gbstorage_sync_preview_title));
-
-        LinearLayout root = new LinearLayout(activity);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(40, 20, 40, 10);
-
-        TextView summary = new TextView(activity);
-        summary.setText(activity.getString(R.string.gbstorage_sync_preview_counts, selectedCount, itemsToSync.size(), overwriteCount, skippedCount));
-        summary.setPadding(0, 0, 0, 20);
-        root.addView(summary);
-
-        ScrollView scrollView = new ScrollView(activity);
-        LinearLayout listLayout = new LinearLayout(activity);
-        listLayout.setOrientation(LinearLayout.VERTICAL);
-        scrollView.addView(listLayout);
-
-        for (SyncPreviewItem item : itemsToSync) {
-            String status = item.duplicate && overwriteHashes.contains(item.image.getHashCode())
-                    ? activity.getString(R.string.gbstorage_sync_overwrite_label)
-                    : activity.getString(R.string.gbstorage_sync_new_label);
-            ViewGroup row = buildPreviewRow(activity, item, false, item.duplicate ? activity.getString(R.string.gbstorage_sync_duplicate_note) : null, status, null);
-            listLayout.addView(row);
-        }
-
-        root.addView(scrollView, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        builder.setView(root);
-        builder.setPositiveButton(activity.getString(R.string.gbstorage_sync_confirm), (dialog, which) -> {
-            List<GbcImage> imagesToSync = new ArrayList<>();
-            for (SyncPreviewItem item : itemsToSync) {
-                imagesToSync.add(item.image);
-            }
-            startTransfer(activity, imagesToSync, overwriteHashes, DUPLICATE_MODE_OVERWRITE, timestampSource, "");
-        });
-        builder.setNegativeButton(activity.getString(R.string.cancel), (dialog, which) -> dialog.dismiss());
-        builder.show();
-    }
-
     private static SyncPlan buildSyncPlan(List<SyncPreviewItem> previewItems, List<DuplicateMatch> duplicates, String duplicateMode) {
         Set<String> overwriteHashes = new HashSet<>();
         if (DUPLICATE_MODE_OVERWRITE.equals(duplicateMode)) {
@@ -849,15 +797,6 @@ public final class GbStorageSyncManager {
         View checkedView = duplicateModeGroup.findViewById(duplicateModeGroup.getCheckedRadioButtonId());
         Object tag = checkedView == null ? null : checkedView.getTag();
         return tag == null ? DUPLICATE_MODE_SKIP : String.valueOf(tag);
-    }
-
-    private static SyncPreviewItem findPreviewItem(List<SyncPreviewItem> previewItems, String sourceHash) {
-        for (SyncPreviewItem item : previewItems) {
-            if (item.image.getHashCode().equals(sourceHash)) {
-                return item;
-            }
-        }
-        return null;
     }
 
     private static List<SyncPreviewItem> buildPreviewItems(Context context, List<GbcImage> selectedImages, Set<String> duplicateHashes) {

@@ -9,7 +9,6 @@ import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 
 import org.junit.Test;
 
-import java.lang.reflect.Proxy;
 
 public class ClockToggleCommandTest {
     @Test

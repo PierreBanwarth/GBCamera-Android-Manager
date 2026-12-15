@@ -56,7 +56,6 @@ public final class OrientationTracker implements SensorEventListener {
     private final float[] rotationMatrix = new float[9];
     private final float[] relativeMatrix = new float[9];
     private final float[] orientationRadians = new float[3];
-    private final float[] smoothedAngles = new float[3];
     private final float[] gyroBias = new float[3];
     private final float[][] gyroSamples = new float[GYRO_SAMPLE_COUNT][3];
     private final double[] calibrationQuaternionSum = new double[4];

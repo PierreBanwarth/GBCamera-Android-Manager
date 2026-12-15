@@ -1,7 +1,6 @@
 package com.mraulio.gbcameramanager.gameboycameralib.codecs;
 
 import android.graphics.Bitmap;
-import android.graphics.Color;
 
 import com.mraulio.gbcameramanager.gameboycameralib.constants.IndexedPalette;
 

@@ -1,8 +1,6 @@
 package com.mraulio.gbcameramanager.db;
 
 import android.database.Cursor;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 
 import androidx.annotation.NonNull;
 import androidx.room.AutoMigration;

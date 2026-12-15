@@ -99,7 +99,6 @@
     <string name="arduino_mode">MODO Arduino Printer Emulator</string>
     <string name="print_mode">MODO IMPRIMIR</string>
     <string name="gbxcart_mode">MODO GBxCart Reader</string>
-    <string name="no_good_dump">\nNÃO É UMA BOA EXTRAÇÃO DE SAV.</string>
     <string name="sav_parts">\nPartes do Sav:\u0020</string>
     <string name="rom_name">\nO nome da ROM é:\u0020</string>
     <string name="dumping_rom_wait">\Extraido 1MB ROM, aguarde aproximadamente 45 segundos...</string>

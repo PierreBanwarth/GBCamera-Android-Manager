@@ -27,7 +27,6 @@ import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcPalette;
-import com.mraulio.gbcameramanager.ui.palettes.PalettesFragment;
 import com.mraulio.gbcameramanager.ui.palettes.SavePaletteAsyncTask;
 import com.mraulio.gbcameramanager.utils.Utils;
 

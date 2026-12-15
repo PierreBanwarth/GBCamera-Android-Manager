@@ -1,8 +1,6 @@
 package com.mraulio.gbcameramanager.sessions;
 
-import android.os.SystemClock;
 
-import androidx.room.RoomDatabase;
 
 import com.mraulio.gbcameramanager.db.AppDatabase;
 import com.mraulio.gbcameramanager.db.PanoramaSessionDao;
@@ -11,7 +9,6 @@ import com.mraulio.gbcameramanager.model.PanoramaSession;
 import com.mraulio.gbcameramanager.sensor.OrientationTracker;
 
 import java.text.SimpleDateFormat;
-import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;

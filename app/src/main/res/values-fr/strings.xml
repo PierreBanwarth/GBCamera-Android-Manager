@@ -49,7 +49,6 @@
     <string name="live_video_microphone_denied">L’autorisation du micro est nécessaire pour enregistrer le son. Désactivez le micro pour une vidéo silencieuse.</string>
     <string name="live_camera_preview">Aperçu de la caméra en direct</string>
     <string name="live_video_extract">Extraire une image</string>
-    <string name="live_video_frame_hint">Choisissez un instant avec le lecteur, puis enregistrez l’image actuelle au format PNG.</string>
     <string name="live_video_frame_saved">Image enregistrée : %1$s</string>
     <string name="live_video_frame_error">Impossible d’extraire l’image : %1$s</string>
     <string name="live_video_archive_raw">Archiver les frames brutes (permet de ré-encoder une vidéo sauvegardée avec une autre palette)</string>
@@ -254,7 +253,6 @@
     <string name="arduino_mode">MODE Arduino Printer Emulator</string>
     <string name="print_mode">MODE Impression</string>
     <string name="gbxcart_mode">MODE lecteur GBxCart</string>
-    <string name="no_good_dump">\nSauvegarde corrompue.</string>
     <string name="sav_parts">\nSav parties:\u0020</string>
     <string name="rom_name">\nLe nom de la ROM est:\u0020</string>
     <string name="dumping_rom_wait">\nTéléchargement 1MB ROM, attendre environ 45s...</string>

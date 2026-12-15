@@ -68,7 +68,6 @@
     <string name="live_video_error">Video recording failed: %1$s</string>
     <string name="live_video_thumbnail">Open live video %1$s</string>
     <string name="live_video_extract">Extract an image</string>
-    <string name="live_video_frame_hint">Use the player to choose a moment, then save the current frame as a PNG.</string>
     <string name="live_video_frame_saved">Image saved: %1$s</string>
     <string name="live_video_frame_error">Could not extract image: %1$s</string>
     <string name="live_video_archive_raw">Archive raw frames (lets you re-encode a saved video with another palette)</string>
@@ -372,7 +371,6 @@ App will close now.</string>
         <string name="pico_gb_serial_clear_selected">Clear selected</string>
         <string name="pico_gb_serial_select_all">Select all</string>
         <string name="pico_gb_serial_select_none">Select none</string>
-    <string name="no_good_dump">\nNOT A GOOD SAVE DUMP.</string>
     <string name="sav_parts">\nSav parts:\u0020</string>
     <string name="rom_name">\nThe ROM name is:\u0020</string>
     <string name="dumping_rom_wait">\nDumping 1MB ROM, please wait about 45 seconds...</string>

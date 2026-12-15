@@ -17,8 +17,6 @@ import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import android.os.Build;
 import android.util.Log;
-import android.view.View;
-import android.widget.ImageView;
 import android.widget.TextView;
 import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 import com.mraulio.gbcameramanager.R;
@@ -1613,30 +1611,6 @@ public class GBxCartCommands {
         return header[0x147] & 0xFF;
     }
 
-    private static byte[] readRomWindow(int address, int length, SerialLink port,
-                                        Context context, int transferSize) throws Exception {
-        if (!setFwVariable("TRANSFER_SIZE", Math.min(transferSize, length), port, context)
-                || !setFwVariable("ADDRESS", address, port, context)
-                || !setFwVariable("DMG_ACCESS_MODE", 1, port, context)
-                || !setFwVariable("DMG_READ_METHOD", 1, port, context)
-                || !setFwVariable("DMG_READ_CS_PULSE", 0, port, context)) {
-            throw new IOException("Could not configure camera cartridge identification read");
-        }
-        purgeInput(port);
-        ByteArrayOutputStream output = new ByteArrayOutputStream(length);
-        for (int offset = 0; offset < length; offset += transferSize) {
-            int chunkLength = Math.min(transferSize, length - offset);
-            if (chunkLength != transferSize
-                    && !setFwVariable("TRANSFER_SIZE", chunkLength, port, context)) {
-                throw new IOException("Could not configure final camera header read");
-            }
-            writeToDevice(port, new byte[] {
-                    (byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_READ") & 0xFF)}, TIMEOUT);
-            output.write(readExact(port, chunkLength, TIMEOUT));
-        }
-        return output.toByteArray();
-    }
-
     private static final class LiveCameraFirmwareState {
         final int autoPowerOffTime;
         final int autoPowerOffEnabled;
@@ -2130,24 +2104,6 @@ public class GBxCartCommands {
             return gainIndex - 1;
         }
         return gainIndex;
-    }
-
-    private static int calculateTile(byte[] frame, int tileOffset) {
-        int total = 0;
-        for (int row = 0; row < 8; row++) {
-            int offset = tileOffset + (row * 2);
-            total += countBits(frame[offset] & 0xFF) + (countBits(frame[offset + 1] & 0xFF) * 2);
-        }
-        return total;
-    }
-
-    private static int countBits(int value) {
-        int count = 0;
-        while (value != 0) {
-            count += value & 1;
-            value >>= 1;
-        }
-        return count;
     }
 
     private static int toVoltageOutRegister(int millivolts) {

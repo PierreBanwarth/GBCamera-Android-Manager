@@ -45,7 +45,6 @@ import java.util.stream.Collectors;
 @UnstableApi
 public class SaveImageExtractor implements Extractor {
 
-    private static final String PNG_FORMAT = "png";
     private static final int EMPTY_IMAGE_CHECKSUM = 0;
     private final ImageCodec imageCodec;
     private final ImageCodec smallImageCodec;
