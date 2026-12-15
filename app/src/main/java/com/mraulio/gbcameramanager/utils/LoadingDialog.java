@@ -6,9 +6,8 @@ import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
+import android.view.LayoutInflater;
+import android.view.View;
 import android.widget.TextView;
 
 import com.mraulio.gbcameramanager.R;
@@ -27,24 +26,11 @@ public class LoadingDialog {
     public void createDialog() {
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
 
-        LinearLayout layout = new LinearLayout(context);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setGravity(Gravity.CENTER);
-
-        ProgressBar progressBar = new ProgressBar(context);
-        layout.addView(progressBar);
-
-        textView = new TextView(context);
-        textView.setTextSize(20);
-        textView.setPadding(0, 20, 0, 0);
-        textView.setTextColor(androidx.core.content.ContextCompat.getColor(context, R.color.imageview_bg));
-
+        View layout = LayoutInflater.from(context).inflate(R.layout.loading_dialog, null);
+        textView = layout.findViewById(R.id.loadingText);
         if (text != null) {
             textView.setText(text);
         }
-        textView.setGravity(Gravity.CENTER);
-        layout.addView(textView);
-
         builder.setView(layout);
         builder.setCancelable(false);
 
