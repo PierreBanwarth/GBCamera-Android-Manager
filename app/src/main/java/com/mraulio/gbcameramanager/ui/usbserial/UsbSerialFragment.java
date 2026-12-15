@@ -1165,6 +1165,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         LinearLayout quickRow = view.findViewById(R.id.liveQuickRow);
         LinearLayout shutterRow = view.findViewById(R.id.liveShutterRow);
         LinearLayout buttonsColumn = view.findViewById(R.id.liveButtonsColumn);
+        ScrollView quickColumnScroller = view.findViewById(R.id.liveQuickColumnScroller);
         LinearLayout buttonsStack = view.findViewById(R.id.liveButtonsStack);
         LinearLayout shutterSlot = view.findViewById(R.id.liveShutterSlot);
         View shutterSpacerLeft = view.findViewById(R.id.liveShutterSpacerLeft);
@@ -1216,9 +1217,19 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             moveView(settingsSheet, settingsColumn, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
             applySettingsColumnVisibility(view);
+            // Inside the buttons column the capture side hugs the screen
+            // edge: shutter column first when the column sits on the left,
+            // last when it sits on the right.
+            int columnGap = Math.round(8 * density);
             if (mirror) {
+                orderChildren(buttonsColumn, shutterSlot, quickColumnScroller);
+                setMarginStart(shutterSlot, 0);
+                setMarginStart(quickColumnScroller, columnGap);
                 orderChildren(controls, buttonsColumn, settingsColumn, stage, optionsColumn, optionsStrip);
             } else {
+                orderChildren(buttonsColumn, quickColumnScroller, shutterSlot);
+                setMarginStart(shutterSlot, columnGap);
+                setMarginStart(quickColumnScroller, 0);
                 orderChildren(controls, optionsStrip, optionsColumn, settingsColumn, stage, buttonsColumn);
             }
         } else {
@@ -1293,6 +1304,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 llp.setMarginEnd(0);
                 child.setLayoutParams(llp);
             }
+        }
+    }
+
+    /** Sets just the start margin of a LinearLayout child. */
+    private static void setMarginStart(View child, int marginPx) {
+        ViewGroup.LayoutParams lp = child.getLayoutParams();
+        if (lp instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) lp).setMarginStart(marginPx);
+            child.setLayoutParams(lp);
         }
     }
 
