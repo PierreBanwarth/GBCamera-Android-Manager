@@ -9,6 +9,7 @@
 - The live-view capture button now gives tactile press feedback: the ring shutter gently sinks to 88% of its size while pressed and springs back on release (a state list animator, no code changes to the capture logic).
 - The tag editor shows flow chips instead of stacked checkboxes: in the single- and multi-image tag dialogs the tags now wrap as Material chips (checkmark = the tag will be saved) instead of one full-width checkbox per line, which made long tag lists eat the whole dialog. Chip extends the checkbox widget, so the edit/save logic is byte-for-byte unchanged.
 - The paperize dialog color picker got a modern look: the seven paper colors are now rounded swatch cards with pill-shaped color chips inside (a subtle border in the unselected state, the teal highlight as a rounded card instead of a raw square), and the custom color chip keeps its pill shape when the picked color changes.
+- The active capture mode (PHOTO / VIDÉO / PANORAMIQUE) now sits on a translucent amber pill in addition to the amber label, like modern camera apps; the pill follows mode taps and swipes under the live preview.
 
 ## v1.8.0 - 2026-12-15
 

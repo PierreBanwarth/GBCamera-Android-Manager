@@ -2479,6 +2479,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         for (int i = 0; i < labels.length; i++) {
             boolean selected = i == liveCaptureMode;
             labels[i].setTextColor(selected ? 0xFFFFD60A : 0xFFFFFFFF);
+            //Translucent amber pill behind the active label
+            labels[i].setBackgroundResource(selected ? R.drawable.live_mode_pill : 0);
         }
         updateCaptureButton();
     }
