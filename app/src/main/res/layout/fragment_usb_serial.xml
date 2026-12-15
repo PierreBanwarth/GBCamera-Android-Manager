@@ -961,6 +961,7 @@
                     android:background="@drawable/live_shutter_photo"
                     android:backgroundTint="@null"
                     android:contentDescription="@string/live_camera_photo"
+                    android:stateListAnimator="@animator/live_shutter_press"
                     android:text="" />
                 <Space
                     android:id="@+id/liveShutterSpacerRight"
