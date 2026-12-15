@@ -22,6 +22,7 @@
 - The image editor buttons (print, rotate, save, share, paperize, palette/frame) now sink to 88% while pressed and spring back on release, the same press feedback as the live view controls.
 - The icon-only toggles of the image editor (crop, invert palette, keep frame) now show a translucent rounded pill behind the icon while active: their icons do not change with the state, so before this the toggles looked identical whether on or off.
 - The tag editor section selector became segmented buttons: the "Edit tags" / "Misc" radio buttons of the single- and multi-image tag dialogs are now a MaterialButtonToggleGroup with outlined buttons, matching the export dialog and Settings. The collapsible behavior is unchanged (tapping the active button still collapses its section).
+- The frame cards joined the rounded look: the frames grid (frames screen and the editor's frame picker) moves from 4 dp corners with a heavy 4 dp shadow to 10 dp corners with a light 1 dp elevation, and the palette cards get the same 10 dp corners, so all grids now share the gallery's rounded card style.
 
 ## v1.8.0 - 2026-12-15
 
