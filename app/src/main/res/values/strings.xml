@@ -452,6 +452,8 @@ App will close now.</string>
     <string name="export_dialog_title_save">Export image</string>
     <string name="export_dialog_title_share">Share image</string>
     <string name="export_dialog_size_prompt">Choose export size:</string>
+    <string name="export_format_png">PNG</string>
+    <string name="export_format_txt">TXT</string>
     <string name="tooltip_print_image">Print image</string>
     <string name="tooltip_rotate_image">Rotate image</string>
     <string name="tooltip_crop_image">Crop image before export</string>
