@@ -620,6 +620,16 @@
                     android:orientation="horizontal"
                     android:paddingHorizontal="8dp"
                     android:theme="@style/ThemeOverlay.MaterialComponents.Dark">
+                    <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/btnGbxCartLiveSettings"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/live_control_button"
+                        android:backgroundTint="@null"
+                        android:contentDescription="@string/live_camera_show_settings"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_live_settings" />
                     <View
                         android:id="@+id/usbConnectionDot"
                         android:layout_width="10dp"
@@ -645,6 +655,17 @@
                         android:padding="8dp"
                         android:src="@drawable/ic_framing_grid"
                         android:contentDescription="@string/live_grid_show" />
+                    <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/btnGbxCartLiveFlash"
+                        android:layout_width="36dp"
+                        android:layout_height="36dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/live_control_button"
+                        android:backgroundTint="@null"
+                        android:contentDescription="@string/live_torch_off"
+                        android:enabled="false"
+                        android:padding="8dp"
+                        android:src="@drawable/ic_live_flash_off" />
                     <ImageView
                         android:id="@+id/iconLiveCameraDither"
                         android:layout_width="16dp"
@@ -709,31 +730,6 @@
                 <include layout="@layout/live_camera_settings" />
             </FrameLayout>
 
-            <!-- Sliding capture-mode selector right under the preview: swipe
-                 across it (or tap a label) to switch Photo / Video / Panorama,
-                 the single capture button below adapts to the selection. -->
-            <LinearLayout
-                android:id="@+id/liveCaptureModeBar"
-                android:layout_width="wrap_content"
-                android:layout_height="32dp"
-                android:layout_gravity="center_horizontal"
-                android:layout_marginVertical="2dp"
-                android:background="@drawable/live_mode_bar"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/liveModePhoto"
-                    style="@style/LiveModeChip"
-                    android:text="@string/live_capture_mode_photo" />
-                <TextView
-                    android:id="@+id/liveModeVideo"
-                    style="@style/LiveModeChip"
-                    android:text="@string/live_capture_mode_video" />
-                <TextView
-                    android:id="@+id/liveModePanorama"
-                    style="@style/LiveModeChip"
-                    android:text="@string/live_capture_mode_panorama" />
-            </LinearLayout>
 
             <TextView
                 android:id="@+id/tvGbxCartLiveCameraStatus"
@@ -861,38 +857,6 @@
                         android:src="@drawable/ic_live_auto"
                         android:alpha="0.45" />
                     <androidx.appcompat.widget.AppCompatImageButton
-                        android:id="@+id/btnGbxCartLiveSettings"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/live_control_button"
-                        android:backgroundTint="@null"
-                        android:contentDescription="@string/live_camera_show_settings"
-                        android:padding="12dp"
-                        android:src="@drawable/ic_live_settings" />
-                    <androidx.appcompat.widget.AppCompatImageButton
-                        android:id="@+id/btnGbxCartLiveSwitchCamera"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/live_control_button"
-                        android:backgroundTint="@null"
-                        android:contentDescription="@string/live_camera_switch_camera"
-                        android:padding="12dp"
-                        android:src="@drawable/ic_live_camera_switch"
-                        android:visibility="gone" />
-                    <androidx.appcompat.widget.AppCompatImageButton
-                        android:id="@+id/btnGbxCartLiveFlash"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/live_control_button"
-                        android:backgroundTint="@null"
-                        android:contentDescription="@string/live_torch_off"
-                        android:enabled="false"
-                        android:padding="12dp"
-                        android:src="@drawable/ic_live_flash_off" />
-                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartPanoramaToggle"
                         android:layout_width="48dp"
                         android:layout_height="48dp"
@@ -926,6 +890,36 @@
                     android:visibility="gone" />
             </FrameLayout>
 
+            <!-- Camera-app style mode selector, right above the shutter row:
+                 PHOTO / VIDEO / PANORAMA, the active mode in amber. Swipe
+                 across it (or tap a label); the capture button adapts. -->
+            <LinearLayout
+                android:id="@+id/liveCaptureModeBar"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:gravity="center"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/liveModePhoto"
+                    style="@style/LiveModeChip"
+                    android:text="@string/live_capture_mode_photo" />
+                <TextView
+                    style="@style/LiveModeDot"
+                    android:text="&#8226;" />
+                <TextView
+                    android:id="@+id/liveModeVideo"
+                    style="@style/LiveModeChip"
+                    android:text="@string/live_capture_mode_video" />
+                <TextView
+                    style="@style/LiveModeDot"
+                    android:text="&#8226;" />
+                <TextView
+                    android:id="@+id/liveModePanorama"
+                    style="@style/LiveModeChip"
+                    android:text="@string/live_capture_mode_panorama" />
+            </LinearLayout>
+
             <LinearLayout
                 android:id="@+id/liveShutterRow"
                 android:layout_width="match_parent"
@@ -935,8 +929,9 @@
 
                 <androidx.appcompat.widget.AppCompatImageButton
                     android:id="@+id/btnGbxCartLiveGallery"
-                    android:layout_width="64dp"
-                    android:layout_height="48dp"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="16dp"
                     android:background="@drawable/live_latest_media_button"
                     android:backgroundTint="@null"
                     android:contentDescription="@string/menu_gallery"
@@ -944,15 +939,35 @@
                     android:scaleType="centerCrop"
                     android:src="@drawable/ic_gallery"
                     android:tint="#FFFFFFFF" />
+                <Space
+                    android:id="@+id/liveShutterSpacerLeft"
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
                 <androidx.appcompat.widget.AppCompatButton
                     android:id="@+id/btnSaveGbxCartLiveCameraFrame"
-                    android:layout_width="72dp"
-                    android:layout_height="72dp"
-                    android:layout_marginHorizontal="24dp"
+                    android:layout_width="80dp"
+                    android:layout_height="80dp"
                     android:background="@drawable/live_shutter_photo"
                     android:backgroundTint="@null"
                     android:contentDescription="@string/live_camera_photo"
                     android:text="" />
+                <Space
+                    android:id="@+id/liveShutterSpacerRight"
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/btnGbxCartLiveSwitchCamera"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginEnd="16dp"
+                    android:background="@drawable/live_control_button"
+                    android:backgroundTint="@null"
+                    android:contentDescription="@string/live_camera_switch_camera"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_live_camera_switch"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <!-- Landscape right side: TWO separate columns, mirroring the two

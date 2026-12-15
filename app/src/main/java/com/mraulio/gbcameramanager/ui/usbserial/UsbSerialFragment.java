@@ -1126,6 +1126,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         LinearLayout buttonsColumn = view.findViewById(R.id.liveButtonsColumn);
         LinearLayout buttonsStack = view.findViewById(R.id.liveButtonsStack);
         LinearLayout shutterSlot = view.findViewById(R.id.liveShutterSlot);
+        LinearLayout modeBar = view.findViewById(R.id.liveCaptureModeBar);
+        View shutterSpacerLeft = view.findViewById(R.id.liveShutterSpacerLeft);
+        View shutterSpacerRight = view.findViewById(R.id.liveShutterSpacerRight);
         View carousel = view.findViewById(R.id.liveCameraPaletteCarousel);
 
         float density = getResources().getDisplayMetrics().density;
@@ -1155,6 +1158,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             stackColumnChildren(quickRow, spacing);
             moveView(quickRow, buttonsStack, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            shutterSpacerLeft.setVisibility(View.GONE);
+            shutterSpacerRight.setVisibility(View.GONE);
+            moveView(modeBar, shutterSlot, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, Math.round(36 * density),
+                    Gravity.CENTER_HORIZONTAL));
             shutterRow.setOrientation(LinearLayout.VERTICAL);
             stackColumnChildren(shutterRow, spacing);
             moveView(shutterRow, shutterSlot, new LinearLayout.LayoutParams(
@@ -1180,6 +1188,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             stackColumnChildren(quickRow, 0);
             moveView(quickRow, quickStrip, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            shutterSpacerLeft.setVisibility(View.VISIBLE);
+            shutterSpacerRight.setVisibility(View.VISIBLE);
+            moveView(modeBar, controls, new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, Math.round(36 * density)));
             shutterRow.setOrientation(LinearLayout.HORIZONTAL);
             stackColumnChildren(shutterRow, 0);
             moveView(shutterRow, controls, new LinearLayout.LayoutParams(
@@ -2352,8 +2364,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         TextView[] labels = {liveModePhotoLabel, liveModeVideoLabel, liveModePanoramaLabel};
         for (int i = 0; i < labels.length; i++) {
             boolean selected = i == liveCaptureMode;
-            labels[i].setBackgroundResource(selected ? R.drawable.live_mode_chip : 0);
-            labels[i].setTextColor(selected ? 0xFF000000 : 0xFFBDBDBD);
+            labels[i].setTextColor(selected ? 0xFFFFD60A : 0xFFFFFFFF);
         }
         updateCaptureButton();
     }
