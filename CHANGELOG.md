@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.8.0 - 2026-12-15
 
 ### Changed
 - Clean cold start on the live view: with no USB reader plugged in the live view goes straight to the simulated phone camera — the reader connection attempt and its log lines are skipped entirely — and arrivals that auto-open the live view render the camera screen from the very first frame, so the raw reader interface never flashes. The auto-open also waits for the startup data loading now: starting during the load aborted for lack of palettes and dropped the app on the reader interface (the race only showed on a true cold start, which is also why it looked inconsistent).
