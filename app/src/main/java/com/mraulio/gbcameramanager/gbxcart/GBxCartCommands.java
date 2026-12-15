@@ -574,7 +574,12 @@ public class GBxCartCommands {
 
     private static int fastProbeBaudRate(SerialLink port) {
         SerialLink.SerialIdentity device = port == null ? null : port.identity();
-        if (device == null || !isCh34xReader(port)) return -1;
+        if (device == null) return -1;
+        // Resolved for any known device, not just CH34x readers: a CDC GBFlash
+        // (16C0:27DD) also has a documented fast baud (2 Mbaud, FlashGBX
+        // hw_GBFlash.Initialize max_baud=2000000, firmware query included),
+        // and the CH34x-gated list below could never reach it - every other
+        // protocol's fastBaudRate() is -1, so this adds nothing for them.
         return ReaderProtocols.forProbe(device.vendorId, device.productId).fastBaudRate();
     }
 
@@ -1307,7 +1312,7 @@ public class GBxCartCommands {
         }
     }
 
-    public static void Cart_write(int address, int value, SerialLink port, Context context) {
+    public static void Cart_write(int address, int value, SerialLink port, Context context) throws Exception {
 
         byte[] buffer = new byte[6];
         buffer[0] = (byte) (GBxCartConstants.DEVICE_CMD.get("DMG_CART_WRITE") & 0xFF);
@@ -1315,16 +1320,14 @@ public class GBxCartCommands {
         System.arraycopy(addressBytes, 0, buffer, 1, 4);
         buffer[5] = (byte) (value & 0xFF);
 
-        try {
-            int firmwareVersion = requireDeviceSession(port).firmwareVersion;
-            if (firmwareVersion < 12) {
-                writeToDevice(port, buffer, TIMEOUT);
-            } else {
-                writeToDevice(port, buffer, TIMEOUT);
-                waitForAck(port);
-            }
-        } catch (Exception e) {
-//            Toast.makeText(context, "Error en Cart_write\n" + e.toString(), Toast.LENGTH_LONG).show();
+        // Failures propagate (like writeRomRegister): this write is typically
+        // an MBC5 bank switch during the SRAM dump, and swallowing it could
+        // silently dump the wrong SRAM bank.
+        int firmwareVersion = requireDeviceSession(port).firmwareVersion;
+        writeToDevice(port, buffer, TIMEOUT);
+        if (firmwareVersion >= 12 && !waitForAck(port)) {
+            throw new IOException("GBxCart did not acknowledge cart write to 0x"
+                    + Integer.toHexString(address));
         }
     }
 
@@ -2767,12 +2770,17 @@ public class GBxCartCommands {
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 throw new IllegalStateException("RAM dump initialization interrupted", e);
+            } catch (Exception e) {
+                // Cart_write failures (unacknowledged MBC5 bank switch) and
+                // transport errors surface here instead of silently dumping
+                // the wrong SRAM bank
+                throw new IllegalStateException("RAM dump failed", e);
             } finally {
                 powerOff(port, context);
             }
         }
 
-        private Void dumpRam() {
+        private Void dumpRam() throws Exception {
             LocalDateTime now = null;
             Date nowDate = new Date();
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

@@ -504,9 +504,24 @@ public class LiveAutoExposureTest {
             min = Math.min(min, exposure);
             max = Math.max(max, exposure);
         }
-        assertTrue("reached max bound", max >= 0xFFFF);
+        assertTrue("reached max bound", max >= LiveAutoExposure.MAX_EXPOSURE_MICROSECONDS >> 4);
         assertTrue("explored downwards", min <= 0x10 * 8);
         assertTrue("reversed direction", reversed);
+    }
+
+    @Test
+    public void toneBalanceNeverExceedsTheDocumentedAutoCap() {
+        // The register allows up to 0xFFFF (~1.05 s), but the auto controller
+        // must honor its documented 200 ms ceiling even on a blind scene that
+        // keeps asking for more light.
+        byte[] blind = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE]; // one tone, entropy 0
+        LiveAutoExposure.Session session = newToneSession();
+        int exposure = 1000;
+        for (int frame = 0; frame < 80; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, blind);
+            assertTrue("exposure " + exposure,
+                    exposure <= LiveAutoExposure.MAX_EXPOSURE_MICROSECONDS >> 4);
+        }
     }
 
     @Test

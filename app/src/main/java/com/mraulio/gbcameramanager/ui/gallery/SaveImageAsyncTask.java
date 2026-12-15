@@ -129,8 +129,7 @@ public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
         }
         retrieveTags(gbcImagesListToSave);
         checkSorting(context);
-        GalleryFragment gf = new GalleryFragment();
-        gf.updateFromMain(context);
+        GalleryFragment.updateActiveFromMain(context);
         if (!quiet) {
             Utils.toast(context, context.getString(R.string.images_added) + numImagesAdded);
         }

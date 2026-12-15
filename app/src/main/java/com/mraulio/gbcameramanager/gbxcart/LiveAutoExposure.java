@@ -12,6 +12,8 @@ final class LiveAutoExposure {
     private static final int REACQUIRE_ERROR = 4 * DEADBAND;
     /** Auto never goes above this: longer exposures slow the frame rate and are not useful for live video. */
     static final int MAX_EXPOSURE_MICROSECONDS = 200_000;
+    /** The same cap in register units of 16 us, the domain of the tone-balance walk. */
+    static final int MAX_AUTO_EXPOSURE_UNITS = MAX_EXPOSURE_MICROSECONDS / 16;
     private static final int[] EXPOSURE_BAND_LIMITS = {768, 32_000, 282_000, 573_000};
     private static final int[] FLASHGBX_EXPOSURE_SHIFTS = {
             2, 3, 3, 3, 4, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4,
@@ -618,8 +620,9 @@ final class LiveAutoExposure {
     private static int blindStep(Session session, int exposure, int blindTone) {
         session.settleStreak = 0;
         int direction = blindTone == 3 ? -1 : 1;
-        if (direction > 0 && exposure >= 0xFFFF) {
-            // Even the longest exposure cannot fill the histogram: ask for gain.
+        if (direction > 0 && exposure >= MAX_AUTO_EXPOSURE_UNITS) {
+            // Even the longest auto exposure cannot fill the histogram: ask
+            // for gain.
             session.toneGainAdjust = 1;
             direction = -1;
         } else if (direction < 0 && exposure <= 0x10) {
@@ -678,7 +681,12 @@ final class LiveAutoExposure {
     }
 
     private static int constrainExposureRegister(int exposure) {
-        return Math.max(0x10, Math.min(0xFFFF, exposure));
+        // The register allows up to 0xFFFF (~1.05 s), but the documented auto
+        // contract caps the controller at MAX_EXPOSURE_MICROSECONDS: longer
+        // exposures slow the frame rate and are not useful for live video.
+        // The legacy mean-tracking path already enforced this through
+        // Session.maximumExposureUs; the tone-balance controller honors it here.
+        return Math.max(0x10, Math.min(MAX_AUTO_EXPOSURE_UNITS, exposure));
     }
 
     /**

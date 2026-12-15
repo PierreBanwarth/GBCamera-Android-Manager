@@ -1971,7 +1971,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private boolean ensurePicNRecConnection(PendingUsbAction actionOnPermission) {
         pendingUsbAction = actionOnPermission;
         try {
-            connect();
+            connectFromUiThread();
             if (port == null) {
                 throw new IllegalStateException("No USB serial device found");
             }
@@ -2006,7 +2006,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private boolean ensurePicoGbSerialConnection(PendingUsbAction actionOnPermission) {
         pendingUsbAction = actionOnPermission;
         try {
-            connect();
+            connectFromUiThread();
             if (port == null) {
                 throw new IllegalStateException("No USB serial device found");
             }
@@ -2064,7 +2064,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             btnDecode.setVisibility(View.VISIBLE);
             btnPrintBanner.setVisibility(View.GONE);
             ape = true;
-            connect();
+            connectFromUiThread();
             port.setDTR(true);
             port.setRTS(true);
             port.setParameters(115200, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
@@ -2090,7 +2090,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             rbGroup.setVisibility(View.GONE);
             btnPrintBanner.setVisibility(View.VISIBLE);
             if (btnFirmwareUpdate != null) btnFirmwareUpdate.setVisibility(View.GONE);
-            connect();
+            connectFromUiThread();
             port.setDTR(true);
             port.setRTS(true);
             port.setParameters(9600, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
@@ -3400,28 +3400,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private String createGbxCartLiveCameraDuplicateHash(String originalHash, List<GbcImage> pendingImages) {
-        int suffix = 1;
-        String candidate;
-        do {
-            candidate = originalHash + "-gbxcart-live-" + suffix++;
-        } while (gbxCartLiveCameraHashExists(candidate, pendingImages));
-        return candidate;
+        return createDuplicateHash(originalHash, "-gbxcart-live-", pendingImages);
     }
 
     private boolean gbxCartLiveCameraHashExists(String hash, List<GbcImage> pendingImages) {
-        // The gallery list is mutated on the main thread (SaveImageAsyncTask):
-        // iterate a snapshot so concurrent saves cannot throw mid-check
-        for (GbcImage existingImage : new ArrayList<>(Utils.gbcImagesList)) {
-            if (existingImage.getHashCode().equals(hash)) {
-                return true;
-            }
-        }
-        for (GbcImage pendingImage : pendingImages) {
-            if (pendingImage.getHashCode().equals(hash)) {
-                return true;
-            }
-        }
-        return false;
+        return galleryOrPendingHashExists(hash, pendingImages);
     }
 
     private void startPicoGbSerialReceiving() {
@@ -3629,16 +3612,30 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private String createPicoGbSerialDuplicateHash(String originalHash, List<GbcImage> pendingImages) {
-        int suffix = 1;
-        String candidate;
-        do {
-            candidate = originalHash + "-dup-" + suffix++;
-        } while (picoGbSerialHashExists(candidate, pendingImages));
-        return candidate;
+        return createDuplicateHash(originalHash, "-dup-", pendingImages);
     }
 
     private boolean picoGbSerialHashExists(String hash, List<GbcImage> pendingImages) {
-        // Same snapshot rule as gbxCartLiveCameraHashExists above
+        return galleryOrPendingHashExists(hash, pendingImages);
+    }
+
+    /**
+     * One shared implementation for the live-capture and Pico GB Serial
+     * duplicate-hash helpers: appends {@code marker + n} until the hash hits
+     * neither the gallery nor the session's pending images.
+     */
+    private String createDuplicateHash(String originalHash, String marker, List<GbcImage> pendingImages) {
+        int suffix = 1;
+        String candidate;
+        do {
+            candidate = originalHash + marker + suffix++;
+        } while (galleryOrPendingHashExists(candidate, pendingImages));
+        return candidate;
+    }
+
+    private boolean galleryOrPendingHashExists(String hash, List<GbcImage> pendingImages) {
+        // The gallery list is mutated on the main thread (SaveImageAsyncTask):
+        // iterate a snapshot so concurrent saves cannot throw mid-check
         for (GbcImage existingImage : new ArrayList<>(Utils.gbcImagesList)) {
             if (existingImage.getHashCode().equals(hash)) {
                 return true;
@@ -4230,6 +4227,27 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     device.getVendorId(), device.getProductId(), null, false);
         }
         return summary.toString();
+    }
+
+    /**
+     * Main-thread entry into {@link #connect()} for the non-live modes
+     * (Arduino print, PicNRec, Pico GB Serial). The background GBx connection
+     * attempt and these synchronous mode connections all mutate the static
+     * connection/port pair; the shared connectionAttemptInProgress gate keeps
+     * them from interleaving (the flag is set, checked and cleared on the
+     * main thread only, so a mode connection can never start under a running
+     * GBx probe, and vice versa).
+     */
+    private void connectFromUiThread() {
+        if (connectionAttemptInProgress) {
+            throw new IllegalStateException("A reader connection attempt is already running; try again in a moment");
+        }
+        connectionAttemptInProgress = true;
+        try {
+            connect();
+        } finally {
+            connectionAttemptInProgress = false;
+        }
     }
 
     private void connect() {
