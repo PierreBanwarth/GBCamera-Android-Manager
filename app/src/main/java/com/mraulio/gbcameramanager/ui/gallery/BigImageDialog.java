@@ -44,7 +44,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
 import android.widget.Button;
-import android.widget.CheckBox;
+import com.google.android.material.chip.Chip;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -246,7 +246,7 @@ public class BigImageDialog {
                 newTag = mapDisplayTagToInternal(newTag);
                 if (!tempTags.contains(newTag)) {
                     //Generate dynamically new checkboxes
-                    createTagCheckBoxSingleImage(newTag, tagsLayout, tempTags, globalImageIndex, editingTags, editingName[0], btnUpdateImage);
+                    createTagChipSingleImage(newTag, tagsLayout, tempTags, globalImageIndex, editingTags, editingName[0], btnUpdateImage);
 
                     tempTags.add(newTag);
                     editingTags[0] = compareTags(originalTags[0], tempTags);
@@ -275,7 +275,7 @@ public class BigImageDialog {
                 String selectedTag = mapDisplayTagToInternal(adapter.getItem(position));
                 if (!tempTags.contains(selectedTag)) {
                     //Generate dynamically new checkboxes
-                    createTagCheckBoxSingleImage(adapter.getItem(position), tagsLayout, tempTags, globalImageIndex, editingTags, editingName[0], btnUpdateImage);
+                    createTagChipSingleImage(adapter.getItem(position), tagsLayout, tempTags, globalImageIndex, editingTags, editingName[0], btnUpdateImage);
                     tempTags.add(selectedTag);
                     editingTags[0] = compareTags(originalTags[0], tempTags);
                     if (editingTags[0]) {
@@ -295,7 +295,7 @@ public class BigImageDialog {
         });
 
         for (String tag : filteredGbcImages.get(globalImageIndex).getTags()) {
-            createTagCheckBoxSingleImage(tag, tagsLayout, tempTags, globalImageIndex, editingTags, editingName[0], btnUpdateImage);
+            createTagChipSingleImage(tag, tagsLayout, tempTags, globalImageIndex, editingTags, editingName[0], btnUpdateImage);
 
         }
         btnUpdateImage.setOnClickListener(new View.OnClickListener() {
@@ -473,7 +473,7 @@ public class BigImageDialog {
                 newTag = mapDisplayTagToInternal(newTag);
                 if (!tempTags.contains(newTag)) {
                     //Generate dynamically new checkboxes
-                    createTagCheckBoxMultipleImages(newTag, tagsLayout, tempTags, editingTags, btnUpdateImage, true);
+                    createTagChipMultipleImages(newTag, tagsLayout, tempTags, editingTags, btnUpdateImage, true);
 
                     tempTags.add(newTag);
 
@@ -498,7 +498,7 @@ public class BigImageDialog {
                 if (!showingTags.contains(selectedTag)) {
                     if (!tempTags.contains(selectedTag)) {
                         //Generate dynamically new checkboxes
-                        createTagCheckBoxMultipleImages(adapter.getItem(position), tagsLayout, tempTags, editingTags, btnUpdateImage, true);
+                        createTagChipMultipleImages(adapter.getItem(position), tagsLayout, tempTags, editingTags, btnUpdateImage, true);
                         tempTags.add(selectedTag);
 
                     }
@@ -514,7 +514,7 @@ public class BigImageDialog {
         });
 
         for (String tag : originalTags[0]) {
-            createTagCheckBoxMultipleImages(tag, tagsLayout, tempTags, editingTags, btnUpdateImage, false);
+            createTagChipMultipleImages(tag, tagsLayout, tempTags, editingTags, btnUpdateImage, false);
         }
 
         btnUpdateImage.setOnClickListener(new View.OnClickListener() {
@@ -598,12 +598,13 @@ public class BigImageDialog {
 
 
     /**
-     * For the tags checkboxes for editing only one image
+     * For the tag chips when editing a single image
      *
      * @param tag
      */
-    private void createTagCheckBoxSingleImage(String tag, LinearLayout tagsLayout, List<String> tempTags, int imageIndex, boolean[] editingTags, boolean editingName, Button btnUpdateImages) {
-        CheckBox tagCb = new CheckBox(context);
+    private void createTagChipSingleImage(String tag, LinearLayout tagsLayout, List<String> tempTags, int imageIndex, boolean[] editingTags, boolean editingName, Button btnUpdateImages) {
+        Chip tagChip = new Chip(context);
+        tagChip.setCheckable(true);
         String cbText;
         boolean removableTag = true;
         if (tag.equals(FILTER_FAVOURITE)) {
@@ -618,15 +619,15 @@ public class BigImageDialog {
             removableTag = false;
         } else cbText = tag;
 
-        tagCb.setText(cbText);
-        tagCb.setChecked(true);
-        tagCb.setEnabled(removableTag);
+        tagChip.setText(cbText);
+        tagChip.setChecked(true);
+        tagChip.setEnabled(removableTag);
         String finalTag = tag;
-        tagCb.setOnClickListener(new View.OnClickListener() {
+        tagChip.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
                 List<String> originalTags = new ArrayList<>(filteredGbcImages.get(imageIndex).getTags());
-                if (tagCb.isChecked()) {
+                if (tagChip.isChecked()) {
                     if (!tempTags.contains(finalTag))
                         tempTags.add(finalTag);
                 } else {
@@ -646,7 +647,7 @@ public class BigImageDialog {
             }
         });
 
-        tagsLayout.addView(tagCb);
+        tagsLayout.addView(tagChip);
     }
 
     /**
@@ -654,15 +655,16 @@ public class BigImageDialog {
      *
      * @param tag
      */
-    private void createTagCheckBoxMultipleImages(String tag, LinearLayout tagsLayout, HashSet<String> tempTags, boolean[] editingTags, Button btnUpdateImages, boolean autoCheck) {
-        CheckBox tagCb = new CheckBox(context);
-        if (autoCheck) {
-            tagCb.setButtonDrawable(android.R.drawable.checkbox_on_background);
-            tagCb.setBackgroundColor(context.getColor(R.color.save_color));
-
-        } else {
-            tagCb.setButtonDrawable(android.R.drawable.checkbox_off_background);
-        }
+    /**
+     * For the tag chips when editing multiple images. New tags arrive
+     * pre-checked; tags already on the images start unchecked and join the
+     * selection when tapped.
+     *
+     * @param tag
+     */
+    private void createTagChipMultipleImages(String tag, LinearLayout tagsLayout, HashSet<String> tempTags, boolean[] editingTags, Button btnUpdateImages, boolean autoCheck) {
+        Chip tagChip = new Chip(context);
+        tagChip.setCheckable(true);
         String cbText;
         boolean removableTag = true;
 
@@ -678,18 +680,16 @@ public class BigImageDialog {
             removableTag = false;
         } else cbText = tag;
 
-        tagCb.setText(cbText);
-        tagCb.setChecked(true);
-        tagCb.setEnabled(removableTag);
+        tagChip.setText(cbText);
+        tagChip.setChecked(autoCheck);
+        tagChip.setEnabled(removableTag);
 
         String finalTag = tag;
-        tagCb.setOnClickListener(new View.OnClickListener() {
+        tagChip.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
                 if (!tempTags.contains(finalTag)) {
                     tempTags.add(finalTag);
-                    tagCb.setBackgroundColor(context.getColor(R.color.save_color));
-                    tagCb.setButtonDrawable(android.R.drawable.checkbox_on_background);
                     if (removedTags.contains(finalTag)) {
                         removedTags.remove(finalTag);
                     }
@@ -697,15 +697,13 @@ public class BigImageDialog {
                     hideAllMultipleImage = true;
                     tempTags.remove(finalTag);
                     removedTags.add(finalTag);
-                    tagCb.setBackgroundColor(context.getColor(R.color.listview_selected));
-                    tagCb.setButtonDrawable(android.R.drawable.checkbox_off_background);
                 }
                 editingTags[0] = true;
 
                 btnUpdateImages.setEnabled(true);
             }
         });
-        tagsLayout.addView(tagCb);
+        tagsLayout.addView(tagChip);
     }
 
     /**
