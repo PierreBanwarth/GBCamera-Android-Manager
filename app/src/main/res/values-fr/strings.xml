@@ -65,6 +65,7 @@
     <string name="gallery_delete_action">Supprimer</string>
     <string name="gallery_delete_photo_confirm">Supprimer définitivement cette photo Game Boy de l’application ?</string>
     <string name="gallery_delete_photo_error">Impossible de supprimer la photo : %1$s</string>
+    <string name="gallery_image_save_error">Impossible d&#8217;enregistrer l&#8217;image.</string>
     <string name="gallery_delete_media_confirm">Supprimer définitivement ce fichier ? Les autres copies exportées sont conservées.</string>
     <string name="gallery_delete_media_error">Impossible de supprimer ce média : %1$s</string>
     <string name="gallery_video_play">Lire la vidéo</string>

@@ -86,6 +86,7 @@
     <string name="gallery_delete_action">Delete</string>
     <string name="gallery_delete_photo_confirm">Permanently delete this Game Boy photo from the app?</string>
     <string name="gallery_delete_photo_error">Could not delete the photo: %1$s</string>
+    <string name="gallery_image_save_error">Could not save the image.</string>
     <string name="gallery_delete_media_confirm">Permanently delete this media file? Other exported copies are kept.</string>
     <string name="gallery_delete_media_error">Could not delete this media: %1$s</string>
     <string name="gallery_video_play">Play video</string>

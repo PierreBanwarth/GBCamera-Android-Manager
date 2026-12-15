@@ -310,7 +310,6 @@ public class PaperUtils {
         lyPurplePaperColor.setOnClickListener(onClickListener);
         lyCustomPaperColor.setOnClickListener(onClickListener);
 
-        List<Integer> gbcImagesList = new ArrayList<>();
         List<Bitmap> paperizedBitmaps = new ArrayList<>();
 
         btnProcessPaper.setOnClickListener(new View.OnClickListener() {
@@ -341,9 +340,10 @@ public class PaperUtils {
                     date = sdf.format(nowDate);
                 }
                 int index = 1;
+                int savedCount = 0;
                 for (Bitmap paperized : paperizedBitmaps) {
                     File file = null;
-                    if (gbcImagesList.size() > 1)
+                    if (paperizedBitmaps.size() > 1)
                         file = new File(Utils.IMAGES_FOLDER, "paperized_" + date + "_" + (index) + ".png");
                     else {
                         file = new File(Utils.IMAGES_FOLDER, "paperized_" + date + ".png");
@@ -359,13 +359,18 @@ public class PaperUtils {
                     try (FileOutputStream out = new FileOutputStream(file)) {
                         paperized.compress(Bitmap.CompressFormat.PNG, 100, out);
                         mediaScanner(file, context);
+                        savedCount++;
 
                     } catch (IOException e) {
                         e.printStackTrace();
                     }
                     index++;
                 }
-                Utils.toast(context, context.getString(R.string.saved_paperized_toast));
+                //Only announce success when every image was actually saved
+                if (savedCount == paperizedBitmaps.size())
+                    Utils.toast(context, context.getString(R.string.saved_paperized_toast));
+                else
+                    Utils.toast(context, context.getString(R.string.gallery_image_save_error));
 
             }
         });

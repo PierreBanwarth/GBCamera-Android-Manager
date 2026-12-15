@@ -149,6 +149,7 @@ public class GalleryUtils {
 
         String fileNameBase = "gbcImage_";
         String extension = options.exportPng ? ".png" : ".txt";
+        int savedCount = 0;
         for (int i = 0; i < gbcImages.size(); i++) {
             GbcImage gbcImage = gbcImages.get(i);
             Utils.SavedExportEntry savedExportEntry = null;
@@ -195,13 +196,19 @@ public class GalleryUtils {
                 }
             }
             if (savedExportEntry != null) {
+                savedCount++;
                 showNotification(context, savedExportEntry);
             }
         }
-        if (options.exportPng) {
-            toast(StaticValues.fab.getContext(), StaticValues.fab.getContext().getString(R.string.toast_saved) + " x" + options.exportSize);
-        } else
-            toast(StaticValues.fab.getContext(), StaticValues.fab.getContext().getString(R.string.toast_saved_txt));
+        //Only announce success when every image was actually saved
+        if (savedCount == gbcImages.size()) {
+            if (options.exportPng) {
+                toast(StaticValues.fab.getContext(), StaticValues.fab.getContext().getString(R.string.toast_saved) + " x" + options.exportSize);
+            } else
+                toast(StaticValues.fab.getContext(), StaticValues.fab.getContext().getString(R.string.toast_saved_txt));
+        } else {
+            toast(StaticValues.fab.getContext(), StaticValues.fab.getContext().getString(R.string.gallery_image_save_error));
+        }
     }
 
     public static Bitmap makeSquareImage(Bitmap image) {
@@ -1156,10 +1163,13 @@ public class GalleryUtils {
                 }
             }
 
-            framed = paletteChanger(framePaletteId, frameBytes, invertFramePalette);
-            framed = transparentBitmap(framed, gbcFrame);
-
-            canvas.drawBitmap(framed, 0, 0, null);
+            if (frameBytes != null) {
+                framed = paletteChanger(framePaletteId, frameBytes, invertFramePalette);
+                framed = transparentBitmap(framed, gbcFrame);
+                canvas.drawBitmap(framed, 0, 0, null);
+            }
+            // else: the frame bytes could not be encoded; return the image
+            // without the frame overlay instead of crashing
         } else {
             gbcImage.setFrameId(frameId);
             String imagePaletteId = gbcImage.getPaletteId();
