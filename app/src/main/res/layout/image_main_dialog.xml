@@ -19,7 +19,7 @@
     <HorizontalScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/cardview_light_background">
+        android:background="@drawable/bg_mini_strip">
 
         <LinearLayout
             android:id="@+id/ly_selected_images"
