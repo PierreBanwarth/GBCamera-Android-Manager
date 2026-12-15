@@ -97,6 +97,7 @@ public class BigImageDialog {
         lp.height = WindowManager.LayoutParams.WRAP_CONTENT;
         TouchImageView imageView = dialog.findViewById(R.id.imageView);
         imageView.setMaxZoom(5);
+        GalleryUtils.roundViewCorners(imageView, 10 * context.getResources().getDisplayMetrics().density);
         imageView.setImageBitmap(Bitmap.createScaledBitmap(bitmap, bitmap.getWidth() * 8, bitmap.getHeight() * 8, false));
         Button btnOkWriteTag = dialog.findViewById(R.id.btnOkWriteTag);
         RadioButton rbEditTags = dialog.findViewById(R.id.rbEditTags);

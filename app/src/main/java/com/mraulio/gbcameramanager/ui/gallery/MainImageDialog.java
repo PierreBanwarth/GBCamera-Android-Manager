@@ -229,6 +229,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             LinearLayout mainLayout = editorView.findViewById(R.id.main_image_layout);
             mainLayout.setOnClickListener(null);//So the fast image change doesn't happen when missclicking buttons inside the actual dialog
             imageView = inlinePreview == null ? editorView.findViewById(R.id.image_view) : inlinePreview;
+            if (inlinePreview == null)
+                GalleryUtils.roundViewCorners(imageView, 10 * context.getResources().getDisplayMetrics().density);
             printButton = editorView.findViewById(R.id.print_button);
             btnPaperize = editorView.findViewById(R.id.btn_paperize_collage);
 
@@ -781,6 +783,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     final Bitmap[] selectedImage = {Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode())};
                     // Create custom dialog
                     ImageView imageView = dialog.findViewById(R.id.image_view);
+                    GalleryUtils.roundViewCorners(imageView, 10 * context.getResources().getDisplayMetrics().density);
                     LinearLayout layoutSelected = dialog.findViewById(R.id.ly_selected_images);
                     layoutSelected.setVisibility(VISIBLE);
                     List<Bitmap> selectedBitmaps = new ArrayList<>();

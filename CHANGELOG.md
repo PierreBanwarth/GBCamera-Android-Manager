@@ -17,6 +17,7 @@
 - Destructive confirmations show their confirm button in red: every delete confirmation (gallery photos/media, multi-image delete, extra gallery, frames, palettes, SAV manager) applies a theme overlay that paints the confirm button with the Material error color, so "Delete" reads as destructive while every other dialog keeps its default buttons.
 - The Settings export section matches the export dialog now: the PNG/TXT radio buttons became the same segmented Material buttons labelled PNG / TXT (the PNG size spinner enables only on PNG, as before).
 - The mini-image strips (multi-image share dialog and image editor) now show rounded thumbnails: the small copies of the selected images get 10 dp rounded corners, and the colored highlight behind the current or favourite thumbnail (teal selection, star/favourite) is rounded to the same pill, instead of sharp square tiles.
+- The large preview photo in the image dialogs is rounded too: the single-image editor, the multi-image editor and the zoomable single-image tag dialog show the big photo with 10 dp rounded corners (the favourite/star highlight behind it becomes a rounded card), matching the rounded gallery tiles and mini strips. The inline editor over the fullscreen viewer keeps its preview untouched.
 
 ## v1.8.0 - 2026-12-15
 
