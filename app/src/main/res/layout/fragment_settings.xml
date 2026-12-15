@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -25,26 +26,30 @@
                 android:layout_marginStart="@dimen/page_padding_horizontal"
                 android:text="@string/settings_section_export" />
 
-            <RadioGroup
-                android:id="@+id/rbGroup"
+            <com.google.android.material.button.MaterialButtonToggleGroup
+                android:id="@+id/tgExportFormat"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginHorizontal="@dimen/page_padding_horizontal"
-                android:orientation="vertical">
+                app:singleSelection="true"
+                app:selectionRequired="true">
 
-                <RadioButton
-                    android:id="@+id/rbTxt"
-                    android:layout_width="wrap_content"
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnTxt"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="@string/export_txt" />
+                    android:layout_weight="1"
+                    android:text="@string/export_format_txt" />
 
-                <RadioButton
-                    android:id="@+id/rbPng"
-                    android:layout_width="wrap_content"
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/btnPng"
+                    style="?attr/materialButtonOutlinedStyle"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:text="@string/export_png" />
-
-            </RadioGroup>
+                    android:layout_weight="1"
+                    android:text="@string/export_format_png" />
+            </com.google.android.material.button.MaterialButtonToggleGroup>
 
             <LinearLayout
                 android:layout_width="wrap_content"

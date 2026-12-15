@@ -15,6 +15,7 @@
 - The photo capture also gives a short haptic click on the shutter (through the system haptic feedback, so it respects the phone's touch settings).
 - The gallery session separators are now labels between two fading rules (the date groups read like "——— 15 déc. ———") instead of a bare centered line of text.
 - Destructive confirmations show their confirm button in red: every delete confirmation (gallery photos/media, multi-image delete, extra gallery, frames, palettes, SAV manager) applies a theme overlay that paints the confirm button with the Material error color, so "Delete" reads as destructive while every other dialog keeps its default buttons.
+- The Settings export section matches the export dialog now: the PNG/TXT radio buttons became the same segmented Material buttons labelled PNG / TXT (the PNG size spinner enables only on PNG, as before).
 
 ## v1.8.0 - 2026-12-15
 

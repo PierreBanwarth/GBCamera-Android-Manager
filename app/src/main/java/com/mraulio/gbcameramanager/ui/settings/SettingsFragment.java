@@ -29,8 +29,9 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.CompoundButton;
 import android.widget.EditText;
-import android.widget.RadioButton;
 import android.widget.Spinner;
+
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import android.widget.TextView;
 
 import androidx.activity.result.ActivityResultLauncher;
@@ -111,8 +112,16 @@ public class SettingsFragment extends Fragment {
         Spinner spinnerImages = view.findViewById(R.id.spImagesPage);
         Spinner spinnerLanguage = view.findViewById(R.id.spLanguage);
         Spinner spinnerLocale = view.findViewById(R.id.sp_locale_date);
-        RadioButton rbPng = view.findViewById(R.id.rbPng);
-        RadioButton rbTxt = view.findViewById(R.id.rbTxt);
+        MaterialButtonToggleGroup tgExportFormat = view.findViewById(R.id.tgExportFormat);
+        tgExportFormat.check(StaticValues.exportPng ? R.id.btnPng : R.id.btnTxt);
+        tgExportFormat.addOnButtonCheckedListener((group, checkedId, isChecked) -> {
+            if (!isChecked) return;
+            boolean exportPng = checkedId == R.id.btnPng;
+            StaticValues.exportPng = exportPng;
+            editor.putBoolean("export_as_png", exportPng);
+            editor.apply();
+            spinnerExport.setEnabled(exportPng);
+        });
         CheckBox cbPrint = view.findViewById(R.id.cbPrint);
         CheckBox cbPaperize = view.findViewById(R.id.cbPaperize);
         CheckBox cbMagicCheck = view.findViewById(R.id.cbMagic);
@@ -230,13 +239,7 @@ public class SettingsFragment extends Fragment {
             }
         });
 
-        if (StaticValues.exportPng) {
-            rbPng.setChecked(true);
-            spinnerExport.setEnabled(true);
-        } else {
-            rbTxt.setChecked(true);
-            spinnerExport.setEnabled(false);
-        }
+
 
         cbMagicCheck.setChecked(StaticValues.magicCheck);
         cbMagicCheck.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {
@@ -285,24 +288,7 @@ public class SettingsFragment extends Fragment {
             }
         });
 
-        rbPng.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                StaticValues.exportPng = true;
-                editor.putBoolean("export_as_png", true);
-                editor.apply();
-                spinnerExport.setEnabled(true);
-            }
-        });
-        rbTxt.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                StaticValues.exportPng = false;
-                editor.putBoolean("export_as_png", false);
-                editor.apply();
-                spinnerExport.setEnabled(false);
-            }
-        });
+
 
         List<Integer> sizesInteger = new ArrayList<>();
         sizesInteger.add(1);
