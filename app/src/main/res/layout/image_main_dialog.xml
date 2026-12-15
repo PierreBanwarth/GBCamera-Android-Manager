@@ -47,6 +47,7 @@
             android:layout_weight="1"
             android:drawableTint="@color/white"
             android:gravity="center_horizontal"
+            android:stateListAnimator="@animator/live_shutter_press"
             app:icon="@drawable/ic_print"
             android:visibility="gone"
             app:iconGravity="textStart"
@@ -58,6 +59,7 @@
             android:layout_height="wrap_content"
             android:layout_marginHorizontal="5dp"
             android:layout_weight="1"
+            android:stateListAnimator="@animator/live_shutter_press"
             android:visibility="gone"
             app:icon="@drawable/ic_rotate"
             app:iconGravity="textStart" />
@@ -78,6 +80,7 @@
             android:layout_marginHorizontal="3dp"
             android:layout_weight="1"
             android:backgroundTint="@color/save_color"
+            android:stateListAnimator="@animator/live_shutter_press"
             app:icon="@drawable/ic_download"
             app:iconGravity="textStart"
             app:iconPadding="0dp" />
@@ -89,6 +92,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="center_horizontal"
             android:layout_weight="1"
+            android:stateListAnimator="@animator/live_shutter_press"
             app:icon="@drawable/ic_share"
             app:iconGravity="textStart"
             app:iconPadding="0dp" />
@@ -112,6 +116,7 @@
             android:autoSizeMinTextSize="3sp"
             android:autoSizeTextType="uniform"
             android:maxLines="1"
+            android:stateListAnimator="@animator/live_shutter_press"
             android:text="@string/paperize_button"
             android:textSize="10dp"
             android:visibility="gone" />
@@ -140,6 +145,7 @@
             android:autoSizeMinTextSize="3sp"
             android:autoSizeTextType="uniform"
             android:maxLines="1"
+            android:stateListAnimator="@animator/live_shutter_press"
             android:text="@string/btn_show_frames"
             android:textSize="10dp" />
     </LinearLayout>

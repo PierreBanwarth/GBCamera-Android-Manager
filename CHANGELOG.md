@@ -19,6 +19,7 @@
 - The mini-image strips (multi-image share dialog and image editor) now show rounded thumbnails: the small copies of the selected images get 10 dp rounded corners, and the colored highlight behind the current or favourite thumbnail (teal selection, star/favourite) is rounded to the same pill, instead of sharp square tiles.
 - The large preview photo in the image dialogs is rounded too: the single-image editor, the multi-image editor and the zoomable single-image tag dialog show the big photo with 10 dp rounded corners (the favourite/star highlight behind it becomes a rounded card), matching the rounded gallery tiles and mini strips. The inline editor over the fullscreen viewer keeps its preview untouched.
 - The mini-image strip background in the multi-image editor became a rounded pill: the light gray band behind the thumbnails has 10 dp rounded corners now, instead of a square band edge to edge.
+- The image editor buttons (print, rotate, save, share, paperize, palette/frame) now sink to 88% while pressed and spring back on release, the same press feedback as the live view controls.
 
 ## v1.8.0 - 2026-12-15
 
