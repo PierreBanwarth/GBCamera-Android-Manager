@@ -2,18 +2,30 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@android:color/transparent"
     android:gravity="center_vertical"
-    android:orientation="vertical"
-    android:background="@android:color/transparent">
+    android:orientation="horizontal">
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1"
+        android:background="@drawable/gallery_header_rule_left" />
 
     <TextView
         android:id="@+id/gallerySessionTitle"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginHorizontal="12dp"
         android:ellipsize="end"
-        android:gravity="center"
+        android:fontFamily="sans-serif-medium"
         android:maxLines="1"
         android:textColor="@android:color/white"
-        android:textSize="13sp"
-        android:fontFamily="sans-serif-medium" />
+        android:textSize="13sp" />
+
+    <View
+        android:layout_width="0dp"
+        android:layout_height="1dp"
+        android:layout_weight="1"
+        android:background="@drawable/gallery_header_rule_right" />
 </LinearLayout>
