@@ -131,7 +131,6 @@ import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigInteger;
 import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -2200,36 +2199,19 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
     private boolean connect() {
         manager = (UsbManager) getActivity().getSystemService(Context.USB_SERVICE);
-        List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
-        if (availableDrivers.isEmpty()) {
-            Toast.makeText(getContext(), R.string.gbx_firmware_identification_failed, Toast.LENGTH_SHORT).show();
-            return false;
-        }
-        // Open a connection to the first available driver.
-        UsbSerialDriver driver = availableDrivers.get(0);
-        connection = manager.openDevice(driver.getDevice());
-        if (connection == null) {
-            return false;
-        }
-
-        port = driver.getPorts().get(0); // Most devices have just one port (port 0)
-        try {
-            if (port.isOpen()) port.close();
-            port.open(connection);
-            port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-
-        } catch (Exception e) {
-            tv.append(e.toString());
-            Toast.makeText(getContext(), "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
-            try { if (port.isOpen()) port.close(); } catch (Exception ignored) {}
-            try { connection.close(); } catch (Exception ignored) {}
+        SerialConnectHelper.OpenedPort opened =
+                SerialConnectHelper.openFirstSerialPort(getActivity(), tv, this);
+        if (opened.outcome == SerialConnectHelper.OpenedPort.OPEN_FAILED) {
+            connection = null;
+        } else if (opened.outcome == SerialConnectHelper.OpenedPort.PORT_ERROR) {
             port = null;
             connection = null;
             usbIoManager = null;
-            return false;
         }
-
-        usbIoManager = new SerialInputOutputManager(port, this);
+        if (opened.outcome != SerialConnectHelper.OpenedPort.OK) return false;
+        port = opened.port;
+        connection = opened.connection;
+        usbIoManager = opened.ioManager;
         return true;
     }
 
@@ -2275,16 +2257,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
     @Override
     public void onNewData(byte[] data) {
-        BigInteger bigInt = new BigInteger(1, data);
-        String hexString = bigInt.toString(16);
-        // Make sure the string is of pair length
-        if (hexString.length() % 2 != 0) {
-            hexString = "0" + hexString;
-        }
-        // Format the string in 2 chars blocks
-        hexString = String.format("%0" + (hexString.length() + hexString.length() % 2) + "X", new BigInteger(hexString, 16));
-        hexString = hexString.replaceAll("..", "$0 ");//To separate with spaces every hex byte
-        String finalHexString = hexString;
+        String finalHexString = SerialConnectHelper.toSpacedHexString(data);
         Activity activity = getActivity();
         if (!isAdded() || activity == null || tvResponseBytes == null) return;
         activity.runOnUiThread(() -> {

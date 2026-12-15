@@ -76,7 +76,6 @@ import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
 import java.io.IOException;
-import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
@@ -1452,36 +1451,19 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
 
     private boolean connect() {
         manager = (UsbManager) activity.getSystemService(Context.USB_SERVICE);
-        List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
-        if (availableDrivers.isEmpty()) {
-            Toast.makeText(context, R.string.gbx_firmware_identification_failed, Toast.LENGTH_SHORT).show();
-            return false;
-        }
-        // Open a connection to the first available driver.
-        UsbSerialDriver driver = availableDrivers.get(0);
-        connection = manager.openDevice(driver.getDevice());
-        if (connection == null) {
-            return false;
-        }
-
-        port = driver.getPorts().get(0); // Most devices have just one port (port 0)
-        try {
-            if (port.isOpen()) port.close();
-            port.open(connection);
-            port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
-
-        } catch (Exception e) {
-            tv.append(e.toString());
-            Toast.makeText(context, "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
-            try { if (port.isOpen()) port.close(); } catch (Exception ignored) {}
-            try { connection.close(); } catch (Exception ignored) {}
+        SerialConnectHelper.OpenedPort opened =
+                SerialConnectHelper.openFirstSerialPort(activity, tv, this);
+        if (opened.outcome == SerialConnectHelper.OpenedPort.OPEN_FAILED) {
+            connection = null;
+        } else if (opened.outcome == SerialConnectHelper.OpenedPort.PORT_ERROR) {
             port = null;
             connection = null;
             usbIoManager = null;
-            return false;
         }
-
-        usbIoManager = new SerialInputOutputManager(port, this);
+        if (opened.outcome != SerialConnectHelper.OpenedPort.OK) return false;
+        port = opened.port;
+        connection = opened.connection;
+        usbIoManager = opened.ioManager;
         return true;
     }
 
@@ -1599,75 +1581,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     }
 
     private void showExportOptionsDialog(List<GbcImage> images, boolean crop, boolean share) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(context);
-        View exportView = activity.getLayoutInflater().inflate(R.layout.dialog_export_options, null);
-        builder.setView(exportView);
-        builder.setTitle(share ? R.string.export_dialog_title_share : R.string.export_dialog_title_save);
-        builder.setNegativeButton(R.string.cancel, null);
-
-        RadioButton rbExportPng = exportView.findViewById(R.id.rbExportPng);
-        RadioButton rbExportTxt = exportView.findViewById(R.id.rbExportTxt);
-        CheckBox cbExportMetadata = exportView.findViewById(R.id.cbExportMetadataDialog);
-        CheckBox cbExportSquare = exportView.findViewById(R.id.cbExportSquareDialog);
-        TextView tvExportSizePrompt = exportView.findViewById(R.id.tvExportSizePrompt);
-
-        rbExportPng.setChecked(StaticValues.exportPng);
-        rbExportTxt.setChecked(!StaticValues.exportPng);
-        cbExportMetadata.setChecked(StaticValues.exportMetadata);
-        cbExportSquare.setChecked(StaticValues.exportSquare);
-
-        Runnable updatePngControls = new Runnable() {
-            @Override
-            public void run() {
-                boolean exportPng = rbExportPng.isChecked();
-                cbExportMetadata.setEnabled(exportPng);
-                cbExportSquare.setEnabled(exportPng);
-                tvExportSizePrompt.setEnabled(exportPng);
-            }
-        };
-        rbExportPng.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                updatePngControls.run();
-            }
-        });
-        rbExportTxt.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                updatePngControls.run();
-            }
-        });
-        updatePngControls.run();
-
-        AlertDialog exportDialog = builder.create();
-
-        int[] buttonIds = new int[]{
-                R.id.btnExport1x, R.id.btnExport2x, R.id.btnExport3x, R.id.btnExport4x, R.id.btnExport5x,
-                R.id.btnExport6x, R.id.btnExport7x, R.id.btnExport8x, R.id.btnExport9x, R.id.btnExport10x
-        };
-
-        for (int i = 0; i < buttonIds.length; i++) {
-            Button sizeButton = exportView.findViewById(buttonIds[i]);
-            final int exportSize = i + 1;
-            sizeButton.setOnClickListener(new View.OnClickListener() {
-                @Override
-                public void onClick(View v) {
-                    GalleryUtils.ExportOptions options = new GalleryUtils.ExportOptions(
-                            rbExportPng.isChecked(),
-                            exportSize,
-                            cbExportSquare.isChecked(),
-                            cbExportMetadata.isChecked());
-                    if (share) {
-                        shareImage(images, context, crop, options);
-                    } else {
-                        saveImage(images, context, crop, options);
-                    }
-                    exportDialog.dismiss();
-                }
-            });
-        }
-
-        exportDialog.show();
+        // Delegates to the shared implementation in GalleryUtils
+        GalleryUtils.showExportOptionsDialog(activity, context, images, crop, share);
     }
 
     private void applyDialogTooltips(View printButton, View paperizeButton, View rotateButton, View cropButton,
@@ -1696,16 +1611,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
 
     @Override
     public void onNewData(byte[] data) {
-        BigInteger bigInt = new BigInteger(1, data);
-        String hexString = bigInt.toString(16);
-        // Make sure the string is of pair length
-        if (hexString.length() % 2 != 0) {
-            hexString = "0" + hexString;
-        }
-        // Format the string in 2 chars blocks
-        hexString = String.format("%0" + (hexString.length() + hexString.length() % 2) + "X", new BigInteger(hexString, 16));
-        hexString = hexString.replaceAll("..", "$0 ");//To separate with spaces every hex byte
-        String finalHexString = hexString;
+        String finalHexString = SerialConnectHelper.toSpacedHexString(data);
         Activity currentActivity = activity;
         TextView responseView = tvResponseBytes;
         if (currentActivity == null || currentActivity.isFinishing() || currentActivity.isDestroyed()

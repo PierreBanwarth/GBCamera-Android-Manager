@@ -48,7 +48,6 @@ import java.util.LinkedHashMap;
 public class TransformImage {
 
     Bitmap originalBitmap;
-    Bitmap prevBitmap;
     GbcImage gbcImage;
     Context context;
     Bitmap croppedBitmap;
@@ -122,12 +121,20 @@ public class TransformImage {
             }
         });
 
-        sbContrast.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+        //Re-applies contrast, brightness and the current rotation to the preview
+        final Runnable updateCropPreview = new Runnable() {
             @Override
-            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+            public void run() {
                 Bitmap adjustedBitmap = changeContrast(originalBitmapCopy, sbContrast.getProgress() - 100);
                 adjustedBitmap = changeBrightness(adjustedBitmap, sbBrightness.getProgress() - 255);
                 cropImageView.setImageBitmap(adjustedBitmap);
+            }
+        };
+
+        sbContrast.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                updateCropPreview.run();
             }
 
             @Override
@@ -141,9 +148,7 @@ public class TransformImage {
         sbBrightness.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                Bitmap adjustedBitmap = changeContrast(originalBitmapCopy, sbContrast.getProgress() - 100);
-                adjustedBitmap = changeBrightness(adjustedBitmap, sbBrightness.getProgress() - 255);
-                cropImageView.setImageBitmap(adjustedBitmap);
+                updateCropPreview.run();
             }
 
             @Override
@@ -161,9 +166,7 @@ public class TransformImage {
                 Matrix matrix = new Matrix();
                 matrix.postRotate(sbRotate.getProgress());
                 originalBitmapCopy = Bitmap.createBitmap(originalBitmap, 0, 0, originalBitmap.getWidth(), originalBitmap.getHeight(), matrix, false);
-                Bitmap adjustedBitmap = changeContrast(originalBitmapCopy, sbContrast.getProgress() - 100);
-                adjustedBitmap = changeBrightness(adjustedBitmap, sbBrightness.getProgress() - 255);
-                cropImageView.setImageBitmap(adjustedBitmap);
+                updateCropPreview.run();
             }
 
             @Override
@@ -194,7 +197,6 @@ public class TransformImage {
             public void onClick(View view) {
                 if (convertedOnce[0]) {
                     finalListBitmaps.set(0, croppedBitmap);
-                    prevBitmap = finalListBitmaps.get(0);
                     byte[] hash;
                     try {
                         hash = MessageDigest.getInstance("SHA-256").digest(gbcImage.getImageBytes());
