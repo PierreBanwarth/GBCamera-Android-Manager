@@ -21,6 +21,7 @@
 - The mini-image strip background in the multi-image editor became a rounded pill: the light gray band behind the thumbnails has 10 dp rounded corners now, instead of a square band edge to edge.
 - The image editor buttons (print, rotate, save, share, paperize, palette/frame) now sink to 88% while pressed and spring back on release, the same press feedback as the live view controls.
 - The icon-only toggles of the image editor (crop, invert palette, keep frame) now show a translucent rounded pill behind the icon while active: their icons do not change with the state, so before this the toggles looked identical whether on or off.
+- The tag editor section selector became segmented buttons: the "Edit tags" / "Misc" radio buttons of the single- and multi-image tag dialogs are now a MaterialButtonToggleGroup with outlined buttons, matching the export dialog and Settings. The collapsible behavior is unchanged (tapping the active button still collapses its section).
 
 ## v1.8.0 - 2026-12-15
 

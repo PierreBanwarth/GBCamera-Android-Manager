@@ -44,11 +44,11 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.AutoCompleteTextView;
 import android.widget.Button;
+import com.google.android.material.button.MaterialButton;
 import com.google.android.material.chip.Chip;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.RadioButton;
 import android.widget.Spinner;
 import android.widget.TextView;
 
@@ -100,8 +100,8 @@ public class BigImageDialog {
         GalleryUtils.roundViewCorners(imageView, 10 * context.getResources().getDisplayMetrics().density);
         imageView.setImageBitmap(Bitmap.createScaledBitmap(bitmap, bitmap.getWidth() * 8, bitmap.getHeight() * 8, false));
         Button btnOkWriteTag = dialog.findViewById(R.id.btnOkWriteTag);
-        RadioButton rbEditTags = dialog.findViewById(R.id.rbEditTags);
-        RadioButton rbMisc = dialog.findViewById(R.id.rbMisc);
+        MaterialButton rbEditTags = dialog.findViewById(R.id.rbEditTags);
+        MaterialButton rbMisc = dialog.findViewById(R.id.rbMisc);
         Button btnUpdateImage = dialog.findViewById(R.id.btnUpdateImage);
 
         //EditText Image Name
@@ -392,8 +392,8 @@ public class BigImageDialog {
 
 
         Button btnOkWriteTag = dialog.findViewById(R.id.btnOkWriteTag);
-        RadioButton rbEditTags = dialog.findViewById(R.id.rbEditTags);
-        RadioButton rbMisc = dialog.findViewById(R.id.rbMisc);
+        MaterialButton rbEditTags = dialog.findViewById(R.id.rbEditTags);
+        MaterialButton rbMisc = dialog.findViewById(R.id.rbMisc);
         rbMisc.setVisibility(GONE);
         Button btnUpdateImage = dialog.findViewById(R.id.btnUpdateImage);
 
