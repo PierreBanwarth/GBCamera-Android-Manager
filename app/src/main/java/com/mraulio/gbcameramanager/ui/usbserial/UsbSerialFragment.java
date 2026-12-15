@@ -1154,10 +1154,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             stackColumnChildren(quickRow, spacing);
             moveView(quickRow, buttonsStack, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            // The shutter row stays horizontal in landscape: gallery,
+            // selfie and shutter aligned side by side, pinned to the bottom.
             shutterSpacerLeft.setVisibility(View.GONE);
             shutterSpacerRight.setVisibility(View.GONE);
-            shutterRow.setOrientation(LinearLayout.VERTICAL);
-            stackColumnChildren(shutterRow, spacing);
             moveView(shutterRow, shutterSlot, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             moveView(carousel, previewFrame, new FrameLayout.LayoutParams(
