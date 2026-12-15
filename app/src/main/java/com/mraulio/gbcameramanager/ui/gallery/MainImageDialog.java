@@ -165,8 +165,32 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             public void onDismiss(DialogInterface dialog) {
                 sortPalettes();
                 if (onDismissCallback != null) onDismissCallback.run();
+                releaseStaticViewReferences();
             }
         });
+    }
+
+    /**
+     * Clears the static dialog-view references. Every one of them is
+     * re-assigned (findViewById / new adapter) inside {@code showImageDialog}
+     * before the dialog can be used again, so without this the whole
+     * dismissed view tree, its adapters and the selected-image bitmap stayed
+     * reachable until the next image dialog opened. The statics that carry
+     * state between openings (frame and palette indexes, keepFrame, position,
+     * page) are deliberately kept.
+     */
+    private static void releaseStaticViewReferences() {
+        imageView = null;
+        gridViewPalette = null;
+        gridViewFrames = null;
+        cbFrameKeep = null;
+        cbInvert = null;
+        spFrameGroupsImage = null;
+        paletteFrameSelButton = null;
+        adapterPalette = null;
+        frameAdapter[0] = null;
+        selectedImage[0] = null;
+        gbcImage = null;
     }
 
     void setOnDismissCallback(Runnable callback) {
@@ -1284,6 +1308,12 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     }
 
     public static void fastImageChange() {
+
+        // The image dialog was dismissed while an update task was still
+        // running: its views were released, there is nothing to refresh.
+        if (imageView == null) {
+            return;
+        }
 
         if (currentPage != lastPage) {
             globalImageIndex[0] = position + (currentPage * itemsPerPage);
