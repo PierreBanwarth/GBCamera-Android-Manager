@@ -3,6 +3,9 @@ package com.mraulio.gbcameramanager.ui.gallery;
 import android.content.Context;
 import android.graphics.Bitmap;
 
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
+
 import com.mraulio.gbcameramanager.model.GbcImage;
 
 import java.util.List;
@@ -12,6 +15,7 @@ import java.util.List;
  * camera viewfinder to show a thumbnail of the last capture. The selection
  * mirrors what the gallery viewer opens for the same media.
  */
+@OptIn(markerClass = UnstableApi.class)
 public final class LatestMedia {
     private final GbcImage photo;
     private final LiveVideoLibrary.Video video;

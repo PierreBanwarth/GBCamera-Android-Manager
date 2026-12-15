@@ -263,7 +263,7 @@ public class PaperUtils {
                                 .setOnColorSelectedListener(new OnColorSelectedListener() {
                                     @Override
                                     public void onColorSelected(int selectedColor) {
-                                        Utils.toast(context, context.getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase());
+                                        Utils.toast(context, context.getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase(Locale.ROOT));
                                     }
                                 })
                                 .setPositiveButton("ok", new ColorPickerClickListener() {

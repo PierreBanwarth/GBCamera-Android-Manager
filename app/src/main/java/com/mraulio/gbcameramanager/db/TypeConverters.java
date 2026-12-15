@@ -16,6 +16,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 
 public class TypeConverters {
     private static final String FORMAT = "yyyy-MM-dd HH:mm:ss:SSS";
@@ -51,7 +52,7 @@ public class TypeConverters {
     @TypeConverter
     public static Date toDate(String dateString) {
         try {
-            SimpleDateFormat format = new SimpleDateFormat(FORMAT);
+            SimpleDateFormat format = new SimpleDateFormat(FORMAT, Locale.US);
             return format.parse(dateString);
         } catch (ParseException e) {
             return null;
@@ -60,7 +61,7 @@ public class TypeConverters {
 
     @TypeConverter
     public static String fromDate(Date date) {
-        SimpleDateFormat format = new SimpleDateFormat(FORMAT);
+        SimpleDateFormat format = new SimpleDateFormat(FORMAT, Locale.US);
         return format.format(date);
     }
 

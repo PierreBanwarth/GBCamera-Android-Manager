@@ -393,7 +393,7 @@ public class GalleryUtils {
         txtBuilder.append("{\"command\":\"INIT\"}\n" +
                 "{\"command\":\"DATA\",\"compressed\":0,\"more\":1}\n");
         String txt = Utils.bytesToHex(Utils.encodeImage(image, "bw"));
-        txt = addSpacesAndNewLines(txt).toUpperCase();
+        txt = addSpacesAndNewLines(txt).toUpperCase(Locale.getDefault());
         txtBuilder.append(txt);
         txtBuilder.append("\n{\"command\":\"DATA\",\"compressed\":0,\"more\":0}\n" +
                 "{\"command\":\"PRNT\",\"sheets\":1,\"margin_upper\":1,\"margin_lower\":3,\"pallet\":228,\"density\":64 }");
@@ -412,7 +412,7 @@ public class GalleryUtils {
             stringBuilder.append("Frame: " + hashFrames.get(gbcImage.getFrameId()).getFrameName() + " (" + gbcImage.getFrameId() + ")\n");
         }
 
-        SimpleDateFormat sdf = new SimpleDateFormat(dateLocale + " HH:mm:ss:SSS");
+        SimpleDateFormat sdf = new SimpleDateFormat(dateLocale + " HH:mm:ss:SSS", Locale.US);
         stringBuilder.append("Creation date: " + sdf.format(gbcImage.getCreationDate()) + "\n");
 
         if (lhm != null) {

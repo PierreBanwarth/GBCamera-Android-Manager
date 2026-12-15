@@ -36,6 +36,7 @@ import com.mraulio.gbcameramanager.utils.Utils;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 @UnstableApi
 public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
@@ -168,7 +169,7 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
             } else {
                 loc = "MM/dd/yyyy";
             }
-            SimpleDateFormat sdf = new SimpleDateFormat(loc + " HH:mm:ss");
+            SimpleDateFormat sdf = new SimpleDateFormat(loc + " HH:mm:ss", Locale.US);
             holder.txtDate.setText(sdf.format(data.get(position).getCreationDate()));
         } else {
             holder.txtTitle.setVisibility(GONE);

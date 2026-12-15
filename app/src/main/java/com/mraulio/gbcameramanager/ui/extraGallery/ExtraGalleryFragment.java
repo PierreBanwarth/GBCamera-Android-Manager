@@ -446,7 +446,7 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         File[] files = directory.listFiles();
         if (files != null) {
             for (File file : files) {
-                if (file.isFile() && (file.getName().toLowerCase().endsWith(".png") || file.getName().toLowerCase().endsWith(".gif"))) {
+                if (file.isFile() && (file.getName().toLowerCase(Locale.ROOT).endsWith(".png") || file.getName().toLowerCase(Locale.ROOT).endsWith(".gif"))) {
                     boolean addFile = false;
                     if (swHdr.isChecked() && file.getName().startsWith("HDR")) {
                         addFile = true;
@@ -906,7 +906,7 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
     }
 
     private boolean isGif(File file) {
-        return file.getName().toLowerCase().endsWith(".gif");
+        return file.getName().toLowerCase(Locale.ROOT).endsWith(".gif");
     }
 
     private boolean isPaper(File file) {

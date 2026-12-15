@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 
 @UnstableApi
 public class DuplicateDialog {
@@ -152,7 +153,7 @@ public class DuplicateDialog {
                             String lastNumbersString = duplicatedHash.substring(duplicatedHash.length() - 5);
                             int lastNumbers = Integer.parseInt(lastNumbersString, 10);//Base 10 to keep left 0
                             int sum = lastNumbers + aux++;
-                            duplicatedHash = duplicatedHash.replace(lastNumbersString, String.format("%05d", sum));
+                            duplicatedHash = duplicatedHash.replace(lastNumbersString, String.format(Locale.ROOT, "%05d", sum));
                         }
                     } while (alreadyIncluded);
 

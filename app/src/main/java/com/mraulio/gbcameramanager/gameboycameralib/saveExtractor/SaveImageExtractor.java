@@ -36,6 +36,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -164,9 +165,9 @@ public class SaveImageExtractor implements Extractor {
                                 //Use the 4 different jp frames, 01, 02, 07 and 09
                                 //Rest of the frames are from the int group, if it exists
                                 if (frameNumber == 1 || frameNumber == 2 || frameNumber == 7 || frameNumber == 9) {
-                                    frameId = jpId + String.format("%02d", frameNumber);
+                                    frameId = jpId + String.format(Locale.ROOT, "%02d", frameNumber);
                                 } else {
-                                    frameId = intId + String.format("%02d", frameNumber);
+                                    frameId = intId + String.format(Locale.ROOT, "%02d", frameNumber);
                                 }
                                 if (!hashFrames.containsKey(frameId)) {
                                     frameId = StaticValues.defaultFrameId;//If the group exists but the frame doesn't
@@ -176,7 +177,7 @@ public class SaveImageExtractor implements Extractor {
                         case INT:
                             //Use the int frame group
                             if (frameGroupsNames.containsKey(intId)) {
-                                frameId = intId + String.format("%02d", frameNumber);
+                                frameId = intId + String.format(Locale.ROOT, "%02d", frameNumber);
                             }
                             if (!hashFrames.containsKey(frameId)) {
                                 frameId = StaticValues.defaultFrameId;//If the group exists but the frame doesn't
@@ -185,7 +186,7 @@ public class SaveImageExtractor implements Extractor {
                         case HK:
                             if (frameGroupsNames.containsKey(hkId)) {
 
-                                frameId = hkId + String.format("%02d", frameNumber);
+                                frameId = hkId + String.format(Locale.ROOT, "%02d", frameNumber);
                                 if (!hashFrames.containsKey(frameId)) {
                                     frameId = StaticValues.defaultFrameId;//If the group exists but the frame doesn't
                                 }
@@ -325,7 +326,7 @@ public class SaveImageExtractor implements Extractor {
                         //I get the index in the sorted array where the "real" index from the vector is stored
                         for (int b = 0; b < noFFarray.length; b++) {
                             if (noFFarray[b] == photosPositions[j]) {
-                                String formattedIndex = String.format("%02d", (b + 1));
+                                String formattedIndex = String.format(Locale.ROOT, "%02d", (b + 1));
                                 String gbcImageName = fileName + " " + formattedIndex;
                                 GbcImage gbcImage = new GbcImage();
 

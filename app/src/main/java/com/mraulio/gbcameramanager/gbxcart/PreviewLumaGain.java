@@ -1,5 +1,8 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
+
 /**
  * Brightness-only preview smoothing: keeps a slow reference of the frame mean
  * luma and scales the palette colors so each displayed frame drifts toward
@@ -7,6 +10,7 @@ package com.mraulio.gbcameramanager.gbxcart;
  * different captures (no ghosting, the spatial pattern is always the current
  * frame's). Instances belong to the preview worker.
  */
+@OptIn(markerClass = UnstableApi.class)
 final class PreviewLumaGain {
     /** Reference time constant in microseconds. */
     static final long REFERENCE_TAU_US = 1_500_000;

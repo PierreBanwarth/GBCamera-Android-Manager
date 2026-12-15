@@ -19,6 +19,8 @@ import android.util.Log;
 import android.util.Size;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
 
@@ -59,6 +61,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * {@code adb shell run-as com.mraulio.gbcameramanager}. Logging never blocks the
  * capture loops: rows are handed to a single-thread executor.</p>
  */
+@OptIn(markerClass = UnstableApi.class)
 public final class SensorCalibration {
 
     private static final String TAG = "SensorCalibration";

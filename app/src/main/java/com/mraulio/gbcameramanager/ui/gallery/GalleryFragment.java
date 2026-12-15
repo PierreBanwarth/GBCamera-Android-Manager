@@ -1050,7 +1050,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                             .wheelType(ColorPickerView.WHEEL_TYPE.CIRCLE)
                             .density(12)
                             .showAlphaSlider(false)
-                            .setOnColorSelectedListener(selectedColor -> Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase()))
+                            .setOnColorSelectedListener(selectedColor -> Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase(Locale.ROOT)))
                             .setPositiveButton("OK", new ColorPickerClickListener() {
                                 @Override
                                 public void onClick(DialogInterface dialog, int selectedColor, Integer[] allColors) {
@@ -1535,7 +1535,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         try {
                             JSONObject stateObject = new JSONObject();
                             JSONArray imagesArray = new JSONArray();
-                            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss:SSS");
+                            SimpleDateFormat sdf = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss:SSS", Locale.US);
                             for (int i = 0; i < selectedImages.size(); i++) {
                                 GbcImage gbcImage = filteredGbcImages.get(selectedImages.get(i));
                                 JSONObject imageObject = new JSONObject();

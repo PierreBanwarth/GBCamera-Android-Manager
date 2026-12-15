@@ -1,5 +1,8 @@
 package com.mraulio.gbcameramanager.gbxcart;
 
+import androidx.annotation.OptIn;
+import androidx.media3.common.util.UnstableApi;
+
 /**
  * Converts phone-camera luminance into the raw Game Boy Camera sensor frame
  * format consumed by {@code GBxCartCommands.decodeLiveCameraFrame}: 128x112
@@ -12,6 +15,7 @@ package com.mraulio.gbcameramanager.gbxcart;
  * 0xA001), so the dither pattern, contrast and exposure chosen in the live
  * camera UI affect the simulated image exactly as they would the hardware.
  */
+@OptIn(markerClass = UnstableApi.class)
 public final class GbCameraFrameEncoder {
 
     public static final int WIDTH = 128;

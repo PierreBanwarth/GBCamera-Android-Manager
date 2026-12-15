@@ -5,6 +5,7 @@ import static com.mraulio.gbcameramanager.utils.HomebrewRomValues.*;
 
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.Locale;
 
 public class HomebrewRomsMetaParser {
 
@@ -23,7 +24,7 @@ public class HomebrewRomsMetaParser {
         float timeMs = ((exposureTimeMultiplierHigh * exposureHigh) +
                 (exposureTimeMultiplierLow * exposureLow)) * (cpuFast ? 0.5f : 1.0f);
 
-        return timeMs < 10 ? String.format("%.1fms", timeMs) : String.format("%.0fms", Math.floor(timeMs));
+        return timeMs < 10 ? String.format(Locale.ROOT, "%.1fms", timeMs) : String.format(Locale.ROOT, "%.0fms", Math.floor(timeMs));
     }
 
     private static String getCaptureMode(int captureMode) {

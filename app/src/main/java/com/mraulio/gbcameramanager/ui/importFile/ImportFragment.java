@@ -896,7 +896,7 @@ public class ImportFragment extends Fragment {
     private void readFileData(Uri uri) {
 
         //I check the extension of the file
-        if (fileName.toLowerCase().endsWith("sav")) {
+        if (fileName.toLowerCase(Locale.ROOT).endsWith("sav")) {
             ByteArrayOutputStream byteStream = null;
             fileType = FILE_TYPE.SAV;
 
@@ -923,7 +923,7 @@ public class ImportFragment extends Fragment {
             btnExtractFile.setVisibility(View.VISIBLE);
             spSaveType.setVisibility(View.VISIBLE);
 
-        } else if (fileName.toLowerCase().endsWith("gbc")) {
+        } else if (fileName.toLowerCase(Locale.ROOT).endsWith("gbc")) {
             ByteArrayOutputStream byteStream = null;
             fileType = FILE_TYPE.PHOTO_ROM;
 
@@ -949,7 +949,7 @@ public class ImportFragment extends Fragment {
             tvFileName.setText(getString(R.string.file_name) + fileName);
             btnExtractFile.setVisibility(View.VISIBLE);
             spSaveType.setVisibility(View.VISIBLE);
-        } else if (fileName.toLowerCase().endsWith("txt")) {
+        } else if (fileName.toLowerCase(Locale.ROOT).endsWith("txt")) {
             fileType = FILE_TYPE.TXT;
             try {
                 InputStream inputStream = getContext().getContentResolver().openInputStream(uri);
@@ -976,7 +976,7 @@ public class ImportFragment extends Fragment {
                 btnExtractFile.setVisibility(View.VISIBLE);
             } catch (Exception e) {
             }
-        } else if (fileName.toLowerCase().endsWith("json")) {
+        } else if (fileName.toLowerCase(Locale.ROOT).endsWith("json")) {
             fileType = FILE_TYPE.JSON;
 
             try {
@@ -1010,8 +1010,6 @@ public class ImportFragment extends Fragment {
             finalListImages.clear();
             finalListBitmaps.clear();
             try {
-                InputStream inputStream = getContext().getContentResolver().openInputStream(uri);
-
                 boolean showTransformButton = true;
 
                 importedBitmap = decodeSampledBitmap(uri);
@@ -1173,7 +1171,7 @@ public class ImportFragment extends Fragment {
 
         String[] validExtensions = {".jpg", ".jpeg", ".png", ".bmp"};
         for (String extension : validExtensions) {
-            if (fileName.toLowerCase().endsWith(extension)) {
+            if (fileName.toLowerCase(Locale.ROOT).endsWith(extension)) {
                 return true;
             }
         }
@@ -1221,7 +1219,7 @@ public class ImportFragment extends Fragment {
             imageData.setData(bytes);
 //            importedImageDatas.add(imageData);
             totalImages = index;
-            String formattedIndex = String.format("%02d", index++);
+            String formattedIndex = String.format(Locale.ROOT, "%02d", index++);
             gbcImage.setName(fileName + " " + formattedIndex);
             int height = (data.length() + 1) / 120;//To get the real height of the image
             ImageCodec imageCodec = new ImageCodec(160, height);

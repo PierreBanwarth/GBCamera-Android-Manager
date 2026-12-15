@@ -437,10 +437,10 @@ public class PalettesFragment extends Fragment {
         etPaletteId.setText(paletteId);
         etPaletteName.setText(paletteName);
 
-        et1.setText("#" + Integer.toHexString(palette[0]).substring(2).toUpperCase());
-        et2.setText("#" + Integer.toHexString(palette[1]).substring(2).toUpperCase());
-        et3.setText("#" + Integer.toHexString(palette[2]).substring(2).toUpperCase());
-        et4.setText("#" + Integer.toHexString(palette[3]).substring(2).toUpperCase());
+        et1.setText("#" + Integer.toHexString(palette[0]).substring(2).toUpperCase(Locale.ROOT));
+        et2.setText("#" + Integer.toHexString(palette[1]).substring(2).toUpperCase(Locale.ROOT));
+        et3.setText("#" + Integer.toHexString(palette[2]).substring(2).toUpperCase(Locale.ROOT));
+        et4.setText("#" + Integer.toHexString(palette[3]).substring(2).toUpperCase(Locale.ROOT));
 
         et1.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override
@@ -575,7 +575,7 @@ public class PalettesFragment extends Fragment {
                         .setOnColorSelectedListener(new OnColorSelectedListener() {
                             @Override
                             public void onColorSelected(int selectedColor) {
-                                Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase());
+                                Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase(Locale.ROOT));
                             }
                         })
                         .setPositiveButton("OK", new ColorPickerClickListener() {
@@ -590,7 +590,7 @@ public class PalettesFragment extends Fragment {
                                     e.printStackTrace();
                                 }
                                 lastPickedColor = selectedColor;
-                                et1.setText("#" + Integer.toHexString(palette[0]).substring(2).toUpperCase());
+                                et1.setText("#" + Integer.toHexString(palette[0]).substring(2).toUpperCase(Locale.ROOT));
                             }
                         })
                         .setNegativeButton(getString(R.string.cancel), new DialogInterface.OnClickListener() {
@@ -616,7 +616,7 @@ public class PalettesFragment extends Fragment {
                         .setOnColorSelectedListener(new OnColorSelectedListener() {
                             @Override
                             public void onColorSelected(int selectedColor) {
-                                Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase());
+                                Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase(Locale.ROOT));
                             }
                         })
                         .setPositiveButton("ok", new ColorPickerClickListener() {
@@ -631,7 +631,7 @@ public class PalettesFragment extends Fragment {
                                     e.printStackTrace();
                                 }
                                 lastPickedColor = selectedColor;
-                                et2.setText("#" + Integer.toHexString(palette[1]).substring(2).toUpperCase());
+                                et2.setText("#" + Integer.toHexString(palette[1]).substring(2).toUpperCase(Locale.ROOT));
 
                             }
                         })
@@ -659,7 +659,7 @@ public class PalettesFragment extends Fragment {
                         .setOnColorSelectedListener(new OnColorSelectedListener() {
                             @Override
                             public void onColorSelected(int selectedColor) {
-                                Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase());
+                                Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase(Locale.ROOT));
                             }
                         })
                         .setPositiveButton("OK", new ColorPickerClickListener() {
@@ -674,7 +674,7 @@ public class PalettesFragment extends Fragment {
                                     e.printStackTrace();
                                 }
                                 lastPickedColor = selectedColor;
-                                et3.setText("#" + Integer.toHexString(palette[2]).substring(2).toUpperCase());
+                                et3.setText("#" + Integer.toHexString(palette[2]).substring(2).toUpperCase(Locale.ROOT));
 
                             }
                         })
@@ -702,7 +702,7 @@ public class PalettesFragment extends Fragment {
                         .setOnColorSelectedListener(new OnColorSelectedListener() {
                             @Override
                             public void onColorSelected(int selectedColor) {
-                                Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase());
+                                Utils.toast(getContext(), getString(R.string.selected_color) + Integer.toHexString(selectedColor).substring(2).toUpperCase(Locale.ROOT));
                             }
                         })
                         .setPositiveButton("ok", new ColorPickerClickListener() {
@@ -717,7 +717,7 @@ public class PalettesFragment extends Fragment {
                                     e.printStackTrace();
                                 }
                                 lastPickedColor = selectedColor;
-                                et4.setText("#" + Integer.toHexString(palette[3]).substring(2).toUpperCase());
+                                et4.setText("#" + Integer.toHexString(palette[3]).substring(2).toUpperCase(Locale.ROOT));
 
                             }
                         })
@@ -786,7 +786,7 @@ public class PalettesFragment extends Fragment {
     }
 
     private void changePalettePreview(boolean prevImage, ImageView ivPalette, int[] palette) throws IOException {
-        int holderInt = new Integer(lastSeenGalleryImage);
+        int holderInt = lastSeenGalleryImage;
         if (prevImage) {
             if (lastSeenGalleryImage == 0) {
                 lastSeenGalleryImage = filteredGbcImages.size() - 1; //Goes to the last image on the gallery

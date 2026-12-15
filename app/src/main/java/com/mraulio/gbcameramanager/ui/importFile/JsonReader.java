@@ -36,6 +36,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.DataFormatException;
@@ -132,14 +133,14 @@ public class JsonReader {
                         if (!Utils.hashPalettes.containsKey(imageJson.getString("palette"))) {
                             gbcImage.setPaletteId("bw");
                         } else
-                            gbcImage.setPaletteId(imageJson.getString("palette").toLowerCase());//To get the palette from the json
+                            gbcImage.setPaletteId(imageJson.getString("palette").toLowerCase(Locale.ROOT));//To get the palette from the json
                     }
 
                     if (imageJson.has("framePalette")) {
                         if (!Utils.hashPalettes.containsKey(imageJson.getString("framePalette"))) {
                             gbcImage.setFramePaletteId("bw");
                         } else
-                            gbcImage.setFramePaletteId(imageJson.getString("framePalette").toLowerCase());//To get the palette from the json
+                            gbcImage.setFramePaletteId(imageJson.getString("framePalette").toLowerCase(Locale.ROOT));//To get the palette from the json
                     }
                     if (imageJson.has("rotation")) {
                         try {
@@ -153,11 +154,11 @@ public class JsonReader {
                     if (imageJson.has("frame")) {
                         String frameId = imageJson.getString("frame");
 
-                        gbcImage.setFrameId(frameId.toLowerCase());
+                        gbcImage.setFrameId(frameId.toLowerCase(Locale.ROOT));
                         if (frameId.equals("null")) {
                             gbcImage.setFrameId(null);
                         } else {
-                            gbcImage.setFrameId(frameId.toLowerCase());
+                            gbcImage.setFrameId(frameId.toLowerCase(Locale.ROOT));
                             if (!Utils.hashFrames.containsKey(frameId)) {
                                 gbcImage.setFrameId(StaticValues.defaultFrameId);
                             }
@@ -201,7 +202,7 @@ public class JsonReader {
 
                     //To set the Date
                     String dateFormat = "yyyy-MM-dd HH:mm:ss:SSS";
-                    SimpleDateFormat sdf = new SimpleDateFormat(dateFormat);
+                    SimpleDateFormat sdf = new SimpleDateFormat(dateFormat, Locale.US);
                     try {
                         Date creationDate = sdf.parse((String) imageJson.get("created"));
                         gbcImage.setCreationDate(creationDate);

@@ -188,7 +188,7 @@ public class BigImageDialog {
         } else {
             loc = "MM/dd/yyyy";
         }
-        SimpleDateFormat sdf = new SimpleDateFormat(loc + " HH:mm:ss");
+        SimpleDateFormat sdf = new SimpleDateFormat(loc + " HH:mm:ss", Locale.US);
 
         LinkedHashMap lhm = filteredGbcImages.get(globalImageIndex).getImageMetadata();
         stringBuilder.append(sdf.format(filteredGbcImages.get(globalImageIndex).getCreationDate()) + "\n");
