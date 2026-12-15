@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- The phone-camera live view (the simulated Game Boy Camera source used when no reader is connected) rendered as a negative: the simulated frames encoded brightness with the tone polarity inverted relative to the Game Boy convention (tone 0 = white) that the preview, the gallery and every other consumer use. The encoder now emits the Game Boy convention, so the live preview and the photos saved from that mode display correctly. (Bug present since the simulated source was introduced in v1.8.0; spotted by the owner on device.)
+
 ### Changed
 - Redesigned the image share/export dialog: the PNG/TXT radio buttons became two segmented Material buttons labelled with the bare format names (PNG / TXT), and the ten export-size buttons (whose "10x" pill overflowed its bubble and broke the row alignment) became Material chips that size themselves to their content and flow across lines — no overflow in any locale or density. Tapping a size still exports immediately. The dialog title and size prompt were also translated (they previously stayed in English in every language: French, Spanish, German, Catalan, Brazilian Portuguese now have them).
 - The loading overlay (gallery page loads, exports, paperize) is now a floating rounded Material 3 card: a circular progress indicator and the message sit on a `colorSurface` pill (28 dp corners, elevation) instead of a bare spinner and text on a fully transparent window, so the message stays readable over any content and follows the day/night theme.

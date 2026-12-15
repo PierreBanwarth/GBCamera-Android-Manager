@@ -105,6 +105,12 @@ public final class GbCameraFrameEncoder {
                 }
                 if (tone < 0) tone = 0;
                 if (tone > 3) tone = 3;
+                // Game Boy convention: tone 0 is the brightest pixel (white with
+                // the stock palettes). The quantisation above counts brightness
+                // steps, so the emitted tone is inverted to match the frames the
+                // real sensor produces — every consumer (live preview, gallery
+                // decode, video) treats tone 0 as white.
+                tone = 3 - tone;
                 int tile = (y >> 3) * 16 + (x >> 3);
                 int bit = 7 - (x & 7);
                 int index = tile * 16 + (y & 7) * 2;

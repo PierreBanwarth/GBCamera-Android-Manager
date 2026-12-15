@@ -2366,9 +2366,6 @@ public class GBxCartCommands {
                         settings = settingsController.getSettings().constrain();
                     } else if (autoSession == null) {
                         autoSession = new LiveAutoExposure.Session();
-                        // The simulated sensor encodes bright luma as tone 3; real GB
-                        // Camera data uses tone 0 for white.
-                        autoSession.toneBrightBin = isSimulatedLink(port) ? 3 : 0;
                         settings = initialAutomaticCameraSettings(settingsController.getSettings());
                     }
                         int captureNumber = frameCount + 1;
@@ -2448,7 +2445,7 @@ public class GBxCartCommands {
                         if (!autoSession.toneSettled) status += " · adaptation";
                     }
                     queuePreview(new PreviewFrame(frame, palette, status, frameCount, settings,
-                            settingsController.getEffect(), captureTimeUs, isSimulatedLink(port) ? 3 : 0));
+                            settingsController.getEffect(), captureTimeUs, 0));
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();

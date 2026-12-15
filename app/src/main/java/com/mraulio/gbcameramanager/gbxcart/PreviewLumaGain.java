@@ -28,8 +28,9 @@ final class PreviewLumaGain {
     /**
      * Updates the servo with the current frame and returns the palette colors
      * scaled by the smoothing gain. {@code toneBrightBin} is the tone index
-     * that represents a bright pixel (0 on the real sensor, 3 on the
-     * simulated source).
+     * that represents a bright pixel — 0 for every source since the simulated
+     * phone-camera encoder emits the Game Boy convention (tone 0 = white); the
+     * parameter is kept so tests can exercise the polarity handling.
      */
     int[] apply(GBxCartCommands.LivePalette palette, byte[] frame, int toneBrightBin, long timestampUs) {
         float mean = meanLevel(frame, toneBrightBin);

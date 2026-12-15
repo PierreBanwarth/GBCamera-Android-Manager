@@ -3,6 +3,7 @@ package com.mraulio.gbcameramanager.gbxcart;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
@@ -46,42 +47,47 @@ public class GbCameraFrameEncoderTest {
     }
 
     @Test
-    public void blackLumaProducesAnAllZeroFrame() {
+    public void blackLumaProducesAnAllOnesFrame() {
+        // Game Boy convention: tone 0 is white, so black luma quantises to tone 3
         byte[] frame = GbCameraFrameEncoder.encode(uniformLuma(0), parameterRegisters(256, 0x04), null);
-        for (byte b : frame) assertEquals(0, b);
-    }
-
-    @Test
-    public void saturatedLumaProducesAnAllOnesFrame() {
-        // factor 1.0 (register 256): luma 255 is above every fixed threshold -> tone 3
-        byte[] frame = GbCameraFrameEncoder.encode(uniformLuma((byte) 255),
-                parameterRegisters(256, 0x04), null);
         for (byte b : frame) assertEquals((byte) 0xFF, b);
     }
 
     @Test
+    public void saturatedLumaProducesAnAllZeroFrame() {
+        // factor 1.0 (register 256): luma 255 is above every fixed threshold ->
+        // raw tone 3, emitted as tone 0 (white) with both bit planes clear
+        byte[] frame = GbCameraFrameEncoder.encode(uniformLuma((byte) 255),
+                parameterRegisters(256, 0x04), null);
+        for (byte b : frame) assertEquals(0, b);
+    }
+
+    @Test
     public void tileLayoutMatchesTheHardwareDecoderOrder() {
-        // one bright pixel at (9, 15): tile 1 (x 8-15), row 7 of tile row 1, bit 6
+        // one bright pixel at (9, 15): tile 1 (x 8-15), row 7 of tile row 1, bit 6;
+        // bright is tone 0, so both plane bits stay clear while the dark
+        // surroundings (tone 3) set every other bit
         byte[] luma = new byte[GbCameraFrameEncoder.WIDTH * GbCameraFrameEncoder.HEIGHT];
         luma[15 * GbCameraFrameEncoder.WIDTH + 9] = (byte) 255;
         byte[] frame = GbCameraFrameEncoder.encode(luma, parameterRegisters(256, 0x04), null);
         int index = 17 * 16 + (15 % 8) * 2;
-        assertEquals((byte) (1 << (7 - (9 % 8))), frame[index]);
-        assertEquals((byte) (1 << (7 - (9 % 8))), frame[index + 1]);
-        // everything else stays dark
+        assertEquals(0, frame[index] & (1 << (7 - (9 % 8))));
+        assertEquals(0, frame[index + 1] & (1 << (7 - (9 % 8))));
+        // everything else stays dark: all bits set except the two of the bright pixel
         int lit = 0;
         for (byte b : frame) lit += Integer.bitCount(b & 0xFF);
-        assertEquals(2, lit);
+        assertEquals(frame.length * 8 - 2, lit);
     }
 
     @Test
     public void exposureRegisterDrivesBrightness() {
-        // register 16 (256 us) is very dark for mid grey; a long exposure lifts it
+        // register 16 (256 us) is very dark for mid grey; a long exposure lifts it.
+        // Brighter pixels emit lower tones, so fewer bits are set.
         byte[] dark = GbCameraFrameEncoder.encode(uniformLuma(40),
                 parameterRegisters(16, 0), null);
         byte[] bright = GbCameraFrameEncoder.encode(uniformLuma(40),
                 parameterRegisters(1024, 0), null);
-        assertTrue(averageTone(dark) < averageTone(bright));
+        assertTrue(averageTone(bright) < averageTone(dark));
     }
 
     @Test
@@ -124,13 +130,19 @@ public class GbCameraFrameEncoderTest {
         }
         byte[] luma = uniformLuma(96);
         byte[] frame = GbCameraFrameEncoder.encode(luma, parameterRegisters(256, 0x04), dither);
-        // pixel (0,0): position 0, 96 > 0 and 96 > 64, not > 128 -> tone 2 = high plane only
-        assertTrue((frame[1] & 0x80) != 0);
-        // pixel (1,0): position 1, thresholds 250 -> tone 0
-        assertTrue((frame[1] & 0x40) == 0);
-        // no low plane anywhere in tile 0 row 0: tone 2 pixels have tone&1 == 0,
-        // the rest are tone 0
-        assertEquals(0, frame[0]);
+        // pixel (0,0): position 0, 96 > 0 and 96 > 64, not > 128 -> raw tone 2,
+        // emitted 3 - 2 = tone 1 -> low plane only
+        assertTrue((frame[0] & 0x80) != 0);
+        assertTrue((frame[1] & 0x80) == 0);
+        // pixel (1,0): position 1, thresholds 250 -> raw tone 0, emitted tone 3
+        // -> both planes set
+        assertTrue((frame[0] & 0x40) != 0);
+        assertTrue((frame[1] & 0x40) != 0);
+        // row 0 of tile 0: the low plane has every bit set (tones 1 and 3);
+        // the high plane misses the position-0 pixels (x 0 and 4, the dither
+        // pattern repeats every four pixels)
+        assertEquals((byte) 0xFF, frame[0]);
+        assertEquals((byte) 0x77, frame[1]);
         assertNotNull(frame);
     }
 
@@ -168,12 +180,14 @@ public class GbCameraFrameEncoderTest {
             }
         }
         byte[] frame = GbCameraFrameEncoder.encode(luma, parameterRegisters(256, 0x04), null);
-        int index = 53 * 16 + 2 * 2; // tile (5, 3), row 2 (y=26): x even -> bright
-        assertEquals((byte) 0xAA, frame[index]);
-        assertEquals((byte) 0xAA, frame[index + 1]);
-        // pixel (40, 27), row 3, bit 7: (x+y) odd -> dark in both planes
-        assertEquals(0, frame[53 * 16 + 3 * 2] & (1 << 7));
-        assertEquals(0, frame[53 * 16 + 3 * 2 + 1] & (1 << 7));
+        // tile (5, 3), row 2 (y=26): x even -> bright -> tone 0, bits clear;
+        // x odd -> dark -> tone 3, bits set in both planes -> 0b01010101
+        int index = 53 * 16 + 2 * 2;
+        assertEquals((byte) 0x55, frame[index]);
+        assertEquals((byte) 0x55, frame[index + 1]);
+        // pixel (40, 27), row 3, bit 7: (x+y) odd -> dark -> tone 3 -> set in both planes
+        assertNotEquals(0, frame[53 * 16 + 3 * 2] & (1 << 7));
+        assertNotEquals(0, frame[53 * 16 + 3 * 2 + 1] & (1 << 7));
         assertArrayEquals(frame, GbCameraFrameEncoder.encode(luma, parameterRegisters(256, 0x04), null));
     }
 }
