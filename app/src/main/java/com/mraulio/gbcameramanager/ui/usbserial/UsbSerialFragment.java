@@ -2343,6 +2343,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (panoramaSession == null || PanoramaSession.STATE_COMPLETED.equals(panoramaSession.getState())
                 || PanoramaSession.STATE_FAILED.equals(panoramaSession.getState())
                 || PanoramaSession.STATE_CANCELLED.equals(panoramaSession.getState())) {
+            flashCaptureFeedback();
             saveLastGbxCartLiveCameraFrame();
             return;
         }
@@ -2358,6 +2359,20 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             panoramaController.requestCapture(gbxCartLiveCameraTask);
             updatePanoramaControls();
         }
+    }
+
+    /** Brief white flash over the preview when a photo is captured. */
+    private void flashCaptureFeedback() {
+        if (getView() == null) return;
+        View flash = getView().findViewById(R.id.liveCaptureFlash);
+        if (flash == null) return;
+        flash.setVisibility(View.VISIBLE);
+        flash.setAlpha(0.7f);
+        flash.animate()
+                .alpha(0f)
+                .setDuration(220L)
+                .withEndAction(() -> flash.setVisibility(View.INVISIBLE))
+                .start();
     }
 
     private void showLivePalettePicker() {

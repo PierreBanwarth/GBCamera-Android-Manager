@@ -720,6 +720,14 @@
                     android:layout_height="match_parent"
                     android:visibility="gone" />
                 <include layout="@layout/live_camera_settings" />
+                <!--Brief white flash over the preview when a photo is captured-->
+                <View
+                    android:id="@+id/liveCaptureFlash"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:alpha="0"
+                    android:background="#FFFFFFFF"
+                    android:visibility="invisible" />
             </FrameLayout>
 
             <!-- Capture-mode selector under the preview: PHOTO / VIDEO /

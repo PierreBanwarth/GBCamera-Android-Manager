@@ -11,6 +11,7 @@
 - The paperize dialog color picker got a modern look: the seven paper colors are now rounded swatch cards with pill-shaped color chips inside (a subtle border in the unselected state, the teal highlight as a rounded card instead of a raw square), and the custom color chip keeps its pill shape when the picked color changes.
 - The active capture mode (PHOTO / VIDÉO / PANORAMIQUE) now sits on a translucent amber pill in addition to the amber label, like modern camera apps; the pill follows mode taps and swipes under the live preview.
 - The press feedback of the capture button now applies to every live view control: the quick-control round buttons (reader picker, palette, auto exposure, framing grid, settings, flash, stop, camera flip) and the gallery thumbnail sink to 88% while pressed and spring back on release, like the shutter.
+- Camera-app capture flash: taking a photo in the live view blinks a short white flash over the preview, like a real shutter. Photo mode only (video start/stop and panorama frames stay quiet).
 
 ## v1.8.0 - 2026-12-15
 
