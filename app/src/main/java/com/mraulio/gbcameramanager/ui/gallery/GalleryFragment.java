@@ -151,7 +151,6 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-import javax.xml.transform.Result;
 
 import pl.droidsonroids.gif.GifDrawable;
 
@@ -449,7 +448,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         new AppTask<Void, Void, Bitmap>() {
             @Override
             protected Bitmap doInBackground(Void... params) {
-                return UpdateGridViewAsyncTask.loadBitmap(image);
+                return GalleryUtils.loadBitmap(image);
             }
 
             @Override
@@ -692,7 +691,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         ? loadVideoThumbnail(gridView.getContext().getApplicationContext(), item.video.uri)
                         : item.isPanoramaImage()
                         ? loadPanoramaThumbnail(gridView.getContext().getApplicationContext(), Uri.parse(item.panoramaUri))
-                        : UpdateGridViewAsyncTask.loadBitmap(item.image);
+                        : GalleryUtils.loadBitmap(item.image);
             } catch (RuntimeException error) {
                 Log.w("GalleryFragment", "Could not load gallery thumbnail " + key, error);
                 thumbnail = null;
@@ -1152,9 +1151,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     });
 
                     loadDialog.showDialog();
-                    LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialog, new AsyncTaskCompleteListener<Result>() {
+                    LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, new AsyncTaskCompleteListener<Void>() {
                         @Override
-                        public void onTaskComplete(Result result) {
+                        public void onTaskComplete(Void result) {
 
                             for (int i : selectedImages) {
                                 Bitmap image = rotateBitmap(imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()), filteredGbcImages.get(i));
@@ -1229,9 +1228,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         }
                     });
                     loadDialog.showDialog();
-                    LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialog, new AsyncTaskCompleteListener<Result>() {
+                    LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, new AsyncTaskCompleteListener<Void>() {
                         @Override
-                        public void onTaskComplete(Result result) {
+                        public void onTaskComplete(Void result) {
                             loadDialog.dismissDialog();
                             for (int i : selectedImages) {
                                 deleteBitmapList.add(imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()));
@@ -1326,9 +1325,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     });
                     loadDialog.setLoadingDialogText("");
                     loadDialog.showDialog();
-                    LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialog, new AsyncTaskCompleteListener<Result>() {
+                    LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, new AsyncTaskCompleteListener<Void>() {
                         @Override
-                        public void onTaskComplete(Result result) {
+                        public void onTaskComplete(Void result) {
                             List<Bitmap> listBitmaps = new ArrayList<>();
 
                             for (int i : selectedImages) {
@@ -1531,7 +1530,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         }
                     }
                     loadDialog.showDialog();
-                    LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialog, result -> {
+                    LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, result -> {
                         try {
                             JSONObject stateObject = new JSONObject();
                             JSONArray imagesArray = new JSONArray();
@@ -1669,7 +1668,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                             }
                         }
 
-                        LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialog, result -> {
+                        LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, result -> {
                             if (getContext() == null) return;
                             List<Bitmap> bitmapList = new ArrayList<>();
 
@@ -1885,7 +1884,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
         loadDialog.setLoadingDialogText("");
         loadDialog.showDialog();
-        LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialog, result -> {
+        LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, result -> {
             List<Bitmap> bitmapList = new ArrayList<>();
             List<GbcImage> gbcImages = new ArrayList<>();
 

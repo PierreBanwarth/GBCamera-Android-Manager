@@ -84,7 +84,6 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 
-import javax.xml.transform.Result;
 
 @UnstableApi
 public class MainImageDialog implements SerialInputOutputManager.Listener {
@@ -772,9 +771,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
 
             LoadingDialog loadingDialog = new LoadingDialog(context, context.getString(R.string.load_cache));
             loadingDialog.showDialog();
-            LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadingDialog, new AsyncTaskCompleteListener<Result>() {
+            LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, new AsyncTaskCompleteListener<Void>() {
                 @Override
-                public void onTaskComplete(Result result) {
+                public void onTaskComplete(Void result) {
                     loadingDialog.dismissDialog();
                     globalImageIndex[0] = selectedImages.get(0);
 

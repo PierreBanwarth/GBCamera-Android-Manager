@@ -6,17 +6,13 @@ import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.gridView;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.loadDialog;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.showInfo;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.updatingFromChangeImage;
-import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.frameChange;
+import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.loadBitmap;
 import static com.mraulio.gbcameramanager.ui.gallery.MainImageDialog.isChanging;
 import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
 
 import com.mraulio.gbcameramanager.R;
-import com.mraulio.gbcameramanager.db.ImageDataDao;
-import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcImage;
-import com.mraulio.gbcameramanager.model.GbcPalette;
-import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
 import java.util.ArrayList;
@@ -24,37 +20,6 @@ import java.util.List;
 
 @UnstableApi
 public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
-
-    static Bitmap loadBitmap(GbcImage gbcImage) {
-        String imageHash = gbcImage.getHashCode();
-        Bitmap image = GalleryFragment.diskCache.get(imageHash);
-        if (image != null) Utils.imageBitmapCache.put(imageHash, image);
-        if (image != null) return image;
-
-        byte[] imageBytes = StaticValues.db.imageDataDao().getDataByImageId(imageHash);
-        if (imageBytes == null) return null; // no pixel data for this image
-        imageBytes = Utils.scaleBorderlessGbcImageToFullFrame(imageBytes);
-        gbcImage.setImageBytes(imageBytes);
-        if (gbcImage.getFramePaletteId() == null) gbcImage.setFramePaletteId("bw");
-        GbcPalette palette = Utils.hashPalettes.get(gbcImage.getPaletteId());
-        if (palette == null) palette = Utils.hashPalettes.get("bw"); // palette was deleted after import
-        int height = Utils.getGbcImageHeight(imageBytes);
-        ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);
-        image = imageCodec.decodeWithPalette(palette.getPaletteColorsInt(),
-                imageBytes, gbcImage.isInvertPalette());
-        Utils.imageBitmapCache.put(imageHash, image);
-        GalleryFragment.diskCache.put(imageHash, image);
-        try {
-            if ((image.getHeight() == 144 || image.getHeight() == 160) && gbcImage.getFrameId() != null)
-                image = frameChange(gbcImage, gbcImage.getFrameId(), gbcImage.isInvertPalette(),
-                        gbcImage.isInvertFramePalette(), gbcImage.isLockFrame(), true);
-            Utils.imageBitmapCache.put(imageHash, image);
-            GalleryFragment.diskCache.put(imageHash, image);
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return image;
-    }
 
     //I could add a isCancelled flag
     @Override
@@ -68,49 +33,14 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
         newEndIndex = Math.max(newStartIndex, Math.min(newEndIndex, GalleryFragment.filteredGbcImages.size()));
 
         List<String> currentPageHashes = new ArrayList<>();
-        ImageDataDao imageDataDao = StaticValues.db.imageDataDao();
         //Loop for each gbcImage in a sublist in all gbcImages objects for the current page
         for (GbcImage gbcImage : GalleryFragment.filteredGbcImages.subList(newStartIndex, newEndIndex)) {
             //Add the hashcode to the list of current hashes
-            String imageHash = gbcImage.getHashCode();
-            currentPageHashes.add(imageHash);
-            byte[] imageBytes;
-            Bitmap image = GalleryFragment.diskCache.get(imageHash);
-            if (image != null) Utils.imageBitmapCache.put(imageHash, image);
-
-//                Get the image bytes from the database for the current gbcImage
-            if (image == null) {
-                if (!loadDialog.isShowing())
-                    publishProgress();
-                imageBytes = imageDataDao.getDataByImageId(imageHash);
-                if (imageBytes == null) continue; // no pixel data for this image
-                imageBytes = Utils.scaleBorderlessGbcImageToFullFrame(imageBytes);
-                //Set the image bytes to the object
-                gbcImage.setImageBytes(imageBytes);
-                if (gbcImage.getFramePaletteId() == null) {
-                    gbcImage.setFramePaletteId("bw");
-                }
-                //Create the image bitmap
-                GbcPalette palette = Utils.hashPalettes.get(gbcImage.getPaletteId());
-                if (palette == null) palette = Utils.hashPalettes.get("bw"); // palette was deleted after import
-                int height = Utils.getGbcImageHeight(imageBytes);//To get the real height of the image
-                ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);
-
-                image = imageCodec.decodeWithPalette(palette.getPaletteColorsInt(), imageBytes, gbcImage.isInvertPalette());
-                //Add the bitmap to the cache
-                Utils.imageBitmapCache.put(imageHash, image);
-                GalleryFragment.diskCache.put(imageHash, image);
-                //Do a frameChange to create the Bitmap of the image
-                try {
-                    //Only do frameChange if the image is 144 height AND THE FRAME IS NOT EMPTY (AS SET WHEN READING WITH ARDUINO PRINTER EMULATOR)
-                    if ((image.getHeight() == 144 || image.getHeight() == 160) && gbcImage.getFrameId() != null)
-                        image = frameChange(gbcImage, gbcImage.getFrameId(), gbcImage.isInvertPalette(), gbcImage.isInvertFramePalette(), gbcImage.isLockFrame(), true);
-                    Utils.imageBitmapCache.put(gbcImage.getHashCode(), image);
-                    GalleryFragment.diskCache.put(imageHash, image);
-                } catch (Exception e) {
-                    e.printStackTrace();
-                }
-            }
+            currentPageHashes.add(gbcImage.getHashCode());
+            //Show the loading dialog (once) while decoding images that are not cached yet
+            if (GalleryFragment.diskCache.get(gbcImage.getHashCode()) == null && !loadDialog.isShowing())
+                publishProgress();
+            loadBitmap(gbcImage);
         }
         GalleryFragment.gbcImagesForPage = GalleryFragment.filteredGbcImages.subList(newStartIndex, newEndIndex);
         //Create a list of bitmaps to use in the adapter, getting the bitmaps from the cache map for each image in the current page

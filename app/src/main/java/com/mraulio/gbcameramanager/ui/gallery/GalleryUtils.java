@@ -85,6 +85,7 @@ import com.mraulio.gbcameramanager.db.ImageDao;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.UnicodeExifInterface;
@@ -1282,6 +1283,47 @@ public class GalleryUtils {
         }
 
         return mergedBitmap;
+    }
+
+    /**
+     * Single shared loader for one gallery image. Decodes the pixel data with
+     * the image's palette, keeps the memory cache and the disk cache in sync,
+     * and applies the frame overlay on full-frame images (144 or 160 px tall).
+     * Returns the cached or freshly decoded bitmap, or null when the image has
+     * no pixel data in the database.
+     */
+    public static Bitmap loadBitmap(GbcImage gbcImage) {
+        String imageHash = gbcImage.getHashCode();
+        Bitmap image = GalleryFragment.diskCache.get(imageHash);
+        if (image != null) {
+            Utils.imageBitmapCache.put(imageHash, image);
+            return image;
+        }
+
+        byte[] imageBytes = StaticValues.db.imageDataDao().getDataByImageId(imageHash);
+        if (imageBytes == null) return null; // no pixel data for this image
+        imageBytes = Utils.scaleBorderlessGbcImageToFullFrame(imageBytes);
+        gbcImage.setImageBytes(imageBytes);
+        if (gbcImage.getFramePaletteId() == null) gbcImage.setFramePaletteId("bw");
+        GbcPalette palette = Utils.hashPalettes.get(gbcImage.getPaletteId());
+        if (palette == null) palette = Utils.hashPalettes.get("bw"); // palette was deleted after import
+        int height = Utils.getGbcImageHeight(imageBytes);
+        ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, height);
+        image = imageCodec.decodeWithPalette(palette.getPaletteColorsInt(),
+                imageBytes, gbcImage.isInvertPalette());
+        Utils.imageBitmapCache.put(imageHash, image);
+        GalleryFragment.diskCache.put(imageHash, image);
+        try {
+            //Only do frameChange if the image is 144 height AND THE FRAME IS NOT EMPTY (AS SET WHEN READING WITH ARDUINO PRINTER EMULATOR)
+            if ((image.getHeight() == 144 || image.getHeight() == 160) && gbcImage.getFrameId() != null)
+                image = frameChange(gbcImage, gbcImage.getFrameId(), gbcImage.isInvertPalette(),
+                        gbcImage.isInvertFramePalette(), gbcImage.isLockFrame(), true);
+            Utils.imageBitmapCache.put(imageHash, image);
+            GalleryFragment.diskCache.put(imageHash, image);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return image;
     }
 
 

@@ -314,7 +314,7 @@ final class GalleryMediaViewer {
                 }
                 Bitmap bitmap = Utils.imageBitmapCache.get(item.image.getHashCode());
                 if (bitmap == null || bitmap.isRecycled()) {
-                    bitmap = UpdateGridViewAsyncTask.loadBitmap(item.image);
+                    bitmap = GalleryUtils.loadBitmap(item.image);
                 }
                 return bitmap == null ? null : Utils.rotateBitmap(bitmap, item.image);
             }
@@ -439,7 +439,7 @@ final class GalleryMediaViewer {
                 if (item.image != null) {
                     Bitmap bitmap = Utils.imageBitmapCache.get(item.image.getHashCode());
                     if (bitmap == null || bitmap.isRecycled()) {
-                        bitmap = UpdateGridViewAsyncTask.loadBitmap(item.image);
+                        bitmap = GalleryUtils.loadBitmap(item.image);
                         if (bitmap == null) throw new IllegalStateException("Image data is unavailable");
                         Utils.imageBitmapCache.put(item.image.getHashCode(), bitmap);
                     }

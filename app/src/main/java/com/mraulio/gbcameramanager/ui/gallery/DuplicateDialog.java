@@ -83,7 +83,7 @@ public class DuplicateDialog {
         LoadingDialog loadDialogCache = new LoadingDialog(context, context.getString(R.string.load_cache));
         loadDialogCache.showDialog();
         //Need to get the bitmaps if they are not created
-        LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, loadDialogCache, result -> {
+        LoadBitmapCacheAsyncTask asyncTask = new LoadBitmapCacheAsyncTask(indexesToLoad, result -> {
             CreateDuplicatesAsyncTask createDuplicatesAsyncTask = new CreateDuplicatesAsyncTask(loadDialogCache, numberOfDuplicates);
             createDuplicatesAsyncTask.execute();
         });

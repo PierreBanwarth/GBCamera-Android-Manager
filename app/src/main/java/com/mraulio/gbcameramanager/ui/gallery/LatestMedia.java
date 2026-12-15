@@ -95,7 +95,7 @@ public final class LatestMedia {
             if (isVideo()) {
                 return GalleryFragment.loadVideoThumbnail(context, video.uri);
             }
-            return UpdateGridViewAsyncTask.loadBitmap(photo);
+            return GalleryUtils.loadBitmap(photo);
         } catch (RuntimeException error) {
             return null;
         }
