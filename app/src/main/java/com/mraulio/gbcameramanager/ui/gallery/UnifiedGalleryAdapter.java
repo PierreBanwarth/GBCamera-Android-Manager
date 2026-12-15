@@ -1,5 +1,6 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.cardview.widget.CardView;
 import androidx.media3.common.util.UnstableApi;
 
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_FAVOURITE;
@@ -138,7 +139,9 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
         }
         if (!item.isVideo()) {
             View row = photoAdapter.getView(item.photoIndex, convertView, parent);
-            row.setBackgroundColor(context.getColor(R.color.primary_color));
+            // setCardBackgroundColor keeps the rounded CardView corners
+            // (setBackgroundColor would replace the rounded card background)
+            ((CardView) row).setCardBackgroundColor(context.getColor(R.color.primary_color));
             if (!item.image.getTags().contains(FILTER_FAVOURITE)
                     && !item.image.getTags().contains(FILTER_SUPER_FAVOURITE)) {
                 row.findViewById(R.id.imageView).setBackgroundColor(context.getColor(R.color.primary_color));

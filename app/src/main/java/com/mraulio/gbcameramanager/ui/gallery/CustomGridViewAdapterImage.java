@@ -1,5 +1,6 @@
 package com.mraulio.gbcameramanager.ui.gallery;
 
+import androidx.cardview.widget.CardView;
 import androidx.media3.common.util.UnstableApi;
 
 import static android.view.View.GONE;
@@ -115,7 +116,9 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
             selected = hashToCheck.contains(hash);
             int nightModeFlags = context.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
             boolean nightMode = nightModeFlags == Configuration.UI_MODE_NIGHT_YES;
-            row.setBackgroundColor(nightMode ? context.getColor(R.color.background_dark) : Color.WHITE);
+            // setCardBackgroundColor keeps the rounded CardView corners
+            // (setBackgroundColor would replace the rounded card background)
+            ((CardView) row).setCardBackgroundColor(nightMode ? context.getColor(R.color.background_dark) : Color.WHITE);
         }
         holder.selectionOverlay.setVisibility(selected ? View.VISIBLE : GONE);
         holder.selectionCheck.setVisibility(selected ? View.VISIBLE : GONE);
