@@ -5,7 +5,6 @@ import androidx.media3.common.util.UnstableApi;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.util.AttributeSet;
 import android.view.View;
 
@@ -14,22 +13,16 @@ import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
 @UnstableApi
 public final class LiveFramingGrid extends View {
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private boolean gridLinesVisible = true;
 
     public LiveFramingGrid(Context context, AttributeSet attrs) {
         super(context, attrs);
         paint.setColor(0x99ffffff);
         paint.setStrokeWidth(getResources().getDisplayMetrics().density);
-        markerPaint.setColor(0xE6FFFFFF);
-        markerPaint.setStyle(Paint.Style.FILL);
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
-    /**
-     * Toggles the rule-of-thirds lines. The top-edge marker always stays:
-     * a screenshot shows which way the incoming content points.
-     */
+    /** Toggles the rule-of-thirds lines. */
     public void setGridLinesVisible(boolean visible) {
         if (visible == gridLinesVisible) return;
         gridLinesVisible = visible;
@@ -60,14 +53,6 @@ public final class LiveFramingGrid extends View {
                 canvas.drawLine(left, y, left + width, y, paint);
             }
         }
-        float markerSize = Math.max(6f, height / 24f);
-        float centerX = left + width / 2f;
-        Path marker = new Path();
-        marker.moveTo(centerX, top + markerSize);
-        marker.lineTo(centerX - markerSize, top + markerSize * 2.5f);
-        marker.lineTo(centerX + markerSize, top + markerSize * 2.5f);
-        marker.close();
-        canvas.drawPath(marker, markerPaint);
         canvas.restore();
     }
 }

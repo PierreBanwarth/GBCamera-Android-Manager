@@ -19,7 +19,6 @@
     <string name="gbx_diagnostic_copy">Copier le journal</string>
     <string name="gbx_diagnostic_title">Diagnostics de connexion GBxCart</string>
     <string name="gbx_diagnostic_copied">Journal de diagnostic copié.</string>
-    <string name="diagnostic_report_send">Envoyer un rapport de diagnostic</string>
     <string name="diagnostic_report_menu">Rapport debug</string>
     <string name="diagnostic_report_title">Vérifier le rapport de diagnostic</string>
     <string name="diagnostic_report_review_hint">Vérifiez le rapport avant de choisir une application de messagerie. Il peut inclure jusqu’à cinq frames brutes en hexadécimal, révélant le sujet photographié. Il exclut les numéros de série, les fichiers personnels et les journaux système Android.</string>
@@ -38,24 +37,19 @@
     <string name="usb_connection_disconnected">USB déconnecté</string>
     <string name="live_camera_permission_denied">Autorisation USB refusée. Appuyez sur Réessayer pour recommencer.</string>
     <string name="live_camera_retrying">Connexion perdue : %1$s\nNouvelle tentative dans 5 secondes.</string>
-    <string name="live_camera_waiting_reader">Lecteur non détecté. Rebranchez-le ; nouvelle tentative dans 5 secondes.</string>
     <string name="live_camera_capture_failed">Capture caméra bloquée : %1$s. Vérifiez la cartouche, puis relancez.</string>
-    <string name="panorama_calibrating_average">Moyenne des orientations… reste immobile un instant</string>
     <string name="panorama_calibration_countdown">Calibration de référence… reste immobile 3 secondes</string>
     <string name="panorama_finish">Fin panorama</string>
     <string name="panorama_cancelled">Session panorama annulée.</string>
     <string name="panorama_canvas_saved">Canevas panorama (%1$d images) enregistré dans %2$s</string>
     <string name="panorama_gallery_badge">Panorama</string>
     <string name="panorama_gallery_preview">Aperçu panorama : %1$s</string>
-    <string name="panorama_gallery_open_error">Impossible d’ouvrir l’aperçu panorama : %1$s</string>
     <string name="live_video_start">Enregistrer une vidéo</string>
     <string name="live_video_microphone">Enregistrer le son avec le micro du téléphone</string>
     <string name="live_video_microphone_denied">L’autorisation du micro est nécessaire pour enregistrer le son. Désactivez le micro pour une vidéo silencieuse.</string>
     <string name="live_camera_preview">Aperçu de la caméra en direct</string>
-    <string name="live_video_play">Lire la vidéo</string>
     <string name="live_video_extract">Extraire une image</string>
     <string name="live_video_frame_hint">Choisissez un instant avec le lecteur, puis enregistrez l’image actuelle au format PNG.</string>
-    <string name="live_video_frame_save">Enregistrer l’image</string>
     <string name="live_video_frame_saved">Image enregistrée : %1$s</string>
     <string name="live_video_frame_error">Impossible d’extraire l’image : %1$s</string>
     <string name="live_video_archive_raw">Archiver les frames brutes (permet de ré-encoder une vidéo sauvegardée avec une autre palette)</string>
@@ -75,7 +69,6 @@
     <string name="gallery_delete_media_confirm">Supprimer définitivement ce fichier ? Les autres copies exportées sont conservées.</string>
     <string name="gallery_delete_media_error">Impossible de supprimer ce média : %1$s</string>
     <string name="gallery_video_play">Lire la vidéo</string>
-    <string name="gallery_video_pause">Mettre la vidéo en pause</string>
     <string name="gallery_video_trim">Choisir le début et la fin de la vidéo</string>
     <string name="gallery_video_trim_label">Découpe : %1$s – %2$s / %3$s</string>
     <string name="gallery_video_speed">Vitesse</string>
@@ -90,11 +83,9 @@
     <string name="gallery_crop_saved">Copie recadrée enregistrée dans %1$s</string>
     <string name="gallery_crop_error">Impossible d’enregistrer la copie recadrée : %1$s</string>
     <string name="gallery_viewer_media">Média de la galerie</string>
-    <string name="gallery_viewer_swipe_hint">Balayez à gauche ou à droite pour parcourir</string>
     <string name="gallery_viewer_position">%1$d / %2$d · %3$s</string>
     <string name="gallery_viewer_load_error">Impossible d’afficher ce média : %1$s</string>
     <string name="gallery_viewer_share_error">Impossible de partager ce média : %1$s</string>
-    <string name="capture_session_none">Aucune session de capture active</string>
     <string name="capture_session_active">Session active : %1$s · %2$s</string>
     <string name="capture_session_new">Nouvelle session</string>
     <string name="capture_session_create">Démarrer la session</string>
@@ -134,7 +125,6 @@
     <string-array name="live_camera_edge_options">
         <item>2D</item><item>Horizontaux</item><item>Verticaux</item><item>Aucun</item>
     </string-array>
-    <string name="live_camera_blend">Transitions fluides (pour la vidéo, réglage au démarrage)</string>
     <string name="live_effect_title">Effet temporel</string>
     <string name="live_effect_none">Aucun (image brute)</string>
     <string name="live_effect_fade">Transitions fluides</string>
@@ -155,7 +145,6 @@
     <string name="live_capture_mode_video">Vidéo</string>
     <string name="live_capture_mode_panorama">Panorama</string>
     <string name="live_camera_photo">Photo</string>
-    <string name="live_camera_photo_saved">Photo enregistrée dans la galerie.</string>
     <string name="live_camera_photo_error">Impossible d’enregistrer la photo : %1$s</string>
     <string name="live_camera_show_settings">Réglages</string>
     <string name="live_camera_switch_camera">Changer de caméra du téléphone</string>
@@ -163,7 +152,6 @@
     <string name="live_camera_hide_settings">Masquer réglages</string>
     <string name="live_camera_close">Fermer</string>
     <string name="panorama_toggle_start">Démarrer le panorama</string>
-    <string name="panorama_toggle_cancel">Annuler le panorama</string>
     <string name="live_camera_palette">Palette</string>
     <string name="live_camera_no_palettes">Aucune palette disponible.</string>
     <string name="live_camera_palette_error">Cette palette n’est pas valide.</string>
@@ -174,23 +162,14 @@
     <string name="live_torch_error">Erreur du flash du téléphone : %1$s</string>
     <string name="live_video_stop">Arrêter l’enregistrement</string>
     <string name="live_video_saving">Enregistrement de la vidéo…</string>
-    <string name="live_video_saved">Vidéo enregistrée : %1$s</string>
     <string name="live_video_error">Échec de l’enregistrement vidéo : %1$s</string>
-    <string name="live_videos_title">Vidéos live</string>
-    <string name="live_videos_previous">Vidéos précédentes</string>
-    <string name="live_videos_next">Vidéos suivantes</string>
-    <string name="live_videos_page">%1$d / %2$d</string>
     <string name="live_video_thumbnail">Ouvrir la vidéo live %1$s</string>
-    <string name="live_videos_empty">Aucune vidéo live trouvée.</string>
     <string name="live_videos_load_error">Impossible de charger les vidéos : %1$s</string>
     <string name="live_videos_open_error">Impossible d’ouvrir la vidéo : %1$s</string>
-    <string name="navigation_drawer_open">Ouvrir menu principal</string>
-    <string name="navigation_drawer_close">Fermer menu principal</string>
     <string name="nav_header_title">GBCamera Manager</string>
     <string name="nav_header_subtitle">Github</string>
     <string name="nav_header_wiki">Wiki</string>
     <string name="nav_header_desc">Menu principal</string>
-    <string name="action_settings">Paramètres</string>
     <string name="menu_gallery">Galerie</string>
     <string name="menu_palettes">Palettes</string>
     <string name="menu_frames">Bordures</string>
@@ -199,9 +178,7 @@
     <string name="menu_settings">Paramètres</string>
     <string name="btn_show_palettes">Afficher palettes</string>
     <string name="btn_show_frames">Afficher bordures</string>
-    <string name="cb_keep_frame">Garder les couleurs de la bordure</string>
     <string name="cb_crop">Rogner</string>
-    <string name="toast_printing">Impression en cours...</string>
     <string name="toast_saved">Sauvegardé</string>
     <string name="toast_saved_txt">Sauvegarder au format TXT</string>
     <string name="loading">Chargement...</string>
@@ -247,7 +224,6 @@
     <string name="no_new_images">Pas d’image ajoutée.</string>
     <string name="images_added">Images ajoutées:\u0020</string>
     <string name="done_adding_images">\u0020images ajoutées!</string>
-    <string name="palettes_added">Palettes ajoutées.</string>
     <string name="done_adding_palettes">Fin d’ajout des palettes!</string>
     <string name="frames_added">Bordures ajoutées.</string>
     <string name="done_adding_frames">Fin d\’ajout des bordures!</string>
@@ -265,11 +241,8 @@
     <string name="google_drive_authorization_error">Autorisation Google Drive</string>
     <string name="google_drive_no_result">Google n’a renvoyé aucun résultat d’autorisation. La demande a pu être annulée ou refusée. Vérifiez le client OAuth Google Cloud pour le package %1$s et le certificat de signature de cette application. Si l’écran de consentement est en test, ajoutez votre compte comme utilisateur test.</string>
     <string name="google_drive_unregistered">Google ne reconnaît pas cette application (UNREGISTERED_ON_API_CONSOLE). Enregistrez dans Google Cloud un client OAuth Android pour le package %1$s et le SHA-1 du certificat de signature de cet APK.</string>
-    <string name="btn_view_rom_images">Voir les images dans la ROM</string>
     <string name="btn_print_banner">Imprimer un motif de test</string>
-    <string name="btn_print_image">Imprimer image</string>
     <string name="btn_delete_sav">Effacer SAV</string>
-    <string name="tv_sleep_time">Choisir un délai entre paquets:\u0020</string>
     <string name="error_print_image">Erreur dans impression IMAGE</string>
     <string name="delete_sav_dialog">Effacer SAV?</string>
     <string name="sure_delete_sav">Confirmer l\’effacement\u0020</string>
@@ -281,7 +254,6 @@
     <string name="arduino_mode">MODE Arduino Printer Emulator</string>
     <string name="print_mode">MODE Impression</string>
     <string name="gbxcart_mode">MODE lecteur GBxCart</string>
-    <string name="images_list">\nImages listées:\u0020</string>
     <string name="no_good_dump">\nSauvegarde corrompue.</string>
     <string name="sav_parts">\nSav parties:\u0020</string>
     <string name="rom_name">\nLe nom de la ROM est:\u0020</string>
@@ -291,7 +263,6 @@
     <string name="size">Taille:\u0020</string>
     <string name="error_file">Erreur de création du fichier:\u0020</string>
     <string name="saved_to_file">Sauvegarder vers fichier</string>
-    <string name="delete_dialog_gallery">Effacer image\u0020</string>
 
     <string name="menu_savmanager">Gestionnaire de sauvegardes</string>
     <string name="file_name">Nom du fichier:\u0020</string>
@@ -300,10 +271,7 @@
     <string name="saved_paperized_toast">Impression thermique bien cuite !</string>
     <string name="showPrint">Afficher le bouton imprimer</string>
     <string name="permissions_toast">Permission accordée</string>
-    <string name="no_favorites">Pas de favoris</string>
     <string name="edit_selected_item">Editer sélection</string>
-    <string name="filter_favorites_item">Filtrer les favoris</string>
-    <string name="remove_filter_item">Supprimer filtre</string>
     <string name="average_item">Moyennage/HDR</string>
     <string name="animate_item">Animer en gif</string>
     <string name="json_backup_item">Sauvegarder JSON</string>
@@ -342,9 +310,6 @@
     <string name="frame_name">Définir le nom de la bordure</string>
     <string name="cant_add_frame">Impossible d\`ajouter cette image en tant que bordure</string>
     <string name="no_empty_frame_name">L\`Id ne doit pas être vide</string>
-    <string name="no_spaces_frame_name">Le nom ne doit pas contenir d\`espaces</string>
-    <string name="frame_name_exists">Ce nom de bordure existe déjà</string>
-    <string name="no_valid_image_file">Fichier image non valide</string>
 
     <string name="invalid_transparent_image">Couche transparente, image incompatible</string>
     <string name="delete_folder">Effacer le dossier</string>
@@ -381,8 +346,6 @@
 
     <string name="et_frame_group_name">Définir le nom du groupe de bordures</string>
     <string name="tv_frame_index">Index de la bordure:\u0020</string>
-
-    <string name="et_frame_index_error">La valeur doit être comprise entre 1 et 99</string>
     <string name="et_frame_id_error">ID de bordure déjà existant</string>
 
     <string name="et_frame_group_id_error">Seules les minuscules sont autorisées, minimum 2 caractères</string>
@@ -400,7 +363,6 @@
     <string name="btn_edit_delete_framegroup">Supprimer le groupe</string>
     <string name="notification_download_complete">Téléchargement terminé</string>
     <string name="dialog_rename_frame_group_title">Nouveau nom du groupe de bordures</string>
-    <string name="dialog_edit_frame_title">Modification de la bordure:\u0020</string>
 
     <string name="cant_edit_base">Impossible de modifier une bordure de base</string>
     <string name="btn_edit_frame">Modifier la bordure</string>
@@ -438,7 +400,6 @@
     <string name="horizontal">Horizontal</string>
     <string name="always_default_frame">Utilisez le bordure par défaut</string>
     <string name="add_neutral_rgb">Ajouter filtre neutre</string>
-    <string name="select_rgb">Sélectionnez 3/4 images</string>
 
     <string name="menu_extra_gallery">Galerie extra</string>
     <string name="action_toggle_info">Info On/Off</string>
@@ -464,10 +425,7 @@
     <string name="usb_permission_not_applied">Permission USB accordée mais non appliquée. Débranchez et rebranchez le lecteur, puis réessayez.</string>
     <string name="usb_permission_denied_no_device">Permission USB refusée : aucun périphérique USB en attente</string>
     <string name="usb_waiting_permission">En attente de la permission USB Android...</string>
-    <string name="usb_opening">Ouverture USB : %1$s</string>
     <string name="usb_probing_port">Sondage du port série GBxCart %1$d/%2$d</string>
-    <string name="usb_ch34x_init">Utilisation de l\'initialisation compatible CH34x</string>
-    <string name="usb_init_failed">Échec de l\'init USB pour %1$s : %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
     <string name="live_camera_simulate">Simuler (caméra du téléphone)</string>
     <string name="live_camera_simulation_failed">Erreur de la caméra simulée : %1$s</string>
@@ -503,7 +461,6 @@
     <string name="share_logs_empty">Aucun log d’application capturé pour le moment.</string>
     <string name="error_image_not_ready">Impossible de charger l\'image, veuillez réessayer</string>
     <string name="error_file_read">Impossible de lire le fichier</string>
-    <string name="usb_reader_picker_title">Sélectionner le lecteur USB</string>
     <string name="usb_reader_type_camera">lecteur caméra</string>
     <string name="usb_reader_type_other">autre périphérique USB série</string>
     <string name="usb_reader_permission_ok">autorisation accordée</string>

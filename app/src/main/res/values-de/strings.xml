@@ -1,13 +1,10 @@
 <!-- Translation/Übersetzung: Herr_Zatacke @herr_gack -->
 <resources>
     <string name="app_name">GBCamera Manager</string>
-    <string name="navigation_drawer_open">Navigation öffnen</string>
-    <string name="navigation_drawer_close">Navigation schließen</string>
     <string name="nav_header_title">GBCamera Manager</string>
     <string name="nav_header_subtitle">Github</string>
     <string name="nav_header_wiki">Wiki</string>
     <string name="nav_header_desc">Navigation</string>
-    <string name="action_settings">Einstellungen</string>
 
     <string name="menu_gallery">Galerie</string>
     <string name="menu_palettes">Paletten</string>
@@ -19,10 +16,7 @@
     <!--Custom_dialog, Gallery Fragment strings-->
     <string name="btn_show_palettes">Paletten anzeigen</string>
     <string name="btn_show_frames">Rahmen anzeigen</string>
-    <string name="cb_keep_frame">Rahmenfarbe beibehalten</string>
     <string name="cb_crop">Ohne\nRahmen</string>
-
-    <string name="toast_printing">Drucke, bitte warten...</string>
     <string name="toast_saved">Gespeichert</string>
     <string name="toast_saved_txt">TXT gespeichert</string>
 
@@ -79,7 +73,6 @@
     <string name="no_new_images">Keine neuen Bilder hinzugefügt.</string>
     <string name="images_added">Bilder hinzugefügt:\u0020</string>
     <string name="done_adding_images">\u0020Bilder hinzugefügt!</string>
-    <string name="palettes_added">Paletten hinzugefügt.</string>
     <string name="done_adding_palettes">Alle Paletten hinzugefügt!</string>
     <string name="frames_added">Rahmen hinzugefügt.</string>
     <string name="done_adding_frames">Alle Rahmen hinzugefügt!</string>
@@ -93,11 +86,8 @@
     <string name="btn_read_rom_name">ROM Namen auslesen</string>
     <string name="btn_read_ram">RAM lesen und speichern</string>
     <string name="btn_dump_photo">Komplettes PHOTO! ROM auslesen</string>
-    <string name="btn_view_rom_images">ROM Bilder anzeigen</string>
     <string name="btn_print_banner">Testbanner drucken</string>
-    <string name="btn_print_image">Bilder drucken</string>
     <string name="btn_delete_sav">SAV löschen</string>
-    <string name="tv_sleep_time">Wartezeit:\u0020</string>
     <string name="error_print_image">"Fehler beim Drucken</string>
     <string name="delete_sav_dialog">SAV löschen?</string>
     <string name="sure_delete_sav">Wirklich löschen?: \u0020</string>
@@ -109,7 +99,6 @@
     <string name="arduino_mode">Arduino Drucker Emulator MODUS</string>
     <string name="print_mode">DRUCK MODUS</string>
     <string name="gbxcart_mode">GBxCart Reader MODUS</string>
-    <string name="images_list">\nBilder in Liste:\u0020</string>
     <string name="no_good_dump">\nSCHLECHTER SAV DUMP.</string>
     <string name="sav_parts">\nSav teile:\u0020</string>
     <string name="rom_name">\nDer Name des ROMs ist:\u0020</string>
@@ -120,8 +109,6 @@
     <string name="error_file">Fehler beim Erstellen der Datei:\u0020</string>
     <string name="saved_to_file">In Datei gespeichert</string>
 
-    <string name="delete_dialog_gallery">Bild Löschen\u0020</string>
-
     <string name="menu_savmanager">Speichermanager</string>
     <string name="file_name">Dateiname:\u0020</string>
     <string name="paperize_settings">Zeige Button "Paperize"</string>
@@ -129,10 +116,7 @@
     <string name="saved_paperized_toast">Thermoprinter Simulation gespeichert!</string>
     <string name="showPrint">Zeige Druckbutton.</string>
     <string name="permissions_toast">Berechtigungen erteilt.</string>
-    <string name="no_favorites">Keine Favoriten</string>
     <string name="edit_selected_item">Auswahl bearbeiten</string>
-    <string name="filter_favorites_item">Favoriten filtern</string>
-    <string name="remove_filter_item">Filter entfernen</string>
     <string name="average_item">Durchschnitt</string>
     <string name="animate_item">Animieren</string>
     <string name="json_backup_item">JSON Backup</string>
@@ -161,9 +145,6 @@
     <string name="frame_name">Rahmen-Namen festlegen</string>
     <string name="cant_add_frame">Dieses Bild kann nicht als Rahmen hinzugefügt werden</string>
     <string name="no_empty_frame_name">Die ID darf nicht leer sein</string>
-    <string name="no_spaces_frame_name">Der Name darf keine Leerzeichen enthalten</string>
-    <string name="frame_name_exists">Dieser Rahmen-Name existiert bereits</string>
-    <string name="no_valid_image_file">Keine gültige Bilddatei</string>
 
     <string name="invalid_transparent_image">Das Bild ist transparent und kann nicht hinzugefügt werden</string>
     <string name="delete_folder">Lösche Ordner</string>
@@ -200,8 +181,6 @@
 
     <string name="et_frame_group_name">Grupennamen für Rahmen setzen</string>
     <string name="tv_frame_index">Rahmen-Index:\u0020</string>
-
-    <string name="et_frame_index_error">Wert muss zwischen 1 und 99 liegen</string>
     <string name="et_frame_id_error">Rahmen-ID existiert bereits</string>
 
     <string name="et_frame_group_id_error">Nur Kleinbuchstaben, min. 2</string>
@@ -219,7 +198,6 @@
     <string name="btn_edit_delete_framegroup">Gruppe löschen</string>
     <string name="notification_download_complete">Download fertig</string>
     <string name="dialog_rename_frame_group_title">Rahmengruppe umbenennen</string>
-    <string name="dialog_edit_frame_title">Rahmen bearbeiten:\u0020</string>
 
     <string name="cant_edit_base">Basis-Rahmen kann nicht bearbeitet werden</string>
     <string name="btn_edit_frame">Rahmen bearbeiten</string>
@@ -259,7 +237,6 @@
     <string name="horizontal">Horizontal</string>
     <string name="always_default_frame">Standard Rahmen immer benutzen</string>
     <string name="add_neutral_rgb">Neutral hinzufügen</string>
-    <string name="select_rgb">Wählen Sie 3/4 Bilder aus</string>
 
     <string name="menu_extra_gallery">Extra Galerie</string>
     <string name="action_toggle_info">Info an/aus</string>
@@ -286,10 +263,7 @@
     <string name="usb_permission_not_applied">USB-Berechtigung erteilt, aber nicht übernommen. Leser trennen und wieder anschließen, dann erneut versuchen.</string>
     <string name="usb_permission_denied_no_device">USB-Berechtigung verweigert: kein USB-Gerät ausstehend</string>
     <string name="usb_waiting_permission">Warte auf Android-USB-Berechtigung...</string>
-    <string name="usb_opening">USB wird geöffnet: %1$s</string>
     <string name="usb_probing_port">GBxCart-Schnittstelle %1$d/%2$d wird geprüft</string>
-    <string name="usb_ch34x_init">CH34x-kompatible Initialisierung wird verwendet</string>
-    <string name="usb_init_failed">USB-Init für %1$s fehlgeschlagen: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
     <string name="live_camera_simulate">Simulieren (Telefonkamera)</string>
     <string name="live_camera_simulation_failed">Fehler der simulierten Kamera: %1$s</string>
@@ -311,7 +285,6 @@
 %1$s</string>
     <string name="gbflash_rom_diagnostic">GBFlash-ROM-Diagnose</string>
     <string name="error_restored_database">Fehler beim Laden der wiederhergestellten Datenbank</string>
-    <string name="usb_reader_picker_title">USB-Lesegerät auswählen</string>
     <string name="usb_reader_type_camera">Kameraleser</string>
     <string name="usb_reader_type_other">anderes USB-Seriengerät</string>
     <string name="usb_reader_permission_ok">Berechtigung erteilt</string>

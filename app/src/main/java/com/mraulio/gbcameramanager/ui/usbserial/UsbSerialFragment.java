@@ -888,16 +888,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         framingGridOverlay = (LiveFramingGrid) framingGrid;
         View gridButton = view.findViewById(R.id.btnLiveFramingGrid);
         boolean showGrid = livePreferences.values().getBoolean("framing_grid", false);
-        // The view itself stays visible: the orientation marker (the small
-        // triangle turning with the picture) is always drawn, only the
-        // rule-of-thirds lines toggle.
-        framingGrid.setVisibility(View.VISIBLE);
+        framingGrid.setVisibility(showGrid ? View.VISIBLE : View.GONE);
         framingGridOverlay.setGridLinesVisible(showGrid);
         gridButton.setContentDescription(getString(showGrid ? R.string.live_grid_hide : R.string.live_grid_show));
         gridButton.setAlpha(showGrid ? 1f : 0.6f);
         gridButton.setOnClickListener(v -> {
             boolean visible = !framingGridOverlay.isGridLinesVisible();
             framingGridOverlay.setGridLinesVisible(visible);
+            framingGrid.setVisibility(visible ? View.VISIBLE : View.GONE);
             v.setContentDescription(getString(visible ? R.string.live_grid_hide : R.string.live_grid_show));
             v.setAlpha(visible ? 1f : 0.6f);
             livePreferences.values().edit().putBoolean("framing_grid", visible).apply();

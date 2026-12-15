@@ -1,13 +1,10 @@
 <!-- Traducció: rubenlosud @rubenlosud -->
 <resources>
     <string name="app_name">GBCamera Manager</string>
-    <string name="navigation_drawer_open">Obrir calaix de navegació</string>
-    <string name="navigation_drawer_close">Tancar calaix de navegació</string>
     <string name="nav_header_title">GBCamera Manager</string>
     <string name="nav_header_subtitle">Github</string>
     <string name="nav_header_wiki">Wiki</string>
     <string name="nav_header_desc">Capçalera de navegació</string>
-    <string name="action_settings">Paràmetres</string>
 
     <string name="menu_gallery">Galeria</string>
     <string name="menu_palettes">Paletes</string>
@@ -19,10 +16,7 @@
     <!--Custom_dialog, Gallery Fragment strings-->
     <string name="btn_show_palettes">Mostra paletes</string>
     <string name="btn_show_frames">Mostra marcs</string>
-    <string name="cb_keep_frame">Mantenir color de marc</string>
     <string name="cb_crop">Retallar</string>
-
-    <string name="toast_printing">Imprimint, si us plau, esperi...</string>
     <string name="toast_saved">DESAT</string>
     <string name="toast_saved_txt">Desat com TXT</string>
 
@@ -78,7 +72,6 @@
     <string name="no_new_images">Cap imatge nova afegida.</string>
     <string name="images_added">Imatges afegides:\u0020</string>
     <string name="done_adding_images">\u0020imatges afegides!</string>
-    <string name="palettes_added">Paletes afegides.</string>
     <string name="done_adding_palettes">Finalitzat afegir paletes!</string>
     <string name="frames_added">Marcs afegits.</string>
     <string name="done_adding_frames">Finalitzat afegir marcs!</string>
@@ -92,11 +85,8 @@
     <string name="btn_read_rom_name">Llegir nom de ROM</string>
     <string name="btn_read_ram">Llegir i desar Ram</string>
     <string name="btn_dump_photo">Bolcar PHOTO! ROM completa</string>
-    <string name="btn_view_rom_images">Veure imatges ROM</string>
     <string name="btn_print_banner">Imprimir TEST banner</string>
-    <string name="btn_print_image">Imprimir imatge</string>
     <string name="btn_delete_sav">Suprimir SAV</string>
-    <string name="tv_sleep_time">Triar temps d\'espera:\u0020</string>
     <string name="error_print_image">Error en IMPRIMIR IMATGE</string>
     <string name="delete_sav_dialog">Suprimir sav?</string>
     <string name="sure_delete_sav">Esteu segur que voleu suprimir\u0020</string>
@@ -108,7 +98,6 @@
     <string name="arduino_mode">MODE Arduino Printer Emulator</string>
     <string name="print_mode">MODE IMPRIMIR</string>
     <string name="gbxcart_mode">MODE GBxCart</string>
-    <string name="images_list">\nImatges a la llista:\u0020</string>
     <string name="no_good_dump">\nNO ÉS UN BON BOLCAT DE SAV.</string>
     <string name="sav_parts">\nParts del sav:\u0020</string>
     <string name="rom_name">\nEl nom de la ROM És:\u0020</string>
@@ -119,8 +108,6 @@
     <string name="error_file">Error creant fitxer:\u0020</string>
     <string name="saved_to_file">Desat a fitxer</string>
 
-    <string name="delete_dialog_gallery">Suprimir imatge\u0020</string>
-
     <string name="menu_savmanager">Gestor de Desats</string>
     <string name="file_name">Nom del fitxer:\u0020</string>
     <string name="paperize_settings">Mostra botó Paperitzar</string>
@@ -128,10 +115,7 @@
     <string name="saved_paperized_toast">Desat en paper!</string>
     <string name="showPrint">Mostra botó Imprimir.</string>
     <string name="permissions_toast">Permisos concedits.</string>
-    <string name="no_favorites">No hi ha preferits</string>
     <string name="edit_selected_item">Editar seleccionades</string>
-    <string name="filter_favorites_item">Filtrar preferits</string>
-    <string name="remove_filter_item">Treure filtre</string>
     <string name="average_item">Mitjana</string>
     <string name="animate_item">Animar</string>
     <string name="json_backup_item">Còpia de seguretat JSON</string>
@@ -159,9 +143,6 @@
     <string name="frame_name">Establir nom del marc</string>
     <string name="cant_add_frame">No es pot afegir aquesta imatge com a marc</string>
     <string name="no_empty_frame_name">L\'Id no pot estar buit</string>
-    <string name="no_spaces_frame_name">El nom no pot portar espais</string>
-    <string name="frame_name_exists">Aquest nom de marc ja existeix</string>
-    <string name="no_valid_image_file">No es un arxiu d\'imatge vàlid</string>
 
     <string name="invalid_transparent_image">La imatge conté transparència i no es pot afegir</string>
     <string name="delete_folder">Suprimir carpeta</string>
@@ -201,8 +182,6 @@
 
     <string name="et_frame_group_name">Nom de grupo</string>
     <string name="tv_frame_index">Índex de marc:\u0020</string>
-
-    <string name="et_frame_index_error">El valor ha d\'estar entre 1 i 99</string>
     <string name="et_frame_id_error">L\'Id de marc ja existeix</string>
 
     <string name="et_frame_group_id_error">Només es permeten minúscules, mínim 2 caràcters</string>
@@ -220,7 +199,6 @@
     <string name="btn_edit_delete_framegroup">Suprimir Grup</string>
     <string name="notification_download_complete">Descàrrega finalitzada</string>
     <string name="dialog_rename_frame_group_title">Nou nom de grup de marcs</string>
-    <string name="dialog_edit_frame_title">Editant marc:\u0020</string>
 
     <string name="cant_edit_base">No es pot editar un marc base</string>
     <string name="btn_edit_frame">Editar marc</string>
@@ -260,7 +238,6 @@
     <string name="horizontal">Horitzontal</string>
     <string name="always_default_frame">Utilitzeu sempre el marc predeterminat</string>
     <string name="add_neutral_rgb">Afegeix neutre</string>
-    <string name="select_rgb">Selecciona 3/4 imatges</string>
 
     <string name="menu_extra_gallery">Galeria addicional</string>
     <string name="action_toggle_info">Info On/Off</string>
@@ -286,10 +263,7 @@
     <string name="usb_permission_not_applied">Permís USB concedit però no aplicat. Desconnecta i torna a connectar el lector i torna-ho a provar.</string>
     <string name="usb_permission_denied_no_device">Permís USB denegat: no hi ha cap dispositiu USB pendent</string>
     <string name="usb_waiting_permission">S\'està esperant el permís USB d\'Android...</string>
-    <string name="usb_opening">S\'està obrint l\'USB: %1$s</string>
     <string name="usb_probing_port">S\'està sondant el port sèrie GBxCart %1$d/%2$d</string>
-    <string name="usb_ch34x_init">S\'està usant la inicialització compatible CH34x</string>
-    <string name="usb_init_failed">Ha fallat la init USB per a %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
     <string name="live_camera_simulate">Simula (càmera del telèfon)</string>
     <string name="live_camera_simulation_failed">Error de la càmera simulada: %1$s</string>
@@ -311,7 +285,6 @@
 %1$s</string>
     <string name="gbflash_rom_diagnostic">Diagnòstic de ROM GBFlash</string>
     <string name="error_restored_database">Error en carregar la base de dades restaurada</string>
-    <string name="usb_reader_picker_title">Selecciona el lector USB</string>
     <string name="usb_reader_type_camera">lector de càmera</string>
     <string name="usb_reader_type_other">un altre dispositiu sèrie USB</string>
     <string name="usb_reader_permission_ok">permís concedit</string>

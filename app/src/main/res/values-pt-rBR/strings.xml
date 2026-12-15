@@ -1,13 +1,10 @@
 <!-- Translation: Rafael Zenaro -->
 <resources>
     <string name="app_name">GBCamera Manager</string>
-    <string name="navigation_drawer_open">Abrir menu de navegação</string>
-    <string name="navigation_drawer_close">Fechar menu de navegação</string>
     <string name="nav_header_title">GBCamera Manager</string>
     <string name="nav_header_subtitle">Github</string>
     <string name="nav_header_wiki">Wiki</string>
     <string name="nav_header_desc">Menu de navegação</string>
-    <string name="action_settings">Configurações</string>
 
     <string name="menu_gallery">Galeria</string>
     <string name="menu_palettes">Paletas</string>
@@ -19,10 +16,7 @@
     <!--Custom_dialog, Gallery Fragment strings-->
     <string name="btn_show_palettes">Mostrar paletas</string>
     <string name="btn_show_frames">Mostrar molduras</string>
-    <string name="cb_keep_frame">Manter cor da moldura</string>
     <string name="cb_crop">Cortar</string>
-
-    <string name="toast_printing">Imprimindo, aguarde...</string>
     <string name="toast_saved">Salvo</string>
     <string name="toast_saved_txt">Salvo como TXT</string>
 
@@ -79,7 +73,6 @@
     <string name="no_new_images">Nenhuma nova imagem adicionada.</string>
     <string name="images_added">Imagens adicionadas:\u0020</string>
     <string name="done_adding_images">\u0020imagens adicionadas!</string>
-    <string name="palettes_added">Paletas adicionadas.</string>
     <string name="done_adding_palettes">Paletas adicionadas com sucesso!</string>
     <string name="frames_added">Molduras adicionadas.</string>
     <string name="done_adding_frames">Molduras adicionadas com sucesso!</string>
@@ -93,11 +86,8 @@
     <string name="btn_read_rom_name">Ler nome da ROM</string>
     <string name="btn_read_ram">Ler e Salvar RAM</string>
     <string name="btn_dump_photo">Extrair ROM PHOTO! completa</string>
-    <string name="btn_view_rom_images">Ver imagens da ROM</string>
     <string name="btn_print_banner">Imprimir banner de teste</string>
-    <string name="btn_print_image">Imprimir imagem</string>
     <string name="btn_delete_sav">Deletar SAV</string>
-    <string name="tv_sleep_time">Tempo de espera:\u0020</string>
     <string name="error_print_image">Erro ao IMPRIMIR IMAGEM</string>
     <string name="delete_sav_dialog">Deletar sav?</string>
     <string name="sure_delete_sav">Você tem certeza que deseja apagar\u0020</string>
@@ -109,7 +99,6 @@
     <string name="arduino_mode">MODO Arduino Printer Emulator</string>
     <string name="print_mode">MODO IMPRIMIR</string>
     <string name="gbxcart_mode">MODO GBxCart Reader</string>
-    <string name="images_list">\nImagens na lista:\u0020</string>
     <string name="no_good_dump">\nNÃO É UMA BOA EXTRAÇÃO DE SAV.</string>
     <string name="sav_parts">\nPartes do Sav:\u0020</string>
     <string name="rom_name">\nO nome da ROM é:\u0020</string>
@@ -120,8 +109,6 @@
     <string name="error_file">Erro ao gerar arquivo:\u0020</string>
     <string name="saved_to_file">Salvo no arquivo</string>
 
-    <string name="delete_dialog_gallery">Apagar imagem\u0020</string>
-
     <string name="menu_savmanager">Gerenciador de Saves</string>
     <string name="file_name">Nome do arquivo:\u0020</string>
     <string name="paperize_settings">Mostrar botão paperize</string>
@@ -129,10 +116,7 @@
     <string name="saved_paperized_toast">Paperized salvo!</string>
     <string name="showPrint">Mostrar botão de impressão.</string>
     <string name="permissions_toast">Permissões concedidas.</string>
-    <string name="no_favorites">Nenhum favorito.</string>
     <string name="edit_selected_item">Editar selecionados</string>
-    <string name="filter_favorites_item">Filtrar favoritos</string>
-    <string name="remove_filter_item">Remover filtro</string>
     <string name="average_item">Combinar</string>
     <string name="animate_item">Animar</string>
     <string name="json_backup_item">Backup JSON</string>
@@ -161,9 +145,6 @@
     <string name="frame_name">Definir nome da moldura</string>
     <string name="cant_add_frame">Não é possível adicionar esta imagem como moldura</string>
     <string name="no_empty_frame_name">O Id não deve estar vazio</string>
-    <string name="no_spaces_frame_name">O nome não deve conter espaços vazios</string>
-    <string name="frame_name_exists">Este nome de moldura já existe</string>
-    <string name="no_valid_image_file">Não é um arquivo de imagem válido</string>
 
     <string name="invalid_transparent_image">A imagem tem transparência e não pode ser adicionada</string>
     <string name="delete_folder">Deletar pasta</string>
@@ -202,8 +183,6 @@
 
     <string name="et_frame_group_name">Definir nome para grupo de moldura</string>
     <string name="tv_frame_index">Índice da moldura:\u0020</string>
-
-    <string name="et_frame_index_error">O valor deve ser entre 1 e 99</string>
     <string name="et_frame_id_error">Já existe uma moldura com esse ID</string>
 
     <string name="et_frame_group_id_error">Somente minusculas, minimo de 2 letras</string>
@@ -221,7 +200,6 @@
     <string name="btn_edit_delete_framegroup">Deletar grupo</string>
     <string name="notification_download_complete">Download completo</string>
     <string name="dialog_rename_frame_group_title">New frame group name</string>
-    <string name="dialog_edit_frame_title">Editando moldura:\u0020</string>
 
     <string name="cant_edit_base">Não é possível alterar a moldura padrão</string>
     <string name="btn_edit_frame">Editar moldura</string>
@@ -259,7 +237,6 @@
     <string name="horizontal">Horizontal</string>
     <string name="always_default_frame">Sempre use o moldura padrão</string>
     <string name="add_neutral_rgb">Adicionar neutro</string>
-    <string name="select_rgb">Selecione 3/4 imagens</string>
 
     <string name="menu_extra_gallery">Galeria extra</string>
     <string name="action_toggle_info">Info On/Off</string>
@@ -285,10 +262,7 @@
     <string name="usb_permission_not_applied">Permissão USB concedida, mas não aplicada. Desconecte e reconecte o leitor e tente novamente.</string>
     <string name="usb_permission_denied_no_device">Permissão USB negada: nenhum dispositivo USB pendente</string>
     <string name="usb_waiting_permission">Aguardando permissão USB do Android...</string>
-    <string name="usb_opening">Abrindo USB: %1$s</string>
     <string name="usb_probing_port">Sondando porta serial GBxCart %1$d/%2$d</string>
-    <string name="usb_ch34x_init">Usando inicialização compatível com CH34x</string>
-    <string name="usb_init_failed">Falha na init USB para %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
     <string name="live_camera_simulate">Simular (câmera do celular)</string>
     <string name="live_camera_simulation_failed">Erro da câmera simulada: %1$s</string>
@@ -310,7 +284,6 @@
 %1$s</string>
     <string name="gbflash_rom_diagnostic">Diagnóstico de ROM GBFlash</string>
     <string name="error_restored_database">Erro ao carregar o banco de dados restaurado</string>
-    <string name="usb_reader_picker_title">Selecionar leitor USB</string>
     <string name="usb_reader_type_camera">leitor de câmera</string>
     <string name="usb_reader_type_other">outro dispositivo serial USB</string>
     <string name="usb_reader_permission_ok">permissão concedida</string>

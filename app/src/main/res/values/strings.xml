@@ -28,7 +28,6 @@
     <string-array name="live_camera_edge_options">
         <item>2D</item><item>Horizontal</item><item>Vertical</item><item>None</item>
     </string-array>
-    <string name="live_camera_blend">Smooth transitions (video setting applies when recording starts)</string>
     <string name="live_effect_title">Temporal effect</string>
     <string name="live_effect_none">None (raw image)</string>
     <string name="live_effect_fade">Smooth transitions</string>
@@ -49,7 +48,6 @@
     <string name="live_capture_mode_video">Video</string>
     <string name="live_capture_mode_panorama">Panorama</string>
     <string name="live_camera_photo">Take photo</string>
-    <string name="live_camera_photo_saved">Photo saved to gallery.</string>
     <string name="live_camera_photo_error">Could not save photo: %1$s</string>
     <string name="live_camera_show_settings">Settings</string>
     <string name="live_camera_switch_camera">Switch phone camera</string>
@@ -57,7 +55,6 @@
     <string name="live_camera_hide_settings">Hide settings</string>
     <string name="live_camera_close">Close camera</string>
     <string name="panorama_toggle_start">Start panorama</string>
-    <string name="panorama_toggle_cancel">Cancel panorama</string>
     <string name="live_camera_palette">Palette</string>
     <string name="live_camera_no_palettes">No palettes are available.</string>
     <string name="live_camera_palette_error">This palette is invalid.</string>
@@ -68,17 +65,10 @@
     <string name="live_torch_error">Phone flash error: %1$s</string>
     <string name="live_video_stop">Stop recording</string>
     <string name="live_video_saving">Saving video…</string>
-    <string name="live_video_saved">Video saved: %1$s</string>
     <string name="live_video_error">Video recording failed: %1$s</string>
-    <string name="live_videos_title">Live videos</string>
-    <string name="live_videos_previous">Previous videos</string>
-    <string name="live_videos_next">Next videos</string>
-    <string name="live_videos_page">%1$d / %2$d</string>
     <string name="live_video_thumbnail">Open live video %1$s</string>
-    <string name="live_video_play">Play video</string>
     <string name="live_video_extract">Extract an image</string>
     <string name="live_video_frame_hint">Use the player to choose a moment, then save the current frame as a PNG.</string>
-    <string name="live_video_frame_save">Save image</string>
     <string name="live_video_frame_saved">Image saved: %1$s</string>
     <string name="live_video_frame_error">Could not extract image: %1$s</string>
     <string name="live_video_archive_raw">Archive raw frames (lets you re-encode a saved video with another palette)</string>
@@ -87,7 +77,6 @@
     <string name="live_video_recolor_progress">Re-encoding video</string>
     <string name="live_video_recolor_saved">Re-encoded video saved: %1$s</string>
     <string name="live_video_recolor_error">Could not re-encode video: %1$s</string>
-    <string name="live_videos_empty">No live videos found.</string>
     <string name="live_videos_load_error">Could not load videos: %1$s</string>
     <string name="live_videos_open_error">Could not open video: %1$s</string>
     <string name="gallery_viewer_grid">Grid</string>
@@ -101,7 +90,6 @@
     <string name="gallery_delete_media_confirm">Permanently delete this media file? Other exported copies are kept.</string>
     <string name="gallery_delete_media_error">Could not delete this media: %1$s</string>
     <string name="gallery_video_play">Play video</string>
-    <string name="gallery_video_pause">Pause video</string>
     <string name="gallery_video_trim">Select the start and end of the video</string>
     <string name="gallery_video_trim_label">Trim: %1$s – %2$s / %3$s</string>
     <string name="gallery_video_speed">Speed</string>
@@ -116,11 +104,9 @@
     <string name="gallery_crop_saved">Cropped copy saved to %1$s</string>
     <string name="gallery_crop_error">Could not save cropped copy: %1$s</string>
     <string name="gallery_viewer_media">Gallery media</string>
-    <string name="gallery_viewer_swipe_hint">Swipe left or right to browse</string>
     <string name="gallery_viewer_position">%1$d / %2$d · %3$s</string>
     <string name="gallery_viewer_load_error">Could not display this media: %1$s</string>
     <string name="gallery_viewer_share_error">Could not share this media: %1$s</string>
-    <string name="capture_session_none">No active capture session</string>
     <string name="capture_session_active">Active session: %1$s · %2$s</string>
     <string name="capture_session_new">New session</string>
     <string name="capture_session_create">Start session</string>
@@ -148,13 +134,10 @@
     <string name="samba_sync_disabled">Settings saved; automatic sync disabled.</string>
     <string name="samba_sync_queued">Sync queued. It will run when unmetered Wi-Fi is available.</string>
     <string name="samba_sync_config_error">Could not save Samba settings: %1$s</string>
-    <string name="navigation_drawer_open">Open navigation drawer</string>
-    <string name="navigation_drawer_close">Close navigation drawer</string>
     <string name="nav_header_title">GBCamera Manager</string>
     <string name="nav_header_subtitle">Github</string>
     <string name="nav_header_wiki">Wiki</string>
     <string name="nav_header_desc">Navigation header</string>
-    <string name="action_settings">Settings</string>
 
     <string name="menu_gallery">Gallery</string>
     <string name="menu_camera">Camera</string>
@@ -163,7 +146,6 @@
     <string name="gbx_diagnostic_copy">Copy diagnostics</string>
     <string name="gbx_diagnostic_title">GBxCart connection diagnostics</string>
     <string name="gbx_diagnostic_copied">Diagnostics copied to clipboard.</string>
-    <string name="diagnostic_report_send">Send diagnostic report</string>
     <string name="diagnostic_report_menu">Debug report</string>
     <string name="diagnostic_report_title">Review diagnostic report</string>
     <string name="diagnostic_report_review_hint">Review the information below before choosing an email application. It may include up to five raw camera frames as hex data, which can reveal photographed content. The report excludes serial numbers, personal files and Android system logs.</string>
@@ -197,10 +179,7 @@ App will close now.</string>
     <string name="usb_permission_not_applied">USB permission granted but not applied. Unplug and reconnect the reader, then retry.</string>
     <string name="usb_permission_denied_no_device">USB permission denied: no pending USB device</string>
     <string name="usb_waiting_permission">Waiting for Android USB permission...</string>
-    <string name="usb_opening">Opening USB: %1$s</string>
     <string name="usb_probing_port">Probing GBxCart serial port %1$d/%2$d</string>
-    <string name="usb_ch34x_init">Using CH34x compatibility initialization</string>
-    <string name="usb_init_failed">USB init failed for %1$s: %2$s</string>
     <string name="live_camera_start">GBxCart Live Camera</string>
     <string name="live_camera_simulate">Simulate (phone camera)</string>
     <string name="live_camera_simulation_failed">Simulated camera error: %1$s</string>
@@ -226,44 +205,29 @@ App will close now.</string>
     <string name="usb_no_reader_none">No compatible reader detected and no USB device enumerated. Connect a GBxCart/GBFlash reader and retry.</string>
     <string name="live_camera_permission_denied">USB permission denied. Tap Retry to try again.</string>
     <string name="live_camera_retrying">Connection lost: %1$s\nRetrying in 5 seconds.</string>
-    <string name="live_camera_waiting_reader">Reader not detected. Reconnect it; retrying in 5 seconds.</string>
     <string name="live_camera_capture_failed">Camera capture failed: %1$s. Check the cartridge connection, then retry.</string>
     <string name="menu_palettes">Palettes</string>
     <string name="menu_frames">Frames</string>
     <string name="menu_import">Import</string>
     <string name="menu_usbserial">USB Serial</string>
     <string name="menu_gbstorage">GB Storage</string>
-    <string name="panorama_start">New panorama</string>
-    <string name="panorama_calibrate">Calibrate reference</string>
-    <string name="panorama_capture">Capture frame</string>
-    <string name="panorama_pause">Pause</string>
-    <string name="panorama_resume">Resume</string>
     <string name="panorama_finish">Finish panorama</string>
-    <string name="panorama_cancel">Cancel session</string>
-    <string name="panorama_cancel_confirmation">Cancel this panorama session? Photos already saved will remain in the gallery.</string>
     <string name="panorama_no_session">No panorama session</string>
     <string name="panorama_session_state">Panorama: %1$s</string>
     <string name="panorama_frame_count">%1$d frames saved</string>
-    <string name="panorama_orientation_waiting">Waiting for orientation data</string>
-    <string name="panorama_calibrating_average">Averaging orientation samples… hold briefly</string>
     <string name="panorama_calibration_countdown">Calibrating reference… hold still for 3 seconds</string>
     <string name="panorama_cancelled">Panorama session cancelled.</string>
-    <string name="panorama_orientation">Yaw %1$.1f° · Pitch %2$.1f° · Roll %3$.1f°</string>
     <string name="panorama_frame_saved">Panorama frame saved</string>
     <string name="panorama_canvas_saved">Panorama canvas (%1$d frames) saved to %2$s</string>
     <string name="panorama_gallery_badge">Panorama</string>
     <string name="panorama_gallery_preview">Panorama preview: %1$s</string>
-    <string name="panorama_gallery_open_error">Could not open panorama preview: %1$s</string>
 
     <string name="menu_settings">Settings</string>
 
     <!--Custom_dialog, Gallery Fragment strings-->
     <string name="btn_show_palettes">Show palettes</string>
     <string name="btn_show_frames">Show frames</string>
-    <string name="cb_keep_frame">Keep frame color</string>
     <string name="cb_crop">Crop</string>
-
-    <string name="toast_printing">Printing, please wait...</string>
     <string name="toast_saved">SAVED</string>
     <string name="toast_saved_txt">Saved as TXT</string>
 
@@ -325,7 +289,6 @@ App will close now.</string>
     <string name="no_new_images">No new images added.</string>
     <string name="images_added">Images added:\u0020</string>
     <string name="done_adding_images">\u0020images added!</string>
-    <string name="palettes_added">Palettes added.</string>
     <string name="done_adding_palettes">Done adding palettes!</string>
     <string name="frames_added">Frames added.</string>
     <string name="done_adding_frames">Done adding frames!</string>
@@ -344,11 +307,8 @@ App will close now.</string>
     <string name="google_drive_authorization_error">Google Drive authorization</string>
     <string name="google_drive_no_result">Google returned no authorization result. The request may have been cancelled or rejected. Check the Google Cloud OAuth client for package %1$s and this app’s signing certificate, and add your account as a test user if the consent screen is in testing.</string>
     <string name="google_drive_unregistered">Google does not recognize this app (UNREGISTERED_ON_API_CONSOLE). Register an Android OAuth client in Google Cloud for package %1$s and this APK’s signing certificate SHA-1.</string>
-    <string name="btn_view_rom_images">View ROM images</string>
     <string name="btn_print_banner">Print test banner</string>
-    <string name="btn_print_image">Print image</string>
     <string name="btn_delete_sav">Delete SAV</string>
-    <string name="tv_sleep_time">Choose sleep time:\u0020</string>
     <string name="error_print_image">Error in PRINT IMAGE</string>
     <string name="delete_sav_dialog">Delete sav?</string>
     <string name="sure_delete_sav">Are you sure to delete\u0020</string>
@@ -362,9 +322,7 @@ App will close now.</string>
     <string name="gbxcart_mode">GBxCart Reader MODE</string>
     <string name="rb_picnrec">PicNRec</string>
     <string name="picnrec_mode">PicNRec MODE</string>
-    <string name="btn_read_picnrec">Read PicNRec images</string>
     <string name="picnrec_detecting">Detecting PicNRec...</string>
-    <string name="picnrec_reading">Reading PicNRec images...</string>
     <string name="picnrec_import_ready">PicNRec images ready to add:\u0020</string>
     <string name="picnrec_no_images">No importable PicNRec images found.</string>
     <string name="picnrec_error">Error reading PicNRec: </string>
@@ -398,7 +356,6 @@ App will close now.</string>
     <string name="rb_ape">Arduino Printer Emulator</string>
     <string name="pico_gb_serial_mode">Pico GB Serial MODE</string>
     <string name="pico_gb_serial_contacting">Contacting Pico GB Serial...</string>
-    <string name="pico_gb_serial_receiving">Receiving mode. Queued: %1$d | last: %2$d bytes | replay: %3$d bytes</string>
     <string name="pico_gb_serial_receiving_no_status">Receiving mode. Waiting for Pico GB Serial captures.</string>
     <string name="pico_gb_serial_received">Capture %1$d received. Added %2$d image(s). Incoming buffer: %3$d</string>
     <string name="pico_gb_serial_cleared">Pico GB Serial clear acknowledged.</string>
@@ -415,7 +372,6 @@ App will close now.</string>
         <string name="pico_gb_serial_clear_selected">Clear selected</string>
         <string name="pico_gb_serial_select_all">Select all</string>
         <string name="pico_gb_serial_select_none">Select none</string>
-    <string name="images_list">\nImages in the list:\u0020</string>
     <string name="no_good_dump">\nNOT A GOOD SAVE DUMP.</string>
     <string name="sav_parts">\nSav parts:\u0020</string>
     <string name="rom_name">\nThe ROM name is:\u0020</string>
@@ -440,8 +396,6 @@ App will close now.</string>
     <string name="error_file">Error making file:\u0020</string>
     <string name="saved_to_file">Saved to file</string>
 
-    <string name="delete_dialog_gallery">Delete image\u0020</string>
-
     <string name="menu_savmanager">Save manager</string>
     <string name="file_name">Name of file:\u0020</string>
     <string name="paperize_settings">Show Paperize button</string>
@@ -449,10 +403,7 @@ App will close now.</string>
     <string name="saved_paperized_toast">Saved Paperized!</string>
     <string name="showPrint">Show Print button.</string>
     <string name="permissions_toast">Granted permissions.</string>
-    <string name="no_favorites">No favorites</string>
     <string name="edit_selected_item">Edit selected</string>
-    <string name="filter_favorites_item">Filter favorites</string>
-    <string name="remove_filter_item">Remove filter</string>
     <string name="average_item">Average</string>
     <string name="animate_item">Animate</string>
     <string name="animation_mp4_only_limit">GIF export is limited to 200 frames. Use MP4 for larger animations.</string>
@@ -487,9 +438,6 @@ App will close now.</string>
     <string name="frame_name">Set frame name</string>
     <string name="cant_add_frame">Can\'t add this image as a frame</string>
     <string name="no_empty_frame_name">Id must not be empty</string>
-    <string name="no_spaces_frame_name">Name must not contain empty spaces</string>
-    <string name="frame_name_exists">This frame name already exists</string>
-    <string name="no_valid_image_file">Not a valid image file</string>
 
     <string name="invalid_transparent_image">Image has transparency and can\'t be added</string>
     <string name="delete_folder">Delete folder</string>
@@ -542,8 +490,6 @@ App will close now.</string>
 
     <string name="et_frame_group_name">Set frame group name</string>
     <string name="tv_frame_index">Frame index:\u0020</string>
-
-    <string name="et_frame_index_error">Value must be between 1 and 99</string>
     <string name="et_frame_id_error">Already existing frame id</string>
 
     <string name="et_frame_group_id_error">Only lowercase allowed, min 2 char</string>
@@ -562,7 +508,6 @@ App will close now.</string>
     <string name="btn_edit_delete_framegroup">Delete Group</string>
     <string name="notification_download_complete">Download complete</string>
     <string name="dialog_rename_frame_group_title">New frame group name</string>
-    <string name="dialog_edit_frame_title">Editing frame:\u0020</string>
 
     <string name="cant_edit_base">Can\'t edit a base frame</string>
     <string name="btn_edit_frame">Edit frame</string>
@@ -602,7 +547,6 @@ App will close now.</string>
     <string name="always_default_frame">Always use default frame</string>
 
     <string name="add_neutral_rgb">Add neutral</string>
-    <string name="select_rgb">Select 3/4 images</string>
     <string name="rgb_item">RGB</string>
     <string name="average_rgb_item">Average+RGB</string>
     <string name="select_rgb_batch">Select 3 images or a valid RGB batch divisible by 3 or 4.</string>
@@ -646,11 +590,9 @@ App will close now.</string>
     <string name="gbstorage_test_failed">Connection failed.</string>
     <string name="gbstorage_test_dialog_title">GB Storage connection</string>
     <string name="gbstorage_sync_selected">Sync selected to GB Storage</string>
-    <string name="gbstorage_sync_title">Sync to GB Storage</string>
     <string name="gbstorage_duplicates_title">Duplicate images found</string>
     <string name="gbstorage_sync_preview_title">Review sync</string>
     <string name="gbstorage_sync_preview_counts">Selected: %1$d\nTo sync: %2$d\nOverwritten: %3$d\nSkipped: %4$d</string>
-    <string name="gbstorage_sync_continue">Continue</string>
     <string name="gbstorage_sync_confirm">Start sync</string>
     <string name="gbstorage_virtual_path">Virtual folder path</string>
     <string name="gbstorage_sync_new_label">New</string>
@@ -660,17 +602,12 @@ App will close now.</string>
     <string name="gbstorage_duplicate_label">Duplicate</string>
     <string name="gbstorage_overwrite_existing">Overwrite existing</string>
     <string name="gbstorage_sync_duplicate_note">Already exists on GB Storage</string>
-    <string name="gbstorage_keep">Keep / overwrite</string>
     <string name="gbstorage_skip">Skip</string>
-    <string name="gbstorage_overwrite_all">Overwrite all</string>
-    <string name="gbstorage_overwrite_none">Overwrite none</string>
     <string name="gbstorage_sync_in_progress">Syncing to GB Storage</string>
     <string name="gbstorage_sync_complete">GB Storage sync finished.</string>
     <string name="gbstorage_sync_failed">GB Storage sync failed.</string>
     <string name="gbstorage_sync_progress">%1$d / %2$d images</string>
-    <string name="gbstorage_sync_estimate">Estimated remaining: %1$s</string>
     <string name="gbstorage_sync_duplicates_none">No duplicates found.</string>
-    <string name="gbstorage_sync_duplicates_found">%1$d duplicate(s) found.</string>
     <string name="gbstorage_refresh_sync_status_complete">Synced: %1$d\nNot synced: %2$d\nChecked: %3$d</string>
     <string name="gbstorage_sync_status_unknown">GB Storage sync status unknown</string>
     <string name="gbstorage_sync_status_synced">Synced to GB Storage</string>
@@ -680,7 +617,6 @@ App will close now.</string>
     <string name="gbstorage_remote_loading">Loading remote gallery</string>
     <string name="gbstorage_remote_empty">No remote images found.</string>
     <string name="gbstorage_remote_total">Remote images: %1$d</string>
-    <string name="gbstorage_remote_download">Download to local gallery</string>
     <string name="gbstorage_remote_sync">SYNC</string>
     <string name="gbstorage_remote_sync_selected">SYNC selected to local gallery</string>
     <string name="gbstorage_remote_sync_selected_done">Synced: %1$d | Skipped: %2$d</string>
@@ -699,9 +635,6 @@ App will close now.</string>
     <string name="menu_fusion">Fusion</string>
     <string name="extra_paper">Paper</string>
     <string name="image_exists">Image already exists</string>
-
-
-    <string name="usb_reader_picker_title">Select USB reader</string>
     <string name="usb_reader_type_camera">camera reader</string>
     <string name="usb_reader_type_other">other USB serial device</string>
     <string name="usb_reader_permission_ok">permission granted</string>
