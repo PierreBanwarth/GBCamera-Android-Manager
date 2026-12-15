@@ -12,6 +12,7 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
+import com.mraulio.gbcameramanager.utils.Utils;
 import android.widget.NumberPicker;
 
 import com.mraulio.gbcameramanager.R;
@@ -164,6 +165,13 @@ public class DuplicateDialog {
                     duplicatedImage.setTags(tags);
                     duplicatedImages.add(duplicatedImage);
                     Bitmap originalBitmap = imageBitmapCache.get(gbcImage.getHashCode());
+                    if (originalBitmap == null) {
+                        // LoadBitmapCacheAsyncTask silently skips images with
+                        // no pixel data; do not crash the task (and strand its
+                        // non-cancelable dialog) on the copy below
+                        throw new IllegalStateException("No cached bitmap for "
+                                + gbcImage.getHashCode() + "; cannot duplicate");
+                    }
                     Bitmap duplicatedBitmap = originalBitmap.copy(originalBitmap.getConfig(), true);
                     duplicatedBitmaps.add(duplicatedBitmap);
 
@@ -180,6 +188,13 @@ public class DuplicateDialog {
             loadDialogSave.showDialog();
 
             new SaveImageAsyncTask(duplicatedImages, duplicatedBitmaps, context, null, 0, customGridViewAdapterImage, loadDialogSave).execute();
+        }
+
+        @Override
+        protected void onError(Throwable throwable) {
+            // Never strand the non-cancelable loading dialog on failure
+            loadDialogCache.dismissDialog();
+            Utils.toast(context, context.getString(R.string.error_image_not_ready));
         }
     }
 }

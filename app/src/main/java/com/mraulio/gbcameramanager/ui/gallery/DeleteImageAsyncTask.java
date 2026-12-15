@@ -105,4 +105,13 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
         loadDialog.dismissDialog();
         GalleryFragment.updateGridView();
     }
+
+    @Override
+    protected void onError(Throwable throwable) {
+        // The delete failed midway: never strand the non-cancelable dialog,
+        // and leave the selection state coherent
+        GalleryFragment.selectedImages.clear();
+        GalleryFragment.selectionMode[0] = false;
+        loadDialog.dismissDialog();
+    }
 }

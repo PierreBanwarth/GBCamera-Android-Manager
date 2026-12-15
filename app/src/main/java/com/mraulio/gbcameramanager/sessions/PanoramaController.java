@@ -273,6 +273,20 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
 
     public void cancel() {
         if (session == null) return;
+        // A capture in flight must not survive the cancellation: without
+        // this, a late onCameraProgress/onFrameSaved could still mark and
+        // save its frame into the cancelled session (pause/finish already
+        // guard against a pending frame)
+        if (pendingFrame != null) {
+            String frameId = pendingFrame.getFrameId();
+            acknowledgePendingCapture();
+            execute(() -> {
+                repository.markFrameFailed(frameId);
+                return (Void) null;
+            }, update -> {
+            });
+        }
+        captureRequesting = false;
         finishWithState(PanoramaSession.STATE_CANCELLED);
     }
 

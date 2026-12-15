@@ -401,7 +401,7 @@ public class SettingsFragment extends Fragment {
 
         ArrayAdapter<String> adapterLanguage = new ArrayAdapter<>(getContext(),
                 android.R.layout.simple_spinner_item, languages);
-        adapterImages.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        adapterLanguage.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
 
         spinnerLanguage.setAdapter(adapterLanguage);
         spinnerLanguage.setSelection(langs.indexOf(StaticValues.languageCode));
@@ -433,7 +433,7 @@ public class SettingsFragment extends Fragment {
 
         ArrayAdapter<String> adapterLocale = new ArrayAdapter<>(getContext(),
                 android.R.layout.simple_spinner_item, localeSpinner);
-        adapterImages.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        adapterLocale.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
 
         spinnerLocale.setAdapter(adapterLocale);
         spinnerLocale.setSelection(locales.indexOf(StaticValues.dateLocale));

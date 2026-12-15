@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'pmd'
 }
 
 def defaultVersionCode = providers.gradleProperty('app.versionCode').get().toInteger()
@@ -71,6 +72,33 @@ android {
         // strings fall back to the default locale until community translations land
         disable 'MissingTranslation', 'PropertyEscape'
     }
+}
+
+pmd {
+    toolVersion = '7.3.0'
+    // Quickstart-equivalent set: correctness-leaning rules only, no style pedantry
+    ruleSets = [
+            'category/java/errorprone.xml',
+            'category/java/multithreading.xml',
+            'category/java/performance.xml',
+    ]
+    rulesMinimumPriority = 3
+    consoleOutput = false
+}
+
+// AGP has no java-plugin source sets, so the pmd plugin creates no tasks by
+// itself: register one over the app's main sources.
+tasks.register('pmdApp', Pmd) {
+    // Vendored / third-party-derived sources: not part of the reviewable codebase
+    source = fileTree('src/main/java') {
+        exclude 'com/mraulio/gbcameramanager/utils/UnicodeExifInterface.java'
+        exclude 'com/mraulio/gbcameramanager/utils/AnimatedGifEncoder.java'
+        exclude 'com/mraulio/gbcameramanager/utils/TouchImageView.java'
+    }
+    // PMD is a report tool here, not a gate: most of its findings on this
+    // codebase are style-level (the correctness-relevant ones are triaged
+    // through the review passes)
+    ignoreFailures = true
 }
 
 dependencies {

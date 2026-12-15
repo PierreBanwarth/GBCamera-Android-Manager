@@ -428,7 +428,7 @@ public class ImportFragment extends Fragment {
 
                                 } else if (cbAddFrame.isChecked()) {
 
-                                    if (importedBitmap.getWidth() != 160 && importedBitmap.getHeight() % 8 == 0 && importedBitmap.getHeight() >= 112) {
+                                    if (importedBitmap.getWidth() != 160 || importedBitmap.getHeight() % 8 != 0 || importedBitmap.getHeight() < 112) {
                                         Utils.toast(getContext(), getString(R.string.cant_add_frame));
                                         btnAddImages.setEnabled(true);
                                     } else {
@@ -776,6 +776,10 @@ public class ImportFragment extends Fragment {
         }
         if (result == null) {
             result = uri.getPath();
+            if (result == null) {
+                // Some providers expose neither DISPLAY_NAME nor a path
+                return uri.getLastPathSegment() != null ? uri.getLastPathSegment() : "";
+            }
             int cut = result.lastIndexOf('/');
             if (cut != -1) {
                 result = result.substring(cut + 1);

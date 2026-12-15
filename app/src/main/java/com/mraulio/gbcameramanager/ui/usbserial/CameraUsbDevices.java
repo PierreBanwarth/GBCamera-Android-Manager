@@ -144,7 +144,15 @@ public final class CameraUsbDevices {
                 throw new java.io.IOException("Could not open " + device.getDeviceName());
             }
             UsbSerialPort port = new CompatibleCh34xSerialPort((Ch34xSerialDriver) driver, device, 0);
-            port.open(connection);
+            try {
+                port.open(connection);
+            } catch (java.io.IOException e) {
+                try {
+                    connection.close();
+                } catch (Exception ignored) {
+                }
+                throw e;
+            }
             return port;
         }
         throw new java.io.IOException("No CH34x driver for " + device.getDeviceName());

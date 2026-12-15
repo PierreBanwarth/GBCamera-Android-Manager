@@ -5,6 +5,8 @@ import android.graphics.BitmapFactory;
 
 import androidx.room.TypeConverter;
 
+import android.util.Log;
+
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
 
@@ -38,6 +40,8 @@ public class TypeConverters {
         try {
             return new Gson().fromJson(value, new TypeToken<ArrayList<String>>() {}.getType());
         } catch (Exception e) {
+            // A corrupt row silently becomes "no tags": at least leave a trace
+            Log.e("TypeConverters", "Corrupt tag column, returning empty list", e);
             return new ArrayList<>();
         }
     }

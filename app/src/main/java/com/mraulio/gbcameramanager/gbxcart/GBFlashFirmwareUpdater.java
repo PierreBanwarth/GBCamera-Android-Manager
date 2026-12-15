@@ -345,7 +345,17 @@ public final class GBFlashFirmwareUpdater {
                 }
             }
         }
-        if (info == null || port == null) throw new IOException("Bootloader did not answer the query");
+        if (info == null || port == null) {
+            // The try/finally below does not own this port yet: close the
+            // connection opened for the query so it does not leak
+            if (port != null) {
+                try {
+                    port.close();
+                } catch (IOException ignored) {
+                }
+            }
+            throw new IOException("Bootloader did not answer the query");
+        }
         try {
             int pageSize = ((info.payload[7] & 0xFF) << 8) | (info.payload[8] & 0xFF);
             if (pageSize <= 0) throw new IOException("Bootloader reported page size 0");

@@ -62,6 +62,10 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
         //Store the indexes because if I call it again, it will use startIndex with a different value and crash
         int newStartIndex = GalleryFragment.startIndex;
         int newEndIndex = GalleryFragment.endIndex;
+        // The list may have shrunk (delete, filter, sort reload) between the
+        // task being queued and running: clamp instead of throwing
+        newStartIndex = Math.max(0, Math.min(newStartIndex, GalleryFragment.filteredGbcImages.size()));
+        newEndIndex = Math.max(newStartIndex, Math.min(newEndIndex, GalleryFragment.filteredGbcImages.size()));
 
         List<String> currentPageHashes = new ArrayList<>();
         ImageDataDao imageDataDao = StaticValues.db.imageDataDao();
@@ -135,5 +139,12 @@ public class UpdateGridViewAsyncTask extends AppTask<Void, Void, Void> {
         GalleryFragment.renderGalleryPage();
         loadDialog.dismissDialog();
 
+    }
+
+    @Override
+    protected void onError(Throwable throwable) {
+        // Any background failure (bad page indexes, DB hiccup) must not
+        // strand the non-cancelable loading dialog on screen
+        loadDialog.dismissDialog();
     }
 }

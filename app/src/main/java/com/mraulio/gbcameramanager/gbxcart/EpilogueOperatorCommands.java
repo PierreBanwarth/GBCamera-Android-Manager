@@ -442,12 +442,18 @@ final class EpilogueOperatorCommands {
         }
         byte[] scratch = new byte[PKT_SIZE];
         int quietCycles = 0;
+        // Hard deadline: a device streaming continuously (or a port stuck
+        // echoing) would otherwise reset quietCycles forever and hang here
+        long deadline = System.currentTimeMillis() + 2000;
         while (quietCycles < 2) {
             int n = port.read(scratch, 50);
             if (n <= 0) {
                 quietCycles++;
             } else {
                 quietCycles = 0;
+            }
+            if (System.currentTimeMillis() >= deadline) {
+                break; // proceed with the drain best-effort
             }
         }
     }

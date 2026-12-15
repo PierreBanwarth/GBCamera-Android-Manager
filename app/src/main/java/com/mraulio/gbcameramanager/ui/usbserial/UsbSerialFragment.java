@@ -721,6 +721,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         driver = CameraUsbDevices.findCandidate(availableDrivers);
                     }
                     if (driver == null) driver = availableDrivers.get(0);
+                    // A DETACHED broadcast may have closed the connection since
+                    // the button was shown; sendThreadDelay dereferences it on a
+                    // raw thread, so guard here instead of crashing the process
+                    if (connection == null) {
+                        Utils.toast(getContext(), getString(R.string.error_print_image));
+                        return;
+                    }
                     printOverArduino.sendThreadDelay(connection, driver.getDevice(), tv, null);
                 } catch (Exception e) {
                     tv.append(e.toString());
@@ -3402,7 +3409,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private boolean gbxCartLiveCameraHashExists(String hash, List<GbcImage> pendingImages) {
-        for (GbcImage existingImage : Utils.gbcImagesList) {
+        // The gallery list is mutated on the main thread (SaveImageAsyncTask):
+        // iterate a snapshot so concurrent saves cannot throw mid-check
+        for (GbcImage existingImage : new ArrayList<>(Utils.gbcImagesList)) {
             if (existingImage.getHashCode().equals(hash)) {
                 return true;
             }
@@ -3629,7 +3638,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private boolean picoGbSerialHashExists(String hash, List<GbcImage> pendingImages) {
-        for (GbcImage existingImage : Utils.gbcImagesList) {
+        // Same snapshot rule as gbxCartLiveCameraHashExists above
+        for (GbcImage existingImage : new ArrayList<>(Utils.gbcImagesList)) {
             if (existingImage.getHashCode().equals(hash)) {
                 return true;
             }
@@ -4117,7 +4127,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             fileName += dtf.format(now) + ".txt";
         } else
-            fileName += ".txt";
+            // Without java.time, use the epoch so consecutive saves do not
+            // silently overwrite the same "hex_.txt" file
+            fileName += System.currentTimeMillis() + ".txt";
         File file = new File(Utils.ARDUINO_HEX_FOLDER, fileName);
         try {
             File parent = file.getParentFile();

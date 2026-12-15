@@ -577,7 +577,6 @@ public class GalleryUtils {
         sortImportDate.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                sortByTitle(gbcImagesList, sortDescending);
                 sortMode = IMPORT_DATE.name();
                 sortModeEnum = valueOf(sortMode);
                 editor.putString("sort_by_date", IMPORT_DATE.name());

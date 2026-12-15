@@ -614,7 +614,7 @@ public final class GbStorageSyncManager {
                 }
 
                 List<SyncPreviewItem> previewItems = buildPreviewItems(activity, selectedImages, duplicateHashes);
-                applySyncStatusToHashes(selectedImages, duplicateHashes, GbcImage.GB_STORAGE_SYNCED, false);
+                applySyncStatusToHashes(selectedImages, duplicateHashes, GbcImage.GB_STORAGE_SYNCED);
 
                 MAIN.post(() -> {
                     loadingDialog.dismissDialog();
@@ -1226,13 +1226,14 @@ public final class GbStorageSyncManager {
         return duplicateHashes;
     }
 
-    private static void applySyncStatusToHashes(List<GbcImage> images, Set<String> hashes, int status, boolean requireMembership) {
+    private static void applySyncStatusToHashes(List<GbcImage> images, Set<String> hashes, int status) {
         if (StaticValues.db == null || images == null || images.isEmpty()) {
             return;
         }
         for (GbcImage image : images) {
-            boolean matches = hashes.contains(image.getHashCode());
-            if ((requireMembership && !matches) || (!requireMembership && !matches)) {
+            // The membership flag does not change the outcome: only matching
+            // hashes ever get the status applied
+            if (!hashes.contains(image.getHashCode())) {
                 continue;
             }
             image.setGbStorageSyncStatus(status);
@@ -1266,23 +1267,27 @@ public final class GbStorageSyncManager {
 
     private static HttpResult executeRequest(String url, String method, String apiKey, JSONObject body) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(30000);
-        connection.setRequestMethod(method);
-        connection.setRequestProperty("Accept", "application/json");
-        connection.setRequestProperty("X-Api-Key", apiKey.trim());
-        if (body != null) {
-            connection.setDoOutput(true);
-            connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
-            try (OutputStream outputStream = connection.getOutputStream()) {
-                outputStream.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        try {
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(30000);
+            connection.setRequestMethod(method);
+            connection.setRequestProperty("Accept", "application/json");
+            connection.setRequestProperty("X-Api-Key", apiKey.trim());
+            if (body != null) {
+                connection.setDoOutput(true);
+                connection.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                try (OutputStream outputStream = connection.getOutputStream()) {
+                    outputStream.write(body.toString().getBytes(StandardCharsets.UTF_8));
+                }
             }
-        }
 
-        int responseCode = connection.getResponseCode();
-        InputStream inputStream = responseCode >= 200 && responseCode < 300 ? connection.getInputStream() : connection.getErrorStream();
-        String responseBody = readStream(inputStream);
-        return new HttpResult(responseCode, responseBody == null ? "" : responseBody);
+            int responseCode = connection.getResponseCode();
+            InputStream inputStream = responseCode >= 200 && responseCode < 300 ? connection.getInputStream() : connection.getErrorStream();
+            String responseBody = readStream(inputStream);
+            return new HttpResult(responseCode, responseBody == null ? "" : responseBody);
+        } finally {
+            connection.disconnect();
+        }
     }
 
     private static String readStream(InputStream inputStream) throws IOException {
@@ -1301,23 +1306,26 @@ public final class GbStorageSyncManager {
 
     private static BinaryHttpResult executeBinaryRequest(String url, String apiKey) throws Exception {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(15000);
-        connection.setReadTimeout(30000);
-        connection.setRequestMethod("GET");
-        connection.setRequestProperty("Accept", "image/png");
-        connection.setRequestProperty("X-Api-Key", apiKey.trim());
-        int responseCode = connection.getResponseCode();
-        InputStream inputStream = responseCode >= 200 && responseCode < 300 ? connection.getInputStream() : connection.getErrorStream();
-        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
-        if (inputStream != null) {
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = inputStream.read(buffer)) != -1) {
-                outputStream.write(buffer, 0, read);
+        try {
+            connection.setConnectTimeout(15000);
+            connection.setReadTimeout(30000);
+            connection.setRequestMethod("GET");
+            connection.setRequestProperty("Accept", "image/png");
+            connection.setRequestProperty("X-Api-Key", apiKey.trim());
+            int responseCode = connection.getResponseCode();
+            InputStream inputStream = responseCode >= 200 && responseCode < 300 ? connection.getInputStream() : connection.getErrorStream();
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            if (inputStream != null) {
+                byte[] buffer = new byte[8192];
+                int read;
+                while ((read = inputStream.read(buffer)) != -1) {
+                    outputStream.write(buffer, 0, read);
+                }
             }
-            inputStream.close();
+            return new BinaryHttpResult(responseCode, outputStream.toByteArray());
+        } finally {
+            connection.disconnect();
         }
-        return new BinaryHttpResult(responseCode, outputStream.toByteArray());
     }
 
     private static String urlEncode(String value) throws Exception {

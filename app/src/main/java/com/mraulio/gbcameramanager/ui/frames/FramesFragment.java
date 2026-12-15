@@ -648,7 +648,6 @@ public class FramesFragment extends Fragment {
                 GbcFrame frame = iterator.next();
                 if (listOfDeletedFramesIds.contains(frame.getFrameId())) {
                     iterator.remove();
-                    break;
                 }
             }
 

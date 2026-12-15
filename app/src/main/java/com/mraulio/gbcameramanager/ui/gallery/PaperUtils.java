@@ -126,7 +126,7 @@ public class PaperUtils {
             if (paperColor != Color.WHITE) {
                 noPaperImage = changeColorPaper(paperizedImage, paperColor);
             } else noPaperImage = paperizedImage;
-            Bitmap.createScaledBitmap(noPaperImage, (int) (noPaperImage.getWidth() * 0.7), (int) (noPaperImage.getHeight() * 0.7), true);
+            noPaperImage = Bitmap.createScaledBitmap(noPaperImage, (int) (noPaperImage.getWidth() * 0.7), (int) (noPaperImage.getHeight() * 0.7), true);
             return noPaperImage;
         }
         int borderWidth = 3492;//Border images width

@@ -15,6 +15,11 @@ public class CollageMaker {
 
     public static Bitmap createCollage(List<Bitmap> bitmaps, int value, boolean crop, boolean horizontalOrientation, boolean halfFrame, int extraPaddingMultiplier, int paddingColor) {
 
+        int totalImages = bitmaps.size();
+        if (totalImages == 0) {
+            return null;
+        }
+
         int width = bitmaps.get(0).getWidth();
         int height = bitmaps.get(0).getHeight();
 
@@ -29,11 +34,6 @@ public class CollageMaker {
         //Check if the images are rotated
         if (height == 160 && (width == 144) || width == 224) {
             verticalImage = true;
-        }
-
-        int totalImages = bitmaps.size();
-        if (totalImages == 0) {
-            return null;
         }
 
         if (crop) {

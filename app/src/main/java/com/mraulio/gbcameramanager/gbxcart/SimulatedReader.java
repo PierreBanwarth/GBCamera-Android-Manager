@@ -363,6 +363,13 @@ public final class SimulatedReader implements SerialLink {
 
     private void handleCartRead() {
         if (address < SRAM_BASE) {
+            if (address >= 0x8000) {
+                // Video RAM region (0x8000-0x9FFF): outside the modelled
+                // ROM/SRAM map; new byte[negative] would otherwise throw
+                throw new IllegalStateException("SimulatedReader: read from the video RAM "
+                        + "region is not modelled (address 0x"
+                        + Integer.toHexString(address) + ")");
+            }
             // ROM region: the app reads the cartridge type at 0x0147 during
             // camera setup; model a Game Boy Camera (MMM01, type 0xFC) header.
             int count = Math.min(transferSize, 0x8000 - address);

@@ -499,19 +499,37 @@ public class JsonReader {
         return new Gson().fromJson(data, type);
     }
 
-    public static String decodeDataImage(String value) {
-        byte[] compressedBytes = value.getBytes(StandardCharsets.ISO_8859_1);
+    /**
+     * Inflates a zlib payload carried as ISO-8859-1 text into a UTF-8 string.
+     * Loops until the stream is finished (a fixed output buffer silently
+     * truncated payloads expanding more than expected), releases the
+     * inflater on every path, and stops instead of spinning on a truncated
+     * or corrupt payload.
+     */
+    private static String inflateToUtf8(String value) {
         Inflater inflater = new Inflater();
-        inflater.setInput(compressedBytes);
-        byte[] outputBytes = new byte[compressedBytes.length * 300];
-        int length = 0;
         try {
-            length = inflater.inflate(outputBytes);
-            inflater.end();
+            inflater.setInput(value.getBytes(StandardCharsets.ISO_8859_1));
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            while (!inflater.finished()) {
+                int count = inflater.inflate(buffer);
+                if (count == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+                    break; // truncated or corrupt payload: bail out, keep what inflated
+                }
+                outputStream.write(buffer, 0, count);
+            }
+            return new String(outputStream.toByteArray(), StandardCharsets.UTF_8);
         } catch (DataFormatException e) {
             e.printStackTrace();
+            return "";
+        } finally {
+            inflater.end();
         }
-        String uncompressedData = new String(outputBytes, 0, length, StandardCharsets.UTF_8);
+    }
+
+    public static String decodeDataImage(String value) {
+        String uncompressedData = inflateToUtf8(value);
         String outputString = uncompressedData.replaceAll(System.lineSeparator(), "");
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < outputString.length(); i += 2) {
@@ -526,18 +544,7 @@ public class JsonReader {
 
     //The web app frame json only has the actual frame, top, bottom and sides, so I create a String of the hex data of an image with the frame filled with white color
     public static String recreateWebAppFrame(String value) {
-        byte[] compressedBytes = value.getBytes(StandardCharsets.ISO_8859_1);
-        Inflater inflater = new Inflater();
-        inflater.setInput(compressedBytes);
-        byte[] outputBytes = new byte[compressedBytes.length * 300];//*300 to make sure the array is big enough
-        int length = 0;
-        try {
-            length = inflater.inflate(outputBytes);
-            inflater.end();
-        } catch (DataFormatException e) {
-            e.printStackTrace();
-        }
-        String uncompressedData = new String(outputBytes, 0, length, StandardCharsets.UTF_8);
+        String uncompressedData = inflateToUtf8(value);
         String outputString = uncompressedData.replaceAll(System.lineSeparator(), "");
         StringBuilder sb = new StringBuilder();
 
@@ -586,6 +593,9 @@ public class JsonReader {
         try {
             while (!inflater.finished()) {
                 int count = inflater.inflate(buffer);
+                if (count == 0 && (inflater.needsInput() || inflater.needsDictionary())) {
+                    break; // truncated or corrupt payload: bail out, keep what inflated
+                }
                 outputStream.write(buffer, 0, count);
             }
         } catch (DataFormatException e) {

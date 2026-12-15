@@ -135,4 +135,14 @@ public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
             Utils.toast(context, context.getString(R.string.images_added) + numImagesAdded);
         }
     }
+
+    @Override
+    protected void onError(Throwable throwable) {
+        // Never strand the non-cancelable save dialog on failure (the
+        // in-memory mutations of this task may be out of sync with the DB;
+        // the gallery reloads from the DB on its next refresh)
+        if (loadDialogSave != null) {
+            loadDialogSave.dismissDialog();
+        }
+    }
 }

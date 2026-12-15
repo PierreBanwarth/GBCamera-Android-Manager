@@ -438,6 +438,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 private final Runnable runnable = new Runnable() {
                     @Override
                     public void run() {
+                        // The dialog can be dismissed (and its views released)
+                        // while the double-tap timer is pending: nothing to open
+                        if (imageView == null || dialog == null || !dialog.isShowing()) return;
                         if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
                         //Single tap action
                         BigImageDialog bigImageDialog = new BigImageDialog(filteredGbcImages, context, activity);
@@ -1035,6 +1038,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         private final Runnable runnable = new Runnable() {
                             @Override
                             public void run() {
+                                // Dismissed while the double-tap timer was pending
+                                if (imageView == null || dialog == null || !dialog.isShowing()) return;
                                 if (activity == null || activity.isFinishing() || activity.isDestroyed()) return;
                                 //Single tap action
                                 BigImageDialog bigImageDialog = new BigImageDialog(filteredGbcImages, context, activity);

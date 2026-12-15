@@ -551,8 +551,8 @@ public class FrameImportDialogClass {
                                 String gbcImageFrameId = gbcImage.getFrameId();
                                 if (gbcImageFrameId != null && gbcImageFrameId.equals(oldFrameId)) {
                                     gbcImage.setFrameId(frameId[0]);
+                                    new UpdateImageAsyncTask(gbcImage).execute();
                                 }
-                                new UpdateImageAsyncTask(gbcImage).execute();
                             }
                         } else {//Not changing frame id
                             gbcFrame.setFrameName(frameName[0]);

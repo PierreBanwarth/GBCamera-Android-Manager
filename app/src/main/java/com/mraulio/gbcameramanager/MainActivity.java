@@ -523,10 +523,12 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             return;
         }
         if (openedFromFile) {
-            Bundle bundle = new Bundle();
-            bundle.putString("fileUri", mUri.toString());
-            navController.navigate(R.id.nav_import, bundle);
             openedFromFile = false;
+            if (mUri != null) {
+                Bundle bundle = new Bundle();
+                bundle.putString("fileUri", mUri.toString());
+                navController.navigate(R.id.nav_import, bundle);
+            }
         } else if (mOpenedFromUsb) {
             UsbDevice device = CameraUsbDevices.getDeviceExtra(getIntent(), UsbManager.EXTRA_DEVICE);
             if (CameraUsbDevices.isCandidate(device)) {
@@ -668,7 +670,11 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     @Override
     protected void onDestroy() {
         if (mLoadDialog != null) mLoadDialog.dismissDialog();
-        unregisterReceiver(usbHotPlugReceiver);
+        try {
+            unregisterReceiver(usbHotPlugReceiver);
+        } catch (IllegalArgumentException ignored) {
+            // onCreate aborted before the receiver was registered
+        }
         SensorCalibration.stop();
         StaticValues.fab = null; // do not leak the destroyed activity through the static FAB
         super.onDestroy();
@@ -976,17 +982,13 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         private List<GbcPalette> loadDefaultPalettes() {
             StringBuilder stringBuilder = new StringBuilder();
             int resourcePalettes = R.raw.palettes;
-            try {
-                InputStream inputStream = getResources().openRawResource(resourcePalettes);
-                BufferedReader bufferedReader = new BufferedReader(new InputStreamReader(inputStream));
-
+            try (BufferedReader bufferedReader = new BufferedReader(
+                    new InputStreamReader(getResources().openRawResource(resourcePalettes)))) {
                 String line = bufferedReader.readLine();
                 while (line != null) {
                     stringBuilder.append(line).append('\n');
                     line = bufferedReader.readLine();
                 }
-                bufferedReader.close();
-                inputStream.close();
             } catch (Exception e) {
                 e.printStackTrace();
             }

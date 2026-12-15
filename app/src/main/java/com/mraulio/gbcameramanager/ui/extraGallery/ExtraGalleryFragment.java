@@ -394,6 +394,9 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         fileList = loadFilesFromDirectory(IMAGES_FOLDER);
         itemsPage = StaticValues.imagesPage;
         lastPage = (fileList.size() - 1) / itemsPage;
+        // Deletions can leave page beyond the recomputed last page
+        if (page > lastPage) page = lastPage;
+        if (page < 0) page = 0;
         tvPage.setText((page + 1) + " / " + (lastPage + 1));
         int startIndex, endIndex;
 
