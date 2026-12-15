@@ -20,6 +20,7 @@
 - The large preview photo in the image dialogs is rounded too: the single-image editor, the multi-image editor and the zoomable single-image tag dialog show the big photo with 10 dp rounded corners (the favourite/star highlight behind it becomes a rounded card), matching the rounded gallery tiles and mini strips. The inline editor over the fullscreen viewer keeps its preview untouched.
 - The mini-image strip background in the multi-image editor became a rounded pill: the light gray band behind the thumbnails has 10 dp rounded corners now, instead of a square band edge to edge.
 - The image editor buttons (print, rotate, save, share, paperize, palette/frame) now sink to 88% while pressed and spring back on release, the same press feedback as the live view controls.
+- The icon-only toggles of the image editor (crop, invert palette, keep frame) now show a translucent rounded pill behind the icon while active: their icons do not change with the state, so before this the toggles looked identical whether on or off.
 
 ## v1.8.0 - 2026-12-15
 
