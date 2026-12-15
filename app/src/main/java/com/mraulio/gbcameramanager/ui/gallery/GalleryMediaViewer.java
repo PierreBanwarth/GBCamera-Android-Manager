@@ -869,7 +869,7 @@ final class GalleryMediaViewer {
     private void confirmDelete() {
         GalleryTimeline.Item item = currentItem();
         if (busy || item == null) return;
-        new AlertDialog.Builder(activity)
+        new AlertDialog.Builder(activity, R.style.DestructiveAlertDialog)
                 .setMessage(item.image != null ? R.string.gallery_delete_photo_confirm
                         : R.string.gallery_delete_media_confirm)
                 .setNegativeButton(R.string.cancel, null)

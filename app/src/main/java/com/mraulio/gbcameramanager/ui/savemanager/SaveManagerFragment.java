@@ -383,7 +383,7 @@ public class SaveManagerFragment extends Fragment {
     }
 
     private void createDeleteDialog() {
-        AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+        AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), R.style.DestructiveAlertDialog);
         builder.setTitle(getString(R.string.delete) + " " + saveName + "?");
 
         GridView grid = new GridView(getContext());

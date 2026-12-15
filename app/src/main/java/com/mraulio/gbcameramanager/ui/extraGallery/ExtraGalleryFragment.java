@@ -233,7 +233,7 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                             public void onClick(View v) {
 
                                 File file = fileList.get(globalImageIndex);
-                                AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+                                AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), R.style.DestructiveAlertDialog);
 
                                 builder.setTitle(getString(R.string.sure_delete_sav) + " " + file.getName())
                                         .setPositiveButton(getString(R.string.delete), new DialogInterface.OnClickListener() {
@@ -690,7 +690,7 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         }
 
         int total = selectedFilesIndex.size();
-        new AlertDialog.Builder(getContext())
+        new AlertDialog.Builder(getContext(), R.style.DestructiveAlertDialog)
                 .setTitle(getString(R.string.delete_selected_extra_title))
                 .setMessage(getString(R.string.delete_selected_extra_message, total))
                 .setPositiveButton(getString(R.string.delete), (dialog, which) -> {

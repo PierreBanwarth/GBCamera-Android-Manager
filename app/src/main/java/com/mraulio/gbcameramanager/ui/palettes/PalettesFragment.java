@@ -152,7 +152,7 @@ public class PalettesFragment extends Fragment {
                 if (selectedPalette.getPaletteId().equals("bw")) {
                     Utils.toast(getContext(), getString(R.string.cant_delete_base_palette));
                 } else {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), R.style.DestructiveAlertDialog);
                     builder.setTitle(getString(R.string.delete_dialog_palette) + Utils.gbcPalettesList.get(position).getPaletteId() + "?");
                     builder.setMessage(getString(R.string.sure_dialog_palette));
 

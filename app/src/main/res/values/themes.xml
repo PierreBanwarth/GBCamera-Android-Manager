@@ -39,4 +39,15 @@
     <style name="Theme.GBCameraManager.AppBarOverlay" parent="ThemeOverlay.Material3.Dark.ActionBar" />
 
     <style name="Theme.GBCameraManager.PopupOverlay" parent="ThemeOverlay.Material3.Light" />
+
+<!-- Overlay for destructive confirmation dialogs: the confirm (delete)
+     button uses the theme error color. Apply as the second Builder arg. -->
+<style name="DestructiveAlertDialog" parent="ThemeOverlay.Material3.MaterialAlertDialog">
+    <item name="buttonBarPositiveButtonStyle">@style/DestructivePositiveButton</item>
+</style>
+
+<style name="DestructivePositiveButton" parent="Widget.Material3.Button.TextButton.Dialog">
+    <item name="android:textColor">?attr/colorError</item>
+</style>
+
 </resources>

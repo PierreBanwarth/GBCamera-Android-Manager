@@ -176,7 +176,7 @@ public class FramesFragment extends Fragment {
                 if (selectedFrame.getFrameId().equals("gbcam01") || selectedFrame.getFrameId().equals("gbcam02") || selectedFrame.getFrameId().equals("gbcam03")) {
                     Utils.toast(getContext(), getString(R.string.cant_delete_base));
                 } else {
-                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), R.style.DestructiveAlertDialog);
                     builder.setTitle(getString(R.string.delete_frame_dialog) + selectedFrame.getFrameName() + "(" + selectedFrame.getFrameId() + ")?");
                     builder.setMessage(getString(R.string.sure_dialog));
 
@@ -275,7 +275,7 @@ public class FramesFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 if (!frameGroupId[0].equals("gbcam")) {//NEVER DELETE BASE GROUP
-                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), R.style.DestructiveAlertDialog);
                     builder.setTitle(getString(R.string.delete_frame_group_dialog) + frameGroupId[0] + "?");
                     builder.setMessage(getString(R.string.sure_dialog));
 

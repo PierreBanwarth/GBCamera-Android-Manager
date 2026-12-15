@@ -1195,7 +1195,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             case R.id.action_delete:
                 if (!selectedImages.isEmpty()) {
                     Collections.sort(selectedImages);
-                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
+                    AlertDialog.Builder builder = new AlertDialog.Builder(getContext(), R.style.DestructiveAlertDialog);
                     builder.setTitle(getString(R.string.delete_all_title));
 
                     GridView deleteImageGridView = new GridView(getContext());
