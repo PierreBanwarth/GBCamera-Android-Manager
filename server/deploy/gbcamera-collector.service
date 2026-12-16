@@ -1,0 +1,22 @@
+[Unit]
+Description=GBCamera Telemetry Collector (FastAPI + SQLite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=collector
+Group=collector
+WorkingDirectory=/opt/gbcamera-collector/server
+EnvironmentFile=/etc/gbcamera-collector.env
+ExecStart=/opt/gbcamera-collector/venv/bin/python -m uvicorn app.main:create_app --factory --host 127.0.0.1 --port 8000
+Restart=always
+RestartSec=5
+
+# Hardening: the collector needs no privileges and writes only to its data dir.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/gbcamera-collector
+
+[Install]
+WantedBy=multi-user.target

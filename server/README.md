@@ -82,10 +82,111 @@ the smallest always-on footprint is enough. Realistic free options:
 | Render | 0 EUR/month + $0.25/GB/month for a disk | The free web service sleeps after 15 min idle and has an ephemeral filesystem: without a paid disk, SQLite and reports are wiped on every redeploy/spin-down. |
 | Cloudflare Workers + D1 | 0 EUR/month, permanent | 100k req/day, D1: 5 GB, 5M reads / 100k writes per day. The most durable free option, but the collector would need a rewrite (Workers runtime; D1 instead of a SQLite file). |
 | Home machine + Cloudflare Tunnel | 0 EUR/month | Free tunnel, permanent HTTPS URL. Needs an always-on machine (the Freebox cannot run the collector); a Raspberry Pi is a one-time ~50 EUR. |
+| **Proxmox at home + Cloudflare Tunnel (owner's setup)** | 0 EUR/month | The owner runs a Proxmox hypervisor at home: a small always-on LXC behind a Cloudflare Tunnel on `gbcam.pierrebanwarth.com` (domain at OVH, zone moved to Cloudflare — see the runbook below). Data stays home; vzdump backs it up. |
 
-Recommendation for this project: **Oracle Cloud Always Free** for a genuinely
-free, always-on host (accepting the idle-reclamation caveat), or **Fly.io**
-for the simplest setup that lands at a zero invoice in practice.
+Recommendation for this project: **the owner's Proxmox** (runbook below) —
+genuinely free, always-on, data at home. Alternatives if it must leave the
+house one day: Oracle Cloud Always Free (genuinely free, always-on) or
+Fly.io (zero invoice in practice, but a billing-policy courtesy).
+
+## Deploy at home on Proxmox (runbook)
+
+Everything runs in one Debian LXC: uvicorn as a systemd service bound to
+`127.0.0.1`, and `cloudflared` providing the public HTTPS endpoint. No port
+is opened on the Freebox; the home IP stays masked.
+
+### 1. DNS: move pierrebanwarth.com to Cloudflare (one-time, ~15 min)
+
+The tunnel needs the zone on Cloudflare (free plan). GitHub Pages keeps
+working — recreate the exact same records there:
+
+1. Cloudflare dashboard → Add domain `pierrebanwarth.com` (Free plan).
+   Cloudflare shows two nameservers (e.g. `ada.ns.cloudflare.com`,
+   `bob.ns.cloudflare.com`).
+2. In the new Cloudflare zone, recreate the current records (verified
+   2026-12-16), **DNS-only (grey cloud)** for the GitHub Pages ones:
+   - `A @` → `185.199.108.153`, `185.199.109.153`, `185.199.110.153`,
+     `185.199.111.153` (GitHub Pages)
+   - `CNAME www` → `pierrebanwarth.github.io`
+   - `TXT @` → `google-site-verification=dQVpG6ZqR5UV86QCGZyXZeaCx0e5BRCrvm-VR1OnulQ`
+3. At OVH (domain → DNS servers): replace `dns103.ovh.net`/`ns103.ovh.net`
+   with the two Cloudflare nameservers. Propagation takes minutes to hours;
+   GitHub Pages keeps answering the whole time (old zone stays up until
+   caches expire).
+4. Do NOT change anything in the GitHub Pages settings.
+
+### 2. Create the LXC (on the Proxmox host)
+
+```bash
+pveam update
+pveam download local debian-12-standard_12.7-1_amd64.tar.zst   # version may differ: pveam available | grep debian
+pct create local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst 200 \
+  --hostname gbcam-collector --memory 512 --swap 512 --cores 1 \
+  --rootfs local-lvm:4 --net0 name=eth0,bridge=vmbr0,ip=dhcp \
+  --unprivileged 1 --onboot 1 --start 1
+pct enter 200
+```
+
+`--onboot 1` matters: the collector comes back after a power cut. The
+container's disk is covered by Proxmox vzdump backups.
+
+### 3. Install the collector (inside the LXC)
+
+```bash
+apt update && apt install -y python3-venv git
+adduser --system --group --home /opt/gbcamera-collector collector
+git clone https://github.com/PierreBanwarth/GBCamera-Android-Manager.git /tmp/gbcam
+mkdir -p /opt/gbcamera-collector/server
+cp -r /tmp/gbcam/server/app /tmp/gbcam/server/requirements.txt /opt/gbcamera-collector/server/
+python3 -m venv /opt/gbcamera-collector/venv
+/opt/gbcamera-collector/venv/bin/pip install -r /opt/gbcamera-collector/server/requirements.txt
+mkdir -p /var/lib/gbcamera-collector && chown collector: /var/lib/gbcamera-collector
+
+# Env file: copy server/deploy/env.example to /etc/gbcamera-collector.env,
+# fill in both generated values, then:
+chown root:collector /etc/gbcamera-collector.env && chmod 640 /etc/gbcamera-collector.env
+
+# Service:
+cp /tmp/gbcam/server/deploy/gbcamera-collector.service /etc/systemd/system/
+systemctl daemon-reload && systemctl enable --now gbcamera-collector
+curl -s http://127.0.0.1:8000/healthz   # {"status":"ok"}
+```
+
+### 4. Cloudflare Tunnel (inside the same LXC)
+
+```bash
+# Debian/Ubuntu:
+mkdir -p --mode=0755 /usr/share/keyrings
+curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | tee /etc/apt/sources.list.d/cloudflared.list
+apt update && apt install -y cloudflared
+
+cloudflared tunnel login                          # browser auth on the zone
+cloudflared tunnel create gbcamera-collector      # prints the TUNNEL-ID
+cloudflared tunnel route dns gbcamera-collector gbcam.pierrebanwarth.com
+
+# Config: copy server/deploy/cloudflared-config.example.yml to
+# /etc/cloudflared/config.yml, insert the TUNNEL-ID, then:
+cloudflared service install
+systemctl enable --now cloudflared
+curl -s https://gbcam.pierrebanwarth.com/healthz  # {"status":"ok"}
+```
+
+### 5. Point the app at it
+
+Set `DiagnosticReportUpload.SERVER_BASE_URL` to
+`https://gbcam.pierrebanwarth.com`, put the same `GBCAM_INGEST_TOKEN` in
+`INGEST_TOKEN`, rebuild.
+
+Notes for this setup:
+
+- The collector listens on `127.0.0.1` only; the tunnel is the single way in.
+- Data retrieval is direct: files under `/var/lib/gbcamera-collector`, the
+  admin export endpoints over HTTPS, or `pct` console access — no sftp dance.
+- If the house connection goes down, apps queue telemetry locally and
+  WorkManager retries later; nothing is lost.
+- Update procedure: `git pull` in /tmp/gbcam, re-copy `server/app`, `systemctl
+  restart gbcamera-collector`.
 
 ## Deploy on Fly.io
 
