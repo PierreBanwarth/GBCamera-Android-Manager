@@ -77,6 +77,9 @@ import com.mraulio.gbcameramanager.db.PaletteDao;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportReview;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import org.json.JSONException;
+import org.json.JSONObject;
 import com.mraulio.gbcameramanager.backup.AutomaticBackupScheduler;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
@@ -245,6 +248,21 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
         //Offer to share a crash captured during a previous run (no adb needed).
         showPendingCrashReport();
+
+        //Opt-in usage telemetry: consent dialog on first launch, then the
+        //anonymous events queue (see telemetry/ and server/).
+        Telemetry.init(getApplicationContext());
+        Telemetry.maybeShowConsent(this);
+        if (Telemetry.isEnabled(this)) {
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("manufacturer", Build.MANUFACTURER);
+                telemetryPayload.put("model", Build.MODEL);
+                telemetryPayload.put("android_api", Build.VERSION.SDK_INT);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("app_open", telemetryPayload);
+        }
 
         StaticValues.sharedPreferences = getSharedPreferences("Preferences", Context.MODE_PRIVATE);
         Utils.configureStorage(this);

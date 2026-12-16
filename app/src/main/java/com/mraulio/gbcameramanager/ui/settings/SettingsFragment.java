@@ -44,6 +44,7 @@ import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.backup.AutomaticBackupScheduler;
 import com.mraulio.gbcameramanager.backup.MediaBackup;
 import com.mraulio.gbcameramanager.samba.SambaConfigStore;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.samba.SambaSyncScheduler;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.MainActivity;
@@ -530,7 +531,29 @@ public class SettingsFragment extends Fragment {
         Button btnShareAppLogs = view.findViewById(R.id.btnShareAppLogs);
         btnShareAppLogs.setOnClickListener(v -> shareAppLogs());
 
+        CheckBox telemetryToggle = view.findViewById(R.id.cbTelemetry);
+        TextView telemetryStatus = view.findViewById(R.id.tvTelemetryStatus);
+        telemetryToggle.setChecked(Telemetry.isEnabled(requireContext()));
+        telemetryToggle.setOnCheckedChangeListener((buttonView, isChecked) -> {
+            Telemetry.setEnabled(requireContext(), isChecked);
+            updateTelemetryStatus(telemetryStatus);
+        });
+        view.findViewById(R.id.btnTelemetryResetId).setOnClickListener(v -> {
+            Telemetry.resetInstallId(requireContext());
+            telemetryStatus.setText(R.string.telemetry_reset_done);
+        });
+        updateTelemetryStatus(telemetryStatus);
+
         return view;
+    }
+
+    private void updateTelemetryStatus(TextView status) {
+        if (!Telemetry.isEnabled(requireContext())) {
+            status.setText(R.string.telemetry_status_disabled);
+            return;
+        }
+        int pending = Telemetry.pendingCount(requireContext());
+        status.setText(getString(R.string.telemetry_status_pending, pending));
     }
 
     private void shareAppLogs() {

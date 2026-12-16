@@ -21,6 +21,9 @@ import android.widget.TextView;
 import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import org.json.JSONException;
+import org.json.JSONObject;
 import com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment;
 import com.mraulio.gbcameramanager.utils.Utils;
 import java.io.BufferedOutputStream;
@@ -450,6 +453,11 @@ public class GBxCartCommands {
                     session.firmwarePcbVersion, session.deviceName, session.cameraClockProfile.name(),
                     session.cameraCompatibilityIssue, session.powerControlSupport,
                     metadata.bootloaderResetStatus, probe.baudRate, activeBaudRate);
+                telemetryReaderConnected(vendorId, productId, session.protocol.id(),
+                        session.firmwareVersion, session.firmwareSignature, session.firmwarePcbVersion,
+                        session.deviceName, session.cameraClockProfile.name(),
+                        session.cameraCompatibilityIssue, session.powerControlSupport,
+                        probe.baudRate, activeBaudRate);
             diagnostic(Log.INFO, "Firmware", "version=" + session.firmwareVersion + ", device=\""
                     + session.deviceName + "\", signature=" + session.firmwareSignature
                     + ", pcbVersion=" + session.firmwarePcbVersion
@@ -465,6 +473,42 @@ public class GBxCartCommands {
             diagnostic(Log.ERROR, "Firmware", "Firmware query failed; no GBxCart operation will continue", e);
             return false;
         }
+    }
+
+    /**
+     * Telemetry hook, called once per successful reader identification
+     * (both call sites of {@link DiagnosticSession#setReaderFirmware}).
+     * Feeds the DEVICE_COMPATIBILITY.md matrix with field data. No-op
+     * unless the user opted in.
+     */
+    private static void telemetryReaderConnected(int vendorId, int productId, String protocolId,
+                                                 int firmwareVersion, char firmwareSignature,
+                                                 int pcbVersion, String deviceName,
+                                                 String cameraProfile, String cameraIssue,
+                                                 boolean powerControl, int probeBaudRate,
+                                                 int activeBaudRate) {
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("vid", String.format(Locale.ROOT, "%04X", vendorId & 0xFFFF));
+            payload.put("pid", String.format(Locale.ROOT, "%04X", productId & 0xFFFF));
+            payload.put("protocol", protocolId);
+            payload.put("firmware_version", firmwareVersion);
+            if (firmwareSignature != 0) {
+                payload.put("signature", String.valueOf(firmwareSignature));
+            }
+            payload.put("pcb_version", pcbVersion);
+            payload.put("device_name", deviceName);
+            payload.put("camera_profile", cameraProfile);
+            if (cameraIssue != null) {
+                payload.put("camera_issue", cameraIssue);
+            }
+            payload.put("power_control", powerControl);
+            payload.put("probe_baud", probeBaudRate);
+            payload.put("active_baud", activeBaudRate);
+        } catch (JSONException ignored) {
+            return;
+        }
+        Telemetry.record("reader_connected", payload);
     }
 
     static int firmwareProbeBaudRate(int vendorId, int productId) {
@@ -504,6 +548,10 @@ public class GBxCartCommands {
             DiagnosticSession.setReaderFirmware(firmwareVersion, '\0', info.boardRevision,
                     deviceName, CameraClockProfile.EPILOGUE_OPERATOR.name(), cameraIssue,
                     false, "unknown", probeBaudRate, probeBaudRate);
+            telemetryReaderConnected(vendorId, productId, protocol.id(),
+                    firmwareVersion, '\0', info.boardRevision, deviceName,
+                    CameraClockProfile.EPILOGUE_OPERATOR.name(), cameraIssue, false,
+                    probeBaudRate, probeBaudRate);
             diagnostic(Log.INFO, "Firmware", "Epilogue Operator identified: app="
                     + info.appVersionString() + ", sys=" + info.sysVersion[0] + "."
                     + info.sysVersion[1] + "." + info.sysVersion[2]

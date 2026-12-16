@@ -13,6 +13,9 @@ import android.util.Log;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.BufferedWriter;
 import java.io.FileWriter;
@@ -36,6 +39,13 @@ public class UncaughtExceptionHandler implements Thread.UncaughtExceptionHandler
         //Saved in internal storage first: it is offered for sharing on the next
         //start, which is the only path when the crash happens at launch.
         CrashReportStore.save(context, thread.getName(), ex);
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("thread", thread.getName());
+            telemetryPayload.put("exception", ex.getClass().getName());
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("crash", telemetryPayload);
         logError(stackTrace);
         new Handler(Looper.getMainLooper()).post(new Runnable() {
             @Override

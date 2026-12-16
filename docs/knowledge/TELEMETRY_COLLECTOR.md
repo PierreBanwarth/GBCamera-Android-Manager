@@ -1,30 +1,64 @@
 # Telemetry Collector
 
-**Status: implemented (report upload + server), verified in code and by local
-end-to-end test on 2026-12-16 (real v6 report uploaded, stored, listed and
-viewed). Usage telemetry (opt-in events) is planned — the `/api/v1/events`
-endpoint already exists and is validated, but no app code emits events yet.
-Never claim device-side telemetry works before it is implemented and tested.**
+**Status: implemented and locally verified (report upload + opt-in usage
+telemetry), on 2026-12-16. What is verified: server unit tests (10/10) and
+local end-to-end (real v6 report uploaded; a 3-event batch ingested and
+shown on the admin dashboard); app-side queue/batch logic covered by JVM
+unit tests (10 tests). What is NOT verified: the app running on a device
+with the consent dialog and real event capture (needs a deployment to point
+at), and the WorkManager flush on real hardware. Never claim device testing
+that did not happen.**
 
 ## Purpose
 
 Collect diagnostic reports from installed apps without the manual email flow
-(`bug_report/` archive today), and later usage events (reader connections,
-capture outcomes) to validate the `DEVICE_COMPATIBILITY.md` matrix in the
-field. Audience: public users of the released app, so the collector is
-token-gated, rate-limited and payload-capped; it stores no personal data
-(IPs are kept only as salted SHA-256 hashes).
+(`bug_report/` archive today), and usage events (reader connections, capture
+outcomes) to validate the `DEVICE_COMPATIBILITY.md` matrix in the field.
+Audience: public users of the released app, so the collector is token-gated,
+rate-limited and payload-capped; it stores no personal data (IPs are kept
+only as salted SHA-256 hashes).
 
 ## Where things live
 
 - `server/` — FastAPI collector (Python 3.12, SQLite, no other services).
   See `server/README.md` for env vars, local run, Fly.io/Render deployment.
   Tests: `server/tests/` (pytest, 10 tests, all passing 2026-12-16).
-- App side: `diagnostics/DiagnosticReportUpload.java` (HttpURLConnection,
-  background thread, `SERVER_BASE_URL` + `INGEST_TOKEN` constants) and the
-  "Send to server" neutral button added to `DiagnosticReportReview`.
-- UX: the report is still reviewed in the dialog before upload; success
-  shows a confirmation, failure shows the reason in the dialog.
+- App side, diagnostics: `diagnostics/DiagnosticReportUpload.java`
+  (HttpURLConnection; `SERVER_BASE_URL` + `INGEST_TOKEN` are **public and
+  shared** with telemetry) and the "Send to server" neutral button in
+  `DiagnosticReportReview`.
+- App side, telemetry: `telemetry/` — `Telemetry` (static facade,
+  `DiagnosticSession`-style, initialized from `MainActivity.onCreate`),
+  `TelemetryPrefs` (consent, enabled flag, random install UUID in
+  SharedPreferences), `TelemetryQueue` (pure-Java JSON-Lines file queue,
+  capped at 5000 events), `TelemetryConsent` (one-time opt-in dialog),
+  `TelemetryWorker` + `TelemetryScheduler` (WorkManager, unmetered network,
+  batches of ≤ 500 events, daily periodic flush + on-demand flush every 20
+  events or on failure/crash events).
+- Settings: "Anonymous statistics" section (`cbTelemetry`,
+  `tvTelemetryStatus`, `btnTelemetryResetId` in `SettingsFragment`).
+  Disabling wipes the pending queue.
+
+## Events emitted (v1)
+
+| Event | Where | Payload |
+|---|---|---|
+| `app_open` | `MainActivity.onCreate` (after consent) | manufacturer, model, android_api |
+| `reader_connected` | `GBxCartCommands` at both identification sites (`readFirmwareInfo`, Epilogue branch) | vid, pid, protocol, firmware_version, signature, pcb_version, device_name, camera_profile, camera_issue?, power_control, probe_baud, active_baud — this is the DEVICE_COMPATIBILITY.md field data |
+| `photo_captured` | `UsbSerialFragment.captureGbxCartLiveCameraPhoto` (non-panorama branch) | source: reader/phone_camera |
+| `live_camera_failed` | `UsbSerialFragment` (`onStopped` failure branch) | error (truncated 300), stage, plus reader firmware fields from the DiagnosticSession snapshot |
+| `crash` | `UncaughtExceptionHandler` | thread, exception class name |
+
+No photos, no location, no serial numbers, no personal data. The install
+ID is a random UUID, regenerable from Settings.
+
+## Privacy / consent model
+
+- Explicit opt-in dialog on first launch (`telemetry_consent_*` strings,
+  EN+FR); nothing is recorded before acceptance (no app_open before the
+  dialog is answered).
+- Off by default; refusing the dialog keeps it off; Settings toggle at any
+  time; reset identifier button; disabling wipes the queue.
 
 ## Endpoints (v1)
 
@@ -33,8 +67,10 @@ token-gated, rate-limited and payload-capped; it stores no personal data
   index row (received_at, app version, Android model, reader name,
   cartridge title, sha256, file name, IP hash).
 - `POST /api/v1/events` — body: `{install_id, app_version, events:[{ts_ms,
-  name, payload}]}`. Caps: 500 events/batch, 2 KB per payload. Reserved for
-  the opt-in telemetry phase; not emitted by the app yet.
+  name, payload}]}`. Caps: 500 events/batch, 2 KB per payload. The app's
+  worker builds the body with pure string concatenation (`TelemetryWorker
+  .buildBatchBody`, unit-tested on the JVM since org.json is stubbed in
+  local unit tests).
 - `GET /admin/`, `/admin/reports`, `/admin/reports/{id}` (+`/download`),
   `/admin/events?name=` — HTTP Basic (user `admin`, `GBCAM_ADMIN_PASSWORD`;
   empty password disables admin entirely).
@@ -48,10 +84,12 @@ token-gated, rate-limited and payload-capped; it stores no personal data
    currently hold placeholders.
 2. Host choice: free palette (Fly.io preferred: free persistent volume for
    SQLite; Render free tier wipes storage on redeploy unless a paid disk is
-   attached).
-3. Phase 2 (not started): opt-in consent dialog, install ID, event emission
-   (reader connected, capture outcome/stage, app usage), WorkManager batch
-   upload, settings toggle. Update `DECISIONS.md` when the opt-in model is
-   decided.
+   attached). Owner said: deploy later, palette gratuite.
+3. Unverified on device: consent dialog UX, event capture on a real reader
+   session, WorkManager flush behavior. Test with `scripts/adb-test.ps1`
+   after deployment.
 4. The email flow stays untouched: upload is an additional option, not a
    replacement.
+5. Possible later events: video/panorama outcomes, gallery import/export
+   counts, GB Storage sync. Do not add new payloads with personal data.
+

@@ -365,6 +365,39 @@
                 android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/samba_sync_configure" />
 
+            <!-- ==================== Statistics ==================== -->
+            <TextView
+                style="@style/AppSectionHeader"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="@dimen/page_padding_horizontal"
+                android:text="@string/settings_section_telemetry" />
+
+            <CheckBox
+                android:id="@+id/cbTelemetry"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:text="@string/telemetry_enabled" />
+
+            <TextView
+                android:id="@+id/tvTelemetryStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="4dp"
+                android:textColor="?android:attr/textColorSecondary"
+                android:text="@string/telemetry_status_disabled" />
+
+            <Button
+                android:id="@+id/btnTelemetryResetId"
+                style="@style/AppButton.Secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:layout_marginTop="4dp"
+                android:text="@string/telemetry_reset_id" />
+
             <!-- ==================== Diagnostics ==================== -->
             <TextView
                 style="@style/AppSectionHeader"

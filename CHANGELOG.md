@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Opt-in anonymous usage telemetry. On first launch a consent dialog explains what would be sent (reader models with firmware version and PCB revision, live camera success/failure with the failing step, crashes, app version — never photos or personal data); nothing is collected unless the user accepts. Events queue locally and are flushed in batches over Wi-Fi to the developer's collector server (the same server as the diagnostic report upload, see `server/`). A Settings section ("Anonymous statistics") lets the user turn it off, see how many events are waiting, and regenerate the random install identifier; turning it off wipes the pending queue. The consent dialog and Settings exist in English and French.
 - The diagnostic report can now be sent directly to a collector server instead of email: the review dialog gains a "Send to server" button (next to the existing email flow, which is unchanged). The upload targets the self-hosted telemetry collector added under `server/` (FastAPI + SQLite, token-gated, rate-limited, with a password-protected admin area to browse received reports — deployment instructions in `server/README.md`). The app constants still hold placeholder values; the real URL and token will be set once the server is deployed.
 
 ## v1.8.1 - 2026-12-16

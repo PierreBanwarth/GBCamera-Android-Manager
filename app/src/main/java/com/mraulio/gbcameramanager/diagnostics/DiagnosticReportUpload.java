@@ -21,16 +21,17 @@ public final class DiagnosticReportUpload {
 
     /**
      * Base URL of the deployed collector. TODO(owner): set to the real URL
-     * once the server is deployed (see server/README.md).
+     * once the server is deployed (see server/README.md). Shared with the
+     * telemetry upload worker.
      */
-    static final String SERVER_BASE_URL = "https://gbcamera-telemetry.fly.dev";
+    public static final String SERVER_BASE_URL = "https://gbcamera-telemetry.fly.dev";
 
     /**
      * Ingestion bearer token shared with the collector (GBCAM_INGEST_TOKEN
      * on the server). TODO(owner): generate and set both sides to the same
-     * random value before releasing.
+     * random value before releasing. Shared with the telemetry upload worker.
      */
-    static final String INGEST_TOKEN = "CHANGE_ME_BEFORE_RELEASE";
+    public static final String INGEST_TOKEN = "CHANGE_ME_BEFORE_RELEASE";
 
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;

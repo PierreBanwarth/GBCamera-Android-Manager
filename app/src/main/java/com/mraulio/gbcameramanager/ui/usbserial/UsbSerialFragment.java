@@ -51,6 +51,9 @@ import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import com.mraulio.gbcameramanager.BuildConfig;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import org.json.JSONException;
+import org.json.JSONObject;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 import com.mraulio.gbcameramanager.sessions.PanoramaController;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
@@ -2346,6 +2349,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 || PanoramaSession.STATE_CANCELLED.equals(panoramaSession.getState())) {
             photoCaptureFeedback();
             saveLastGbxCartLiveCameraFrame();
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("source", simulatedPhoneCamera != null
+                        ? "phone_camera" : "reader");
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("photo_captured", telemetryPayload);
             return;
         }
         if (!PanoramaSession.STATE_READY.equals(panoramaSession.getState())) {
@@ -2360,6 +2370,37 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             panoramaController.requestCapture(gbxCartLiveCameraTask);
             updatePanoramaControls();
         }
+    }
+
+    /**
+     * Telemetry: reports a live camera session that ended in failure, with
+     * the reader identification and the capture stage it died at — the
+     * field data that feeds DEVICE_COMPATIBILITY.md. No-op unless the user
+     * opted in.
+     */
+    private void recordTelemetryCameraFailure() {
+        JSONObject payload = new JSONObject();
+        try {
+            if (cameraFailure != null) {
+                String error = cameraFailure;
+                payload.put("error", error.length() > 300 ? error.substring(0, 300) : error);
+            }
+            DiagnosticSession.Snapshot snapshot = DiagnosticSession.snapshot();
+            if (snapshot.cameraStage != null) {
+                payload.put("stage", snapshot.cameraStage);
+            }
+            if (snapshot.readerFirmware != null) {
+                payload.put("device_name", snapshot.readerFirmware.deviceName);
+                payload.put("firmware_version", snapshot.readerFirmware.version);
+                payload.put("camera_profile", snapshot.readerFirmware.cameraProfile);
+                if (snapshot.readerFirmware.signature != null) {
+                    payload.put("signature", snapshot.readerFirmware.signature);
+                }
+                payload.put("pcb_version", snapshot.readerFirmware.pcbVersion);
+            }
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("live_camera_failed", payload);
     }
 
     /** Photo capture feedback: a short haptic click on the shutter, then the
@@ -2834,6 +2875,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (cameraWanted && cameraFailure != null) {
                     DiagnosticSession.setCameraStatus("failed");
                     setCaptureRecordEnabled(false);
+                    recordTelemetryCameraFailure();
                     showManualCameraRetry(cameraFailure);
                     return;
                 }
