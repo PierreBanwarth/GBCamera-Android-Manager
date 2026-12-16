@@ -4,7 +4,8 @@
 telemetry), on 2026-12-16. What is verified: server unit tests (10/10) and
 local end-to-end (real v6 report uploaded; a 3-event batch ingested and
 shown on the admin dashboard); app-side queue/batch logic covered by JVM
-unit tests (10 tests). What is NOT verified: the app running on a device
+unit tests (10 tests) plus server tests (pytest, 12/12). What is NOT
+verified: the app running on a device
 with the consent dialog and real event capture (needs a deployment to point
 at), and the WorkManager flush on real hardware. Never claim device testing
 that did not happen.**
@@ -22,7 +23,7 @@ only as salted SHA-256 hashes).
 
 - `server/` — FastAPI collector (Python 3.12, SQLite, no other services).
   See `server/README.md` for env vars, local run, Fly.io/Render deployment.
-  Tests: `server/tests/` (pytest, 10 tests, all passing 2026-12-16).
+  Tests: `server/tests/` (pytest, 12 tests, all passing 2026-12-16).
 - App side, diagnostics: `diagnostics/DiagnosticReportUpload.java`
   (HttpURLConnection; `SERVER_BASE_URL` + `INGEST_TOKEN` are **public and
   shared** with telemetry) and the "Send to server" neutral button in
@@ -74,6 +75,9 @@ ID is a random UUID, regenerable from Settings.
 - `GET /admin/`, `/admin/reports`, `/admin/reports/{id}` (+`/download`),
   `/admin/events?name=` — HTTP Basic (user `admin`, `GBCAM_ADMIN_PASSWORD`;
   empty password disables admin entirely).
+- `GET /admin/export/events[?days=n]` — all events as JSON (bulk export).
+- `GET /admin/export/database` — consistent SQLite dump of everything
+  (sqlite backup API, WAL-safe), download for offline analysis.
 - `GET /healthz` — liveness.
 
 ## Open items

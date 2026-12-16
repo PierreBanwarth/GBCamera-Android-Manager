@@ -1,10 +1,12 @@
 import hmac
 import json
 import os
+import tempfile
 from html import escape
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse
+from starlette.background import BackgroundTask
 
 from .config import Config
 from .ratelimit import FixedWindowLimiter
@@ -138,7 +140,8 @@ h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}
 code,pre{font-family:ui-monospace,monospace}
 pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
 </style></head><body>
-<nav><a href="/admin/">Dashboard</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a></nav>
+<nav><a href="/admin/">Dashboard</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a>
+<a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
 """
 
     @app.get("/admin/", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
@@ -234,6 +237,31 @@ pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
                if rows
                else "<p>No events yet.</p>")
             + "</body></html>"
+        )
+
+    # ---- Data export (bulk retrieval for offline analysis) ---------------
+
+    @app.get("/admin/export/events", dependencies=[Depends(require_admin)])
+    def admin_export_events(days: int | None = None):
+        events = storage.export_events(since_days=days)
+        return Response(
+            content=json.dumps(events, ensure_ascii=False, indent=2),
+            media_type="application/json",
+            headers={"Content-Disposition": 'attachment; filename="events.json"'},
+        )
+
+    @app.get("/admin/export/database", dependencies=[Depends(require_admin)])
+    def admin_export_database():
+        handle = tempfile.NamedTemporaryFile(
+            prefix="collector-export-", suffix=".sqlite3", delete=False
+        )
+        handle.close()
+        storage.backup_to(handle.name)
+        return FileResponse(
+            handle.name,
+            media_type="application/x-sqlite3",
+            filename="collector.sqlite3",
+            background=BackgroundTask(lambda: os.path.exists(handle.name) and os.unlink(handle.name)),
         )
 
     return app

@@ -175,6 +175,37 @@ class Storage:
             ).fetchall()
             return [dict(row) for row in rows]
 
+    def export_events(self, since_days: int | None = None, limit: int = 50000) -> list:
+        """All events (bulk export), oldest first; payload stays JSON-encoded."""
+        if since_days is None:
+            cutoff = None
+        else:
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=since_days)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+        with self._connect() as connection:
+            if cutoff is None:
+                rows = connection.execute(
+                    "SELECT * FROM events ORDER BY id ASC LIMIT ?", (limit,)
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT * FROM events WHERE received_at >= ? ORDER BY id ASC LIMIT ?",
+                    (cutoff, limit),
+                ).fetchall()
+            return [dict(row) for row in rows]
+
+    def backup_to(self, dest_path: str) -> None:
+        """Consistent SQLite backup ( WAL-safe ) to dest_path."""
+        source = sqlite3.connect(self.db_path, timeout=30)
+        destination = sqlite3.connect(dest_path, timeout=30)
+        try:
+            with destination:
+                source.backup(destination)
+        finally:
+            destination.close()
+            source.close()
+
     def list_events(self, name: str | None = None, limit: int = 200) -> list:
         with self._connect() as connection:
             if name:

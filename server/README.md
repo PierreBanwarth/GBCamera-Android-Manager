@@ -12,6 +12,31 @@ area to browse what was received.
   (HTTP Basic, user `admin`).
 - `GET /healthz` — liveness probe.
 
+## Getting your data out
+
+Three ways, from most to least convenient:
+
+1. **Bulk export from the admin** (auth: user `admin`, your
+   `GBCAM_ADMIN_PASSWORD`):
+   ```bash
+   # All telemetry events as JSON (optional: ?days=7)
+   curl -u admin:<password> -OJ https://gbcamera-telemetry.fly.dev/admin/export/events
+   # The whole database as a consistent SQLite dump (WAL-safe, opens in any
+   # SQLite tool / Python / pandas)
+   curl -u admin:<password> -OJ https://gbcamera-telemetry.fly.dev/admin/export/database
+   ```
+   Both links are also in the admin navigation bar.
+2. **`fly sftp`** — file transfer straight off the volume:
+   ```bash
+   fly ssh sftp get /data/collector.sqlite3
+   fly ssh sftp get --remote-dir /data/reports
+   ```
+3. **`fly ssh console`** — a shell on the machine (`sqlite3` is not
+   preinstalled; use `python3 -c` or copy the file out with sftp).
+
+Backups beyond that (continuous replication to object storage, e.g.
+Litestream to S3/B2) can be added later.
+
 Storage: SQLite + report JSON files under `GBCAM_DATA_DIR` (default `data/`).
 Single process, in-memory rate limiting (default 60 POSTs per hour per IP).
 

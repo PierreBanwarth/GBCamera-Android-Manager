@@ -132,6 +132,57 @@ def test_events_validation(client):
     assert response.status_code == 400
 
 
+def test_export_events(client):
+    batch = {
+        "install_id": "0123456789abcdef",
+        "app_version": "1.8.1",
+        "events": [{"ts_ms": 1797418747926, "name": "reader_connected", "payload": {"pcb_version": 6}}],
+    }
+    response = client.post("/api/v1/events", json=batch, headers=auth_headers())
+    assert response.status_code == 201
+
+    response = client.get("/admin/export/events")
+    assert response.status_code == 401
+    response = client.get("/admin/export/events", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 200
+    events = response.json()
+    assert len(events) == 1
+    assert events[0]["event_name"] == "reader_connected"
+    assert json.loads(events[0]["payload"]) == {"pcb_version": 6}
+
+
+def test_export_database(client):
+    response = client.post(
+        "/api/v1/reports", json=sample_report(), headers=auth_headers()
+    )
+    assert response.status_code == 201
+
+    response = client.get("/admin/export/database")
+    assert response.status_code == 401
+    response = client.get("/admin/export/database", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 200
+    assert response.content[:16] == b"SQLite format 3\x00"
+    import sqlite3
+    import tempfile
+
+    with tempfile.NamedTemporaryFile(suffix=".sqlite3", delete=False) as handle:
+        handle.write(response.content)
+        path = handle.name
+    connection = sqlite3.connect(path)
+    try:
+        tables = {
+            row[0]
+            for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")
+        }
+        assert {"reports", "events"} <= tables
+        assert connection.execute("SELECT COUNT(*) FROM reports").fetchone()[0] == 1
+    finally:
+        connection.close()
+        import os
+
+        os.unlink(path)
+
+
 def test_admin_requires_auth(client):
     response = client.get("/admin/")
     assert response.status_code == 401
