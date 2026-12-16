@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.8.1 - 2026-12-16
 
 ### Fixed
 - The phone-camera live view (the simulated Game Boy Camera source used when no reader is connected) rendered as a negative: the simulated frames encoded brightness with the tone polarity inverted relative to the Game Boy convention (tone 0 = white) that the preview, the gallery and every other consumer use. The encoder now emits the Game Boy convention, so the live preview and the photos saved from that mode display correctly. (Bug present since the simulated source was introduced in v1.8.0; spotted by the owner on device.)
