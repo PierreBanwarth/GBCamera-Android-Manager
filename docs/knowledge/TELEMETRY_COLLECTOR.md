@@ -86,9 +86,14 @@ ID is a random UUID, regenerable from Settings.
    `DiagnosticReportUpload.SERVER_BASE_URL` and generate the shared token
    (`GBCAM_INGEST_TOKEN` on the server = `INGEST_TOKEN` in the app). Both
    currently hold placeholders.
-2. Host choice: free palette (Fly.io preferred: free persistent volume for
-   SQLite; Render free tier wipes storage on redeploy unless a paid disk is
-   attached). Owner said: deploy later, palette gratuite.
+2. Host choice (verified 2026-12-16, see the table in `server/README.md`):
+   Fly.io has **no free tier for new organizations** anymore — only a $1
+   trial, then ~$2.19/month for the smallest always-on machine, but
+   invoices under $5 are waived so one small app is effectively free.
+   Genuinely free always-on: Oracle Cloud Always Free (ARM64, 200 GB,
+   life-of-account, with an idle-reclamation caveat) — recommended;
+   Cloudflare Workers + D1 is the most durable free option but needs a
+   collector rewrite. Owner said: deploy later, palette gratuite.
 3. Unverified on device: consent dialog UX, event capture on a real reader
    session, WorkManager flush behavior. Test with `scripts/adb-test.ps1`
    after deployment.

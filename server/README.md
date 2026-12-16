@@ -70,7 +70,24 @@ GBCAM_INGEST_TOKEN=dev-token GBCAM_ADMIN_PASSWORD=dev-admin .venv/Scripts/python
 .venv/Scripts/python -m pytest tests
 ```
 
-## Deploy on Fly.io (recommended free tier)
+## Hosting options (checked 2026-12-16 — verify before committing)
+
+Traffic here is tiny (bursts of telemetry batches, occasional reports), so
+the smallest always-on footprint is enough. Realistic free options:
+
+| Host | Real cost | Notes |
+|---|---|---|
+| Oracle Cloud Always Free | 0 EUR/month, for the life of the account | 2 AMD micro VMs + Arm Ampere A1 (2 OCPU / 12 GB), 200 GB block storage, no sleep. ARM64 (the Dockerfile's `python:3.12-slim` pulls the arm64 variant automatically). Caveats: no SLA, signup can be picky, and Oracle may reclaim Always Free instances that stay idle (low CPU/network for 7 days) — mitigate with an external cron ping on `/healthz`. |
+| Fly.io | ~0 EUR/month effective | No free tier for new organizations anymore (since late 2024): $1 trial for 7 days, then the smallest always-on machine is ~$2.19/month + ~$0.15/GB volume. **Invoices under $5 are waived**, so one small app costs nothing in practice — but this is a billing policy, not a guaranteed free tier, and a card is required. |
+| Render | 0 EUR/month + $0.25/GB/month for a disk | The free web service sleeps after 15 min idle and has an ephemeral filesystem: without a paid disk, SQLite and reports are wiped on every redeploy/spin-down. |
+| Cloudflare Workers + D1 | 0 EUR/month, permanent | 100k req/day, D1: 5 GB, 5M reads / 100k writes per day. The most durable free option, but the collector would need a rewrite (Workers runtime; D1 instead of a SQLite file). |
+| Home machine + Cloudflare Tunnel | 0 EUR/month | Free tunnel, permanent HTTPS URL. Needs an always-on machine (the Freebox cannot run the collector); a Raspberry Pi is a one-time ~50 EUR. |
+
+Recommendation for this project: **Oracle Cloud Always Free** for a genuinely
+free, always-on host (accepting the idle-reclamation caveat), or **Fly.io**
+for the simplest setup that lands at a zero invoice in practice.
+
+## Deploy on Fly.io
 
 1. Install the `fly` CLI and `fly auth login`.
 2. From this directory:
