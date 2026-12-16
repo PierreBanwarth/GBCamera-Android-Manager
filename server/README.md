@@ -91,6 +91,8 @@ Fly.io (zero invoice in practice, but a billing-policy courtesy).
 
 ## Deploy at home on Proxmox (runbook)
 
+**Step-by-step guide for the owner (French): `server/deploy/GUIDE-DEPLOIEMENT-PROXMOX.md`.**
+
 Everything runs in one Debian LXC: uvicorn as a systemd service bound to
 `127.0.0.1`, and `cloudflared` providing the public HTTPS endpoint. No port
 is opened on the Freebox; the home IP stays masked.
