@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- The diagnostic report can now be sent directly to a collector server instead of email: the review dialog gains a "Send to server" button (next to the existing email flow, which is unchanged). The upload targets the self-hosted telemetry collector added under `server/` (FastAPI + SQLite, token-gated, rate-limited, with a password-protected admin area to browse received reports — deployment instructions in `server/README.md`). The app constants still hold placeholder values; the real URL and token will be set once the server is deployed.
+
 ## v1.8.1 - 2026-12-16
 
 ### Fixed

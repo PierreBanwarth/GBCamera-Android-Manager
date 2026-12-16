@@ -1,0 +1,189 @@
+import hashlib
+import json
+import os
+import sqlite3
+import threading
+import time
+import uuid
+from datetime import datetime, timedelta, timezone
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _ip_hash(ip: str) -> str:
+    return hashlib.sha256(("gbcam-salt:" + ip).encode("utf-8")).hexdigest()
+
+
+class Storage:
+    """SQLite-backed storage for reports and usage events.
+
+    Reports are stored as JSON files on disk (they are tens of kilobytes each
+    and are viewed whole); events are stored as rows for aggregation.
+    """
+
+    def __init__(self, data_dir: str):
+        self.data_dir = data_dir
+        self.reports_dir = os.path.join(data_dir, "reports")
+        os.makedirs(self.reports_dir, exist_ok=True)
+        self.db_path = os.path.join(data_dir, "collector.sqlite3")
+        self._lock = threading.Lock()
+        self._init_db()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.db_path, timeout=30)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    def _init_db(self) -> None:
+        with self._lock, self._connect() as connection:
+            connection.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS reports (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    received_at TEXT NOT NULL,
+                    report_version INTEGER,
+                    app_version TEXT,
+                    android_model TEXT,
+                    android_version TEXT,
+                    reader_name TEXT,
+                    cartridge_title TEXT,
+                    sha256 TEXT,
+                    file_name TEXT,
+                    ip_hash TEXT
+                );
+                CREATE TABLE IF NOT EXISTS events (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    received_at TEXT NOT NULL,
+                    install_id TEXT,
+                    app_version TEXT,
+                    event_ts_ms INTEGER,
+                    event_name TEXT,
+                    payload TEXT
+                );
+                CREATE INDEX IF NOT EXISTS idx_events_name ON events(event_name);
+                CREATE INDEX IF NOT EXISTS idx_events_received ON events(received_at);
+                """
+            )
+
+    def store_report(self, report: dict, client_ip: str) -> int:
+        received_at = _utc_now_iso()
+        file_name = f"{received_at.replace(':', '').replace('-', '')}_{uuid.uuid4().hex[:8]}.json"
+        file_path = os.path.join(self.reports_dir, file_name)
+        serialized = json.dumps(report, ensure_ascii=False, indent=2)
+        with open(file_path, "w", encoding="utf-8") as handle:
+            handle.write(serialized)
+        digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+        android = report.get("android") or {}
+        firmware = report.get("reader_firmware") or {}
+        cartridge = report.get("cartridge") or {}
+        application = report.get("application") or {}
+
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute(
+                """
+                INSERT INTO reports (
+                    received_at, report_version, app_version, android_model,
+                    android_version, reader_name, cartridge_title, sha256,
+                    file_name, ip_hash
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    received_at,
+                    report.get("report_version"),
+                    application.get("version"),
+                    android.get("manufacturer"),
+                    android.get("version"),
+                    firmware.get("device_name"),
+                    cartridge.get("title"),
+                    digest,
+                    file_name,
+                    _ip_hash(client_ip),
+                ),
+            )
+            return int(cursor.lastrowid)
+
+    def store_events(self, install_id: str, app_version: str, events: list, client_ip: str) -> int:
+        received_at = _utc_now_iso()
+        rows = [
+            (
+                received_at,
+                install_id,
+                app_version,
+                event.get("ts_ms") or int(time.time() * 1000),
+                event.get("name"),
+                json.dumps(event.get("payload") or {}, ensure_ascii=False),
+            )
+            for event in events
+        ]
+        with self._lock, self._connect() as connection:
+            connection.executemany(
+                "INSERT INTO events (received_at, install_id, app_version, event_ts_ms, event_name, payload)"
+                " VALUES (?, ?, ?, ?, ?, ?)",
+                rows,
+            )
+        return len(rows)
+
+    def list_reports(self, limit: int = 100) -> list:
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT * FROM reports ORDER BY id DESC LIMIT ?", (limit,)
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def get_report_file(self, report_id: int):
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT file_name FROM reports WHERE id = ?", (report_id,)
+            ).fetchone()
+        if row is None:
+            return None
+        return os.path.join(self.reports_dir, row["file_name"])
+
+    def count_reports(self) -> int:
+        with self._connect() as connection:
+            return connection.execute("SELECT COUNT(*) FROM reports").fetchone()[0]
+
+    def count_events(self, since_days: int | None = None) -> int:
+        with self._connect() as connection:
+            if since_days is None:
+                return connection.execute("SELECT COUNT(*) FROM events").fetchone()[0]
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=since_days)).strftime(
+                "%Y-%m-%dT%H:%M:%SZ"
+            )
+            return connection.execute(
+                "SELECT COUNT(*) FROM events WHERE received_at >= ?", (cutoff,)
+            ).fetchone()[0]
+
+    def count_installs(self) -> int:
+        with self._connect() as connection:
+            return connection.execute(
+                "SELECT COUNT(DISTINCT install_id) FROM events"
+            ).fetchone()[0]
+
+    def top_event_names(self, since_days: int = 7, limit: int = 20) -> list:
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=since_days)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT event_name, COUNT(*) AS total FROM events"
+                " WHERE received_at >= ? GROUP BY event_name ORDER BY total DESC LIMIT ?",
+                (cutoff, limit),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def list_events(self, name: str | None = None, limit: int = 200) -> list:
+        with self._connect() as connection:
+            if name:
+                rows = connection.execute(
+                    "SELECT * FROM events WHERE event_name = ? ORDER BY id DESC LIMIT ?",
+                    (name, limit),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)
+                ).fetchall()
+            return [dict(row) for row in rows]

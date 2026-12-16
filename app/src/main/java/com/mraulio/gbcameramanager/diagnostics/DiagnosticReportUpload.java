@@ -1,0 +1,88 @@
+package com.mraulio.gbcameramanager.diagnostics;
+
+import android.content.Context;
+import android.os.Handler;
+import android.os.Looper;
+
+import java.io.IOException;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * Uploads a diagnostic report JSON to the GBCamera telemetry collector
+ * (server/ in this repository). The upload happens on a background thread;
+ * callbacks run on the main thread.
+ */
+public final class DiagnosticReportUpload {
+
+    /**
+     * Base URL of the deployed collector. TODO(owner): set to the real URL
+     * once the server is deployed (see server/README.md).
+     */
+    static final String SERVER_BASE_URL = "https://gbcamera-telemetry.fly.dev";
+
+    /**
+     * Ingestion bearer token shared with the collector (GBCAM_INGEST_TOKEN
+     * on the server). TODO(owner): generate and set both sides to the same
+     * random value before releasing.
+     */
+    static final String INGEST_TOKEN = "CHANGE_ME_BEFORE_RELEASE";
+
+    private static final int CONNECT_TIMEOUT_MS = 15000;
+    private static final int READ_TIMEOUT_MS = 30000;
+
+    public interface Listener {
+        void onUploaded();
+
+        void onFailure(String message);
+    }
+
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    public static void upload(Context context, String reportJson, Listener listener) {
+        EXECUTOR.execute(() -> {
+            try {
+                doUpload(reportJson);
+                MAIN.post(listener::onUploaded);
+            } catch (IOException | RuntimeException e) {
+                String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                MAIN.post(() -> listener.onFailure(message));
+            }
+        });
+    }
+
+    private static void doUpload(String reportJson) throws IOException {
+        byte[] body = reportJson.getBytes(StandardCharsets.UTF_8);
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL(SERVER_BASE_URL + "/api/v1/reports");
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            connection.setFixedLengthStreamingMode(body.length);
+            connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+            connection.setRequestProperty("Authorization", "Bearer " + INGEST_TOKEN);
+            try (OutputStream output = connection.getOutputStream()) {
+                output.write(body);
+            }
+            int code = connection.getResponseCode();
+            if (code != HttpURLConnection.HTTP_CREATED && code != HttpURLConnection.HTTP_OK) {
+                throw new IOException("HTTP " + code);
+            }
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    private DiagnosticReportUpload() {
+    }
+}

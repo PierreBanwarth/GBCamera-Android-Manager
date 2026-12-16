@@ -1,0 +1,166 @@
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.config import Config
+from app.main import create_app
+
+TOKEN = "test-ingest-token"
+ADMIN_PASSWORD = "test-admin-password"
+
+
+@pytest.fixture()
+def client(tmp_path):
+    config = Config(
+        ingest_token=TOKEN,
+        admin_password=ADMIN_PASSWORD,
+        data_dir=str(tmp_path / "data"),
+        rate_limit_per_hour=1000,
+    )
+    return TestClient(create_app(config))
+
+
+def auth_headers():
+    return {"Authorization": f"Bearer {TOKEN}"}
+
+
+def sample_report():
+    return {
+        "report_version": 6,
+        "generated_at": "2026-12-16T10:59:28.179Z",
+        "application": {"version": "1.8.1"},
+        "android": {"manufacturer": "samsung", "model": "SM-A536B", "version": "16", "api_level": 36},
+        "reader_firmware": {"version": 16, "signature": "L", "device_name": "GBxCart RW"},
+        "cartridge": {"title": "PHOTO!"},
+    }
+
+
+def test_healthz(client):
+    response = client.get("/healthz")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+def test_report_requires_token(client):
+    response = client.post("/api/v1/reports", json=sample_report())
+    assert response.status_code == 401
+    response = client.post(
+        "/api/v1/reports", json=sample_report(), headers={"Authorization": "Bearer wrong"}
+    )
+    assert response.status_code == 401
+
+
+def test_report_roundtrip_via_admin(client):
+    response = client.post("/api/v1/reports", json=sample_report(), headers=auth_headers())
+    assert response.status_code == 201
+    report_id = response.json()["id"]
+
+    listing = client.get("/admin/reports", auth=("admin", ADMIN_PASSWORD))
+    assert listing.status_code == 200
+    assert "GBxCart RW" in listing.text
+
+    view = client.get(f"/admin/reports/{report_id}", auth=("admin", ADMIN_PASSWORD))
+    assert view.status_code == 200
+    assert "PHOTO!" in view.text
+
+    download = client.get(
+        f"/admin/reports/{report_id}/download", auth=("admin", ADMIN_PASSWORD)
+    )
+    assert download.status_code == 200
+    assert json.loads(download.text)["report_version"] == 6
+
+
+def test_report_validation(client):
+    response = client.post(
+        "/api/v1/reports", data="not json", headers=auth_headers()
+    )
+    assert response.status_code == 400
+
+    report = sample_report()
+    del report["report_version"]
+    response = client.post("/api/v1/reports", json=report, headers=auth_headers())
+    assert response.status_code == 400
+
+    huge = sample_report()
+    huge["padding"] = "x" * (2 * 1024 * 1024 + 100)
+    response = client.post("/api/v1/reports", json=huge, headers=auth_headers())
+    assert response.status_code == 413
+
+
+def test_events_roundtrip(client):
+    batch = {
+        "install_id": "0123456789abcdef",
+        "app_version": "1.8.1",
+        "events": [
+            {"ts_ms": 1797418747926, "name": "reader_connected", "payload": {"device_name": "GBxCart RW"}},
+            {"ts_ms": 1797418750000, "name": "capture_finished", "payload": {"frames": 5}},
+        ],
+    }
+    response = client.post("/api/v1/events", json=batch, headers=auth_headers())
+    assert response.status_code == 201
+    assert response.json() == {"status": "stored", "stored": 2}
+
+    events_page = client.get("/admin/events", auth=("admin", ADMIN_PASSWORD))
+    assert events_page.status_code == 200
+    assert "reader_connected" in events_page.text
+
+    filtered = client.get("/admin/events", params={"name": "capture_finished"}, auth=("admin", ADMIN_PASSWORD))
+    assert filtered.status_code == 200
+    assert "capture_finished" in filtered.text
+    assert "reader_connected" not in filtered.text
+
+    dashboard = client.get("/admin/", auth=("admin", ADMIN_PASSWORD))
+    assert dashboard.status_code == 200
+    assert "Distinct installs" in dashboard.text
+
+
+def test_events_validation(client):
+    response = client.post("/api/v1/events", json={"install_id": "x" * 5}, headers=auth_headers())
+    assert response.status_code == 400
+
+    batch = {"install_id": "0123456789abcdef", "app_version": "1.8.1", "events": []}
+    response = client.post("/api/v1/events", json=batch, headers=auth_headers())
+    assert response.status_code == 400
+
+    batch["events"] = [{"name": ""}] * 1
+    response = client.post("/api/v1/events", json=batch, headers=auth_headers())
+    assert response.status_code == 400
+
+    batch["events"] = [{"name": "ok", "payload": {"blob": "x" * (4 * 1024)}}]
+    response = client.post("/api/v1/events", json=batch, headers=auth_headers())
+    assert response.status_code == 400
+
+
+def test_admin_requires_auth(client):
+    response = client.get("/admin/")
+    assert response.status_code == 401
+    response = client.get("/admin/", auth=("admin", "wrong"))
+    assert response.status_code == 401
+
+
+def test_rate_limit(tmp_path):
+    config = Config(
+        ingest_token=TOKEN,
+        admin_password=ADMIN_PASSWORD,
+        data_dir=str(tmp_path / "data"),
+        rate_limit_per_hour=2,
+    )
+    client = TestClient(create_app(config))
+    for _ in range(2):
+        response = client.post("/api/v1/reports", json=sample_report(), headers=auth_headers())
+        assert response.status_code == 201
+    response = client.post("/api/v1/reports", json=sample_report(), headers=auth_headers())
+    assert response.status_code == 429
+
+
+def test_admin_disabled_without_password(tmp_path):
+    config = Config(ingest_token=TOKEN, admin_password="", data_dir=str(tmp_path / "data"))
+    client = TestClient(create_app(config))
+    response = client.get("/admin/", auth=("admin", "anything"))
+    assert response.status_code == 503
+
+
+def test_app_requires_token_config():
+    with pytest.raises(RuntimeError):
+        create_app(Config(ingest_token="", data_dir="data"))
