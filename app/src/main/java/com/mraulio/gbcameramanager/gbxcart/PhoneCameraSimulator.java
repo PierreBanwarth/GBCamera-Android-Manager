@@ -369,6 +369,14 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     }
 
     /**
+     * The exposure the phone sensor currently integrates, in microseconds;
+     * 0 while the auto-exposure fallback is in control.
+     */
+    public int appliedExposureUs() {
+        return phoneExposureUs;
+    }
+
+    /**
      * Turns the flash torch on/off for the session this simulator holds open.
      * CameraManager.setTorchMode cannot be used here: the camera device is
      * already open, so the flash is driven through FLASH_MODE_TORCH on the

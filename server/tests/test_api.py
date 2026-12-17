@@ -601,6 +601,7 @@ def sample_photo_payload(mean, std, entropy=0.5, tiles_bright=10, tiles_dark=100
         "source": "phone_camera",
         "mode": "photo",
         "exposure_us": exposure_us,
+        "phone_exposure_us": 25000,
         "gain_index": 18,
         "voltage_mv": 0,
         "contrast_level": 8,
@@ -663,6 +664,7 @@ def test_photo_stats_api(client):
     assert round(sum(data["vals_avg_pct"])) == 100
     assert data["entropy"]["avg"] == 0.6
     assert data["exposure_us"] == {"200000": 3}
+    assert data["phone_exposure_us"] == {"25000": 3}
 
 
 def test_photo_stats_api_empty(client):

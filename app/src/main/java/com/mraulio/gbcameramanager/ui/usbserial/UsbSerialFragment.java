@@ -2576,6 +2576,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         : liveCaptureMode == LIVE_CAPTURE_MODE_PANORAMA ? "panorama" : "photo");
                 GBxCartCommands.LiveCameraSettings currentSettings = gbxCartLiveCameraSettings;
                 telemetryPayload.put("exposure_us", currentSettings.exposureMicroseconds);
+                if (simulatedPhoneCamera != null) {
+                    // Applied phone-side exposure; 0 = auto-exposure fallback.
+                    // Paired with exposure_us it shows how the sensor sensitivity
+                    // ratio lands on each device model.
+                    telemetryPayload.put("phone_exposure_us",
+                            simulatedPhoneCamera.appliedExposureUs());
+                }
                 telemetryPayload.put("gain_index", currentSettings.gainIndex);
                 telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
                 telemetryPayload.put("contrast_level", currentSettings.contrastLevel);
