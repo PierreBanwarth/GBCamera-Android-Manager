@@ -7,6 +7,7 @@ import static android.view.View.VISIBLE;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.hiddenFilterTags;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.selectionMode;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.checkFilterPass;
+import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.getOrLoadBitmap;
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_DUPLICATED;
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_FAVOURITE;
 import static com.mraulio.gbcameramanager.utils.StaticValues.FILTER_SUPER_FAVOURITE;
@@ -87,7 +88,11 @@ public class BigImageDialog {
 
     //To show the "big" Image dialog when doing a simple tap on the image
     public void showBigImageDialogSingleImage(int globalImageIndex, ImageView previousImageView, Dialog previousDialog) {
-        Bitmap bitmap = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex).getHashCode());
+        Bitmap bitmap = getOrLoadBitmap(filteredGbcImages.get(globalImageIndex));
+        if (bitmap == null) {
+            Utils.toast(context, context.getString(R.string.error_image_not_ready));
+            return;
+        }
         bitmap = rotateBitmap(bitmap, filteredGbcImages.get(globalImageIndex));
         final Dialog dialog = new Dialog(context);
         dialog.setContentView(R.layout.big_image_dialog);
@@ -379,7 +384,8 @@ public class BigImageDialog {
             ImageView imageViewMini = new ImageView(context);
             imageViewMini.setId(i);
             imageViewMini.setPadding(5, 5, 5, 5);
-            Bitmap image = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+            Bitmap image = getOrLoadBitmap(gbcImage);
+            if (image == null) continue;
             imageViewMini.setImageBitmap(rotateBitmap(image, gbcImage));
             GalleryUtils.roundViewCorners(imageViewMini, 10 * context.getResources().getDisplayMetrics().density);
 

@@ -89,6 +89,14 @@ public class PaperizeAsyncTask extends AppTask<Void, Void, Void> {
         loadDialog.dismissDialog();
     }
 
+    @Override
+    protected void onError(Throwable throwable) {
+        // The paperize failed midway (huge bitmap, OOM): never strand the
+        // non-cancelable loading dialog on screen.
+        loadDialog.dismissDialog();
+        toast(context, "Image too big to draw on screen. You can try downloading it");
+    }
+
     private AnimatorSet createStopAnimation(ImageView imageView, float position, long duration) {
         ObjectAnimator stopAnimator = ObjectAnimator.ofFloat(imageView, "translationY", position);
         stopAnimator.setDuration(duration);

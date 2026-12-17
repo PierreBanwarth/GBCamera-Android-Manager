@@ -17,6 +17,7 @@ import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.prevPage;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.updateGridView;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryFragment.updatingFromChangeImage;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.frameChange;
+import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.getOrLoadBitmap;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.reloadTags;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.saveImage;
 import static com.mraulio.gbcameramanager.ui.gallery.GalleryUtils.shareImage;
@@ -227,7 +228,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             //Put the last seen image as this one
             lastSeenGalleryImage = globalImageIndex[0];
 
-            selectedImage[0] = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
+            selectedImage[0] = getOrLoadBitmap(filteredGbcImages.get(globalImageIndex[0]));
             if (selectedImage[0] == null) {
                 Utils.toast(context, context.getString(R.string.error_image_not_ready));
                 return;
@@ -445,7 +446,11 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             rotateButton.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    Bitmap bitmap = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+                    Bitmap bitmap = getOrLoadBitmap(gbcImage);
+                    if (bitmap == null) {
+                        Utils.toast(context, context.getString(R.string.error_image_not_ready));
+                        return;
+                    }
                     int rotation = gbcImage.getRotation();
                     if (rotation != 0) {
                         rotation--;
@@ -856,7 +861,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
 
                     keepFrame = false;
 
-                    final Bitmap[] selectedImage = {Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode())};
+                    final Bitmap[] selectedImage = {getOrLoadBitmap(filteredGbcImages.get(globalImageIndex[0]))};
                     // Create custom dialog
                     ImageView imageView = dialog.findViewById(R.id.image_view);
                     GalleryUtils.roundViewCorners(imageView, 10 * context.getResources().getDisplayMetrics().density);
@@ -865,7 +870,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     List<Bitmap> selectedBitmaps = new ArrayList<>();
                     List<GbcImage> selectedGbcImages = new ArrayList<>();
                     for (int i : selectedImages) {
-                        selectedBitmaps.add(Utils.imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()));
+                        selectedBitmaps.add(getOrLoadBitmap(filteredGbcImages.get(i)));
                         selectedGbcImages.add(filteredGbcImages.get(i));
                     }
                     if (selectedImage[0] == null || selectedBitmaps.contains(null)) {
@@ -1072,7 +1077,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                             } catch (JSONException ignored) {
                             }
                             Telemetry.record("photo_rotated", multiRotatePayload);
-                            Bitmap showing = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
+                            Bitmap showing = getOrLoadBitmap(filteredGbcImages.get(globalImageIndex[0]));
+                            if (showing == null) return;
                             showing = rotateBitmap(showing, filteredGbcImages.get(globalImageIndex[0]));
                             imageView.setImageBitmap(Bitmap.createScaledBitmap(showing, showing.getWidth() * 6, showing.getHeight() * 6, false));
                             reloadLayout(layoutSelected, imageView, cbFrameKeep, cbInvert, paletteFrameSelButton, adapterPalette, frameAdapter[0]);
@@ -1123,7 +1129,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                     e.printStackTrace();
                                 }
                             }
-                            Bitmap showing = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
+                            Bitmap showing = getOrLoadBitmap(filteredGbcImages.get(globalImageIndex[0]));
+                            if (showing == null) return;
                             showing = rotateBitmap(showing, filteredGbcImages.get(globalImageIndex[0]));
                             imageView.setImageBitmap(Bitmap.createScaledBitmap(showing, showing.getWidth() * 6, showing.getHeight() * 6, false));
                             reloadLayout(layoutSelected, imageView, cbFrameKeep, cbInvert, paletteFrameSelButton, adapterPalette, frameAdapter[0]);
@@ -1260,7 +1267,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                 }
 
                             }
-                            Bitmap showing = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
+                            Bitmap showing = getOrLoadBitmap(filteredGbcImages.get(globalImageIndex[0]));
+                            if (showing == null) return;
                             showing = rotateBitmap(showing, filteredGbcImages.get(globalImageIndex[0]));
 
                             imageView.setImageBitmap(Bitmap.createScaledBitmap(showing, showing.getWidth() * 6, showing.getHeight() * 6, false));
@@ -1300,7 +1308,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                 e.printStackTrace();
                             }
 
-                            Bitmap showing = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
+                            Bitmap showing = getOrLoadBitmap(filteredGbcImages.get(globalImageIndex[0]));
+                            if (showing == null) return;
                             showing = rotateBitmap(showing, filteredGbcImages.get(globalImageIndex[0]));
 
                             imageView.setImageBitmap(Bitmap.createScaledBitmap(showing, showing.getWidth() * 6, showing.getHeight() * 6, false));
@@ -1378,7 +1387,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                             }
                             adapterPalette.notifyDataSetChanged();
                             reloadLayout(layoutSelected, imageView, cbFrameKeep, cbInvert, paletteFrameSelButton, adapterPalette, frameAdapter[0]);
-                            Bitmap showing = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
+                            Bitmap showing = getOrLoadBitmap(filteredGbcImages.get(globalImageIndex[0]));
+                            if (showing == null) return;
                             showing = rotateBitmap(showing, filteredGbcImages.get(globalImageIndex[0]));
 
                             imageView.setImageBitmap(Bitmap.createScaledBitmap(showing, showing.getWidth() * 6, showing.getHeight() * 6, false));
@@ -1464,7 +1474,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         lastSeenGalleryImage = globalImageIndex[0];
         gbcImage = filteredGbcImages.get(globalImageIndex[0]);
 
-        selectedImage[0] = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+        selectedImage[0] = getOrLoadBitmap(gbcImage);
         if (selectedImage[0] == null) {
             Utils.toast(context, context.getString(R.string.error_image_not_ready));
             return;
@@ -1615,7 +1625,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             ImageView imageViewMini = new ImageView(context);
             imageViewMini.setId(i);
             imageViewMini.setPadding(5, 5, 5, 5);
-            Bitmap image = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+            Bitmap image = getOrLoadBitmap(gbcImage);
+            if (image == null) continue;
             imageViewMini.setImageBitmap(rotateBitmap(image, gbcImage));
             GalleryUtils.roundViewCorners(imageViewMini, 10 * context.getResources().getDisplayMetrics().density);
             if (gbcImage.getTags().contains(FILTER_SUPER_FAVOURITE)) {
@@ -1631,7 +1642,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 @Override
                 public void onClick(View view) {
                     int imageViewId = view.getId(); // Get the ImageView id
-                    Bitmap image = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+                    Bitmap image = getOrLoadBitmap(gbcImage);
+                    if (image == null) return;
                     if (image.getHeight() != 144 && image.getHeight() != 160 && image.getHeight() != 224) {
                         keepFrameCb.setVisibility(GONE);
                         paletteFrameSelButton.setVisibility(GONE);

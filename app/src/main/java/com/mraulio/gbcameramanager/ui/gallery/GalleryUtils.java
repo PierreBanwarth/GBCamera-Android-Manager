@@ -387,7 +387,8 @@ public class GalleryUtils {
     }
 
     private static Bitmap preparePngExportBitmap(GbcImage gbcImage, boolean crop, ExportOptions options) {
-        Bitmap image = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+        Bitmap image = getOrLoadBitmap(gbcImage);
+        if (image == null) return null;
 
         if (crop) {
             int imageMargin = 16;
@@ -414,6 +415,10 @@ public class GalleryUtils {
 
     private static void writePngExportFile(File file, GbcImage gbcImage, boolean crop, ExportOptions options) throws IOException {
         Bitmap scaled = preparePngExportBitmap(gbcImage, crop, options);
+        if (scaled == null) {
+            // Both callers already skip the file on IOException.
+            throw new IOException("No pixel data for image " + gbcImage.getHashCode());
+        }
         try (FileOutputStream out = new FileOutputStream(file)) {
             scaled.compress(Bitmap.CompressFormat.PNG, 100, out);
             out.flush();
@@ -445,9 +450,17 @@ public class GalleryUtils {
         StringBuilder stringBuilder = new StringBuilder();
         LinkedHashMap lhm = gbcImage.getImageMetadata();
         stringBuilder.append("Created in GBCamera Android Manager\n");
-        stringBuilder.append("Palette: " + hashPalettes.get(gbcImage.getPaletteId()).getPaletteName() + " (" + gbcImage.getPaletteId() + ")\n");
+        // The palette may no longer exist (imported image with custom palettes,
+        // or a database restored without them): fall back to the raw id.
+        GbcPalette metadataPalette = hashPalettes.get(gbcImage.getPaletteId());
+        stringBuilder.append("Palette: " + (metadataPalette != null
+                ? metadataPalette.getPaletteName() + " (" + gbcImage.getPaletteId() + ")"
+                : gbcImage.getPaletteId()) + "\n");
         if (gbcImage.getFrameId() != null) {
-            stringBuilder.append("Frame: " + hashFrames.get(gbcImage.getFrameId()).getFrameName() + " (" + gbcImage.getFrameId() + ")\n");
+            GbcFrame metadataFrame = hashFrames.get(gbcImage.getFrameId());
+            stringBuilder.append("Frame: " + (metadataFrame != null
+                    ? metadataFrame.getFrameName() + " (" + gbcImage.getFrameId() + ")"
+                    : gbcImage.getFrameId()) + "\n");
         }
 
         SimpleDateFormat sdf = new SimpleDateFormat(dateLocale + " HH:mm:ss:SSS", Locale.US);
@@ -1255,7 +1268,13 @@ public class GalleryUtils {
                                         boolean invertPalette) {
         byte[] displayBytes = Utils.scaleBorderlessGbcImageToFullFrame(imageBytes);
         ImageCodec imageCodec = new ImageCodec(Utils.GB_CAMERA_IMAGE_WIDTH, Utils.getGbcImageHeight(displayBytes));//imageBytes.length/40 to get the height of the image
-        Bitmap image = imageCodec.decodeWithPalette(hashPalettes.get(paletteId).getPaletteColorsInt(), displayBytes, invertPalette);
+        // The palette can be missing (imported image, startup before the
+        // palettes finished loading): fall back to the built-in "bw" one
+        // instead of crashing the caller.
+        GbcPalette palette = hashPalettes.get(paletteId);
+        if (palette == null) palette = hashPalettes.get("bw");
+        if (palette == null) return null;
+        Bitmap image = imageCodec.decodeWithPalette(palette.getPaletteColorsInt(), displayBytes, invertPalette);
 
         return image;
     }
@@ -1358,6 +1377,18 @@ public class GalleryUtils {
         }
 
         return mergedBitmap;
+    }
+
+    /**
+     * Cache lookup that survives eviction: the shared memory cache drops
+     * entries under memory pressure (and onTrimMemory evicts everything),
+     * so editor actions must reload from the disk cache or database instead
+     * of crashing on a null bitmap. Still returns null when the image has
+     * no pixel data at all.
+     */
+    public static Bitmap getOrLoadBitmap(GbcImage gbcImage) {
+        Bitmap bitmap = Utils.imageBitmapCache.get(gbcImage.getHashCode());
+        return bitmap != null ? bitmap : loadBitmap(gbcImage);
     }
 
     /**

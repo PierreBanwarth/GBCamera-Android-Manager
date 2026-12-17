@@ -1203,7 +1203,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         public void onTaskComplete(Void result) {
 
                             for (int i : selectedImages) {
-                                Bitmap image = rotateBitmap(imageBitmapCache.get(filteredGbcImages.get(i).getHashCode()), filteredGbcImages.get(i));
+                                Bitmap source = GalleryUtils.getOrLoadBitmap(filteredGbcImages.get(i));
+                                if (source == null) continue;
+                                Bitmap image = rotateBitmap(source, filteredGbcImages.get(i));
                                 collageBitmapList.add(image);
                             }
                             try {
@@ -1400,7 +1402,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                             List<Bitmap> listBitmaps = new ArrayList<>();
 
                             for (int i : selectedImages) {
-                                Bitmap image = imageBitmapCache.get(filteredGbcImages.get(i).getHashCode());
+                                Bitmap image = GalleryUtils.getOrLoadBitmap(filteredGbcImages.get(i));
+                                if (image == null) continue;
                                 image = rotateBitmap(image, (filteredGbcImages.get(i)));
                                 listBitmaps.add(image);
 
