@@ -700,9 +700,19 @@ setInterval(loadSummary, 15000);
             f"<p>Showing the latest {len(events)} events.</p>"
             if events else ""
         )
+        # The ?name= filter works server-side; expose it in the page.
+        filter_form = (
+            "<form method='get' action='/admin/events' style='margin:.4rem 0 1rem'>"
+            f"<input type='text' name='name' value='{filter_hint}' placeholder='Filter by event name…' size='22'> "
+            "<button type='submit'>Filter</button> "
+            "</form>"
+        )
+        if filter_hint:
+            filter_form += "<p>Filtered on <code>" + filter_hint + "</code> — <a href='/admin/events'>clear</a></p>"
         return HTMLResponse(
             _PAGE
             + f"<h1>Events{(' — ' + filter_hint) if filter_hint else ''}</h1>"
+            + filter_form
             + shown_note
             + (f"<table><tr><th>Received</th><th>Install</th><th>App</th><th>Event</th><th>Payload</th></tr>{rows}</table>"
                if rows

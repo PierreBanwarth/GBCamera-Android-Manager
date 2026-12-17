@@ -342,6 +342,15 @@ def test_live_api_recent_events(client):
     assert "<details><summary>payload</summary>" in page.text
     assert escape('"pcb_version": 6') in page.text
 
+    # The name filter is exposed as a form and a clear link.
+    assert "<form method='get' action='/admin/events'" in page.text
+    filtered = client.get(
+        "/admin/events?name=reader_connected", auth=("admin", ADMIN_PASSWORD)
+    )
+    assert filtered.status_code == 200
+    assert "value='reader_connected'" in filtered.text
+    assert "<a href='/admin/events'>clear</a>" in filtered.text
+
 
 def test_live_stream_requires_auth(client):
     response = client.get("/admin/api/stream")
