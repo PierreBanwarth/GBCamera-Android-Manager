@@ -399,14 +399,14 @@ def test_admin_brute_force_is_throttled(tmp_path):
         assert response.status_code == 401
     response = client.get("/admin/", auth=("admin", "wrong"))
     assert response.status_code == 429
-    # Successful auth from the same IP is also locked out until the window
-    # resets; a different client still gets its own budget.
+    # The lockout throttles guessing but is not an account lockout: the
+    # correct password still works, so nobody can DoS the owner out of
+    # their own admin by spraying failures.
     response = client.get("/admin/", auth=("admin", ADMIN_PASSWORD))
-    assert response.status_code == 429
-    response = client.get(
-        "/admin/", auth=("admin", ADMIN_PASSWORD), headers={"CF-Connecting-IP": "203.0.113.9"}
-    )
     assert response.status_code == 200
+    # A different client gets its own budget either way.
+    response = client.get("/admin/", auth=("admin", "wrong"), headers={"CF-Connecting-IP": "203.0.113.9"})
+    assert response.status_code == 401
 
 
 def test_rate_limit_keys_on_forwarded_client_ip(tmp_path):
