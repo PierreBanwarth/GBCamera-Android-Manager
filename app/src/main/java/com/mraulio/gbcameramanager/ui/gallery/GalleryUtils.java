@@ -77,6 +77,7 @@ import android.widget.TextView;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
+import androidx.lifecycle.LifecycleOwner;
 import androidx.media3.common.util.UnstableApi;
 
 import com.google.android.material.button.MaterialButton;
@@ -92,6 +93,7 @@ import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.UnicodeExifInterface;
@@ -717,28 +719,40 @@ public class GalleryUtils {
             case IMPORT_DATE:
                 LoadingDialog loadingDialog = new LoadingDialog(context, "");
                 loadingDialog.showDialog();
-                Thread thread = new Thread(() -> {
+                AppTask<Void, Void, Void> reloadTask = new AppTask<Void, Void, Void>() {
+                    @Override
+                    protected Void doInBackground(Void... params) {
+                        ImageDao imageDao = db.imageDao();
 
-                    ImageDao imageDao = db.imageDao();
-
-                    gbcImagesList = Collections.synchronizedList(imageDao.getAll());
-                    if (sortDescending) {
-                        synchronized (gbcImagesList) {
-                            Collections.reverse(gbcImagesList);
+                        gbcImagesList = Collections.synchronizedList(imageDao.getAll());
+                        if (sortDescending) {
+                            synchronized (gbcImagesList) {
+                                Collections.reverse(gbcImagesList);
+                            }
                         }
+                        return null;
                     }
-                    if (galleryActivity != null) {
-                        galleryActivity.runOnUiThread(() -> {
-                            updateGridView();
-                            loadingDialog.dismissDialog();
 
-                        });
-                    } else {
+                    @Override
+                    protected void onPostExecute(Void result) {
+                        updateGridView();
                         loadingDialog.dismissDialog();
                     }
 
-                });
-                thread.start();
+                    @Override
+                    protected void onCancelled(Void result) {
+                        loadingDialog.dismissDialog();
+                    }
+
+                    @Override
+                    protected void onError(Throwable throwable) {
+                        loadingDialog.dismissDialog();
+                    }
+                };
+                if (galleryActivity instanceof LifecycleOwner) {
+                    reloadTask.bindToLifecycle((LifecycleOwner) galleryActivity);
+                }
+                reloadTask.execute();
 
                 break;
             case TITLE:
