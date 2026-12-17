@@ -602,13 +602,13 @@ def test_rate_limit_keys_on_forwarded_client_ip(tmp_path):
 
 
 def sample_photo_payload(mean, std, entropy=0.5, tiles_bright=10, tiles_dark=100,
-                         exposure_us=200000, palette="glmo"):
+                         exposure_us=200000, palette="glmo", torch=False):
     return {
         "source": "phone_camera",
         "mode": "photo",
         "exposure_us": exposure_us,
         "phone_exposure_us": 25000,
-        "torch": False,
+        "torch": torch,
         "gain_index": 18,
         "voltage_mv": 0,
         "contrast_level": 8,
@@ -709,6 +709,30 @@ def test_photo_analysis_page(client):
     assert '<a href="/admin/photos">Photos</a>' in page.text
     # Two photos is below the 5-photo threshold: no ratio estimate panel.
     assert "Sensor ratio estimates" not in page.text
+    # All photos are torch-off: no torch-split histograms.
+    assert "torch on vs off" not in page.text
+
+
+def test_photo_stats_split_by_torch(client):
+    post_photo_events(client, [
+        sample_photo_payload(mean=200, std=80, torch=True),
+        sample_photo_payload(mean=190, std=75, torch=True),
+        sample_photo_payload(mean=60, std=30, torch=False),
+        sample_photo_payload(mean=50, std=25, torch=False),
+    ])
+    data = client.get("/admin/api/photos", auth=("admin", ADMIN_PASSWORD)).json()
+    assert data["mean_by_torch"]["on"]["count"] == 2
+    assert data["mean_by_torch"]["off"]["count"] == 2
+    assert data["mean_by_torch"]["on"]["avg"] == 195.0
+    assert data["mean_by_torch"]["off"]["avg"] == 55.0
+    assert data["std_by_torch"]["on"]["avg"] == 77.5
+
+    page = client.get("/admin/photos", auth=("admin", ADMIN_PASSWORD))
+    assert page.status_code == 200
+    assert "Brightness (mean) — torch on vs off" in page.text
+    assert "Contrast (std) — torch on vs off" in page.text
+    assert "Torch on: 2 photos" in page.text
+    assert "Torch off: 2 photos" in page.text
 
 
 def test_sensor_ratio_panel_needs_model_and_five_photos(client):

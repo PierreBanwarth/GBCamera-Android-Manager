@@ -970,6 +970,8 @@ setInterval(loadSummary, 15000);
         the photo dashboard can show distributions, not one photo at a time."""
         events = storage.list_events(name="photo_captured", limit=max(1, min(limit, 1000)))
         means, stds, entropies, brights, darks = [], [], [], [], []
+        torch_means: dict[str, list] = {"on": [], "off": []}
+        torch_stds: dict[str, list] = {"on": [], "off": []}
         bands_sums, vals_sums = [], []
         sources, modes, palettes, contrasts, gains, exposures = {}, {}, {}, {}, {}, {}
         phone_exposures, torch_states = {}, {}
@@ -994,6 +996,12 @@ setInterval(loadSummary, 15000);
                 continue
             means.append(mean)
             stds.append(std)
+            # Torch-lit shots are a different population: a photo taken
+            # with the lamp on never reads like one taken in the dark.
+            if payload.get("torch") is not None:
+                torch_key = "on" if payload["torch"] else "off"
+                torch_means[torch_key].append(mean)
+                torch_stds[torch_key].append(std)
             if entropy is not None:
                 entropies.append(entropy)
             if image.get("tiles_bright") is not None:
@@ -1075,6 +1083,10 @@ setInterval(loadSummary, 15000);
             "sensor_ratios": sensor_ratios,
             "mean": stats(means, 16, 0, 255),
             "std": stats(stds, 16, 0, 255),
+            "mean_by_torch": {key: stats(values, 16, 0, 255)
+                              for key, values in torch_means.items()},
+            "std_by_torch": {key: stats(values, 16, 0, 255)
+                             for key, values in torch_stds.items()},
             "entropy": stats(entropies, 10, 0, 2),
             "tiles_bright": stats(brights, 14, 0, 224),
             "tiles_dark": stats(darks, 14, 0, 224),
@@ -1250,6 +1262,30 @@ setInterval(loadSummary, 15000);
             "Bright and dark tiles count the 16×14 areas that are fully "
             "clipped (max brightness / fully dark)."
         )
+        torch_mean = data["mean_by_torch"]
+        torch_std = data["std_by_torch"]
+        torch_split_panels = ""
+        if torch_mean["on"]["count"] and torch_mean["off"]["count"]:
+            def _torch_histogram(stat: dict, torch_key: str) -> str:
+                return (
+                    _svg_histogram(stat[torch_key]["hist"], "0", "255")
+                    + f"<p class='note'>Torch {torch_key}: {stat[torch_key]['count']} photo"
+                    f"{'s' if stat[torch_key]['count'] > 1 else ''}"
+                    f", avg {stat[torch_key]['avg']}, p50 {stat[torch_key]['p50']}</p>"
+                )
+
+            torch_split_panels = (
+                "<div class='panel'><h2>Brightness (mean) — torch on vs off</h2>"
+                + _torch_histogram(torch_mean, "on")
+                + _torch_histogram(torch_mean, "off")
+                + "<p class='note'>A torch-lit photo is a different population; "
+                  "these only appear once both lamp states have photos.</p>"
+                "</div>"
+                "<div class='panel'><h2>Contrast (std) — torch on vs off</h2>"
+                + _torch_histogram(torch_std, "on")
+                + _torch_histogram(torch_std, "off")
+                + "</div>"
+            )
         reasons = data["image_reasons"]
         without_note = (
             "<p class='note'>Photos without analysis — reasons: "
@@ -1285,6 +1321,7 @@ setInterval(loadSummary, 15000);
             + (f"<p class='note'>avg {std['avg']} · p50 {std['p50']} · p95 {std['p95']}</p>"
                if count else "")
             + "</div>"
+            + torch_split_panels
             + "<div class='panel'><h2>Entropy distribution</h2>"
             + _svg_histogram(entropy["hist"], "0.0", "2.0")
             + (f"<p class='note'>avg {entropy['avg']} · p50 {entropy['p50']} (detail richness)</p>"
