@@ -271,6 +271,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     static List<GbcImage> lastSeenImage = new ArrayList<>();
     static List<Bitmap> lastSeenBitmap = new ArrayList<>();
     private static int extractionGeneration;
+    /** Thrown by connect() when no compatible reader is attached at all:
+     * the diagnostics text and the connection chip already say so, so the
+     * caller must not toast about it on every attempt. */
+    static final class NoReaderException extends IllegalStateException {
+        NoReaderException(String message) {
+            super(message);
+        }
+    }
     boolean isPhotoSave = false;
     List saveTypes = new ArrayList();
     private int picNRecReportedLastImageNumber = 0;
@@ -2008,7 +2016,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             pendingUsbAction = PendingUsbAction.NONE;
             ui(() -> {
                 tv.append("\nError in CONNECT\n" + e);
-                Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
+                // No reader attached is not an error worth a toast: it
+                // shows on every auto-connect attempt and the diagnostics
+                // text plus the connection chip already cover it.
+                if (!(e instanceof NoReaderException)) {
+                    Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
+                }
             });
             return false;
         }
@@ -4706,7 +4719,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             } else {
                 ui(() -> tv.append("\n" + getString(R.string.usb_no_reader_none)));
             }
-            throw new IllegalStateException("No compatible GBFlash/GBxCart USB serial device found");
+            throw new NoReaderException("No compatible GBFlash/GBxCart USB serial device found");
         }
         List<UsbSerialDriver> candidates = CameraUsbDevices.findAllCandidates(availableDrivers);
         UsbSerialDriver driver = null;

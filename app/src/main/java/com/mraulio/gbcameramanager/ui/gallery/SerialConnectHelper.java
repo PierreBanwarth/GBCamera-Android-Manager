@@ -6,13 +6,12 @@ import android.content.Context;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbManager;
 import android.widget.TextView;
-import android.widget.Toast;
 
+import com.mraulio.gbcameramanager.R;
 import com.hoho.android.usbserial.driver.UsbSerialDriver;
 import com.hoho.android.usbserial.driver.UsbSerialPort;
 import com.hoho.android.usbserial.driver.UsbSerialProber;
 import com.hoho.android.usbserial.util.SerialInputOutputManager;
-import com.mraulio.gbcameramanager.R;
 
 import java.math.BigInteger;
 import java.util.List;
@@ -59,7 +58,11 @@ public final class SerialConnectHelper {
         UsbManager manager = (UsbManager) context.getSystemService(Context.USB_SERVICE);
         List<UsbSerialDriver> availableDrivers = UsbSerialProber.getDefaultProber().findAllDrivers(manager);
         if (availableDrivers.isEmpty()) {
-            Toast.makeText(context, R.string.gbx_firmware_identification_failed, Toast.LENGTH_SHORT).show();
+            // No toast: the caller already reports the failed action with
+            // its own message, and the diagnostics log carries the reason.
+            if (logView != null) {
+                logView.append("\n" + context.getString(R.string.usb_no_reader_none));
+            }
             return new OpenedPort(OpenedPort.NO_DRIVER, null, null, null);
         }
         // Open a connection to the first available driver.
@@ -75,8 +78,9 @@ public final class SerialConnectHelper {
             port.open(connection);
             port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
         } catch (Exception e) {
+            // No toast here either: the raw error goes to the diagnostics
+            // log and the caller reports the failed action itself.
             if (logView != null) logView.append(e.toString());
-            Toast.makeText(context, "Error in connect." + e.toString(), Toast.LENGTH_SHORT).show();
             try { if (port.isOpen()) port.close(); } catch (Exception ignored) {}
             try { connection.close(); } catch (Exception ignored) {}
             return new OpenedPort(OpenedPort.PORT_ERROR, null, null, null);
