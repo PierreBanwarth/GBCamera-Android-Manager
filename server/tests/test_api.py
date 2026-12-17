@@ -174,6 +174,12 @@ def test_export_events(client):
     assert events[0]["event_name"] == "reader_connected"
     assert json.loads(events[0]["payload"]) == {"pcb_version": 6}
 
+    # An absurd days value is rejected by validation, not a timedelta Overflow.
+    response = client.get(
+        "/admin/export/events?days=1000000000000", auth=("admin", ADMIN_PASSWORD)
+    )
+    assert response.status_code == 422
+
 
 def test_export_database(client):
     response = client.post(

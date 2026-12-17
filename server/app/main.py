@@ -7,7 +7,7 @@ import time
 from contextlib import asynccontextmanager
 from html import escape
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from starlette.background import BackgroundTask
 
@@ -765,7 +765,10 @@ setInterval(loadSummary, 15000);
     # ---- Data export (bulk retrieval for offline analysis) ---------------
 
     @app.get("/admin/export/events", dependencies=[Depends(require_admin)])
-    def admin_export_events(days: int | None = None):
+    def admin_export_events(
+        days: int | None = Query(default=None, ge=0, le=100000),
+    ):
+        # Bounded: an unbounded days value Overflowed timedelta into a 500.
         events = storage.export_events(since_days=days)
         return Response(
             content=json.dumps(events, ensure_ascii=False, indent=2),
