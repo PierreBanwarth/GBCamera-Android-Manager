@@ -454,6 +454,11 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         }
         List<File> fileListPage = fileList.subList(startIndex, endIndex);
 
+        // Every adapter owns a single-thread executor: shut the previous one
+        // down or each page flip / selection change leaks a parked thread.
+        if (imageAdapter != null) {
+            imageAdapter.shutdownThumbExecutor();
+        }
         imageAdapter = new ImageAdapter(fileListPage, fileList, selectedFilesIndex);
         recyclerView.setAdapter(imageAdapter);
     }
