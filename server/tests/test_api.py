@@ -641,10 +641,17 @@ def test_photo_stats_api(client):
         sample_photo_payload(mean=200, std=80, entropy=0.9, palette="bw"),
         sample_photo_payload(mean=160, std=60, entropy=0.6, palette="glmo"),
     ])
+    # A capture without a usable frame analysis (image_reason from the app).
+    no_image = sample_photo_payload(mean=100, std=40)
+    no_image["image_reason"] = "no_frame"
+    del no_image["image"]
+    post_photo_events(client, [no_image])
     response = client.get("/admin/api/photos")
     assert response.status_code == 401
     data = client.get("/admin/api/photos", auth=("admin", ADMIN_PASSWORD)).json()
     assert data["count"] == 3
+    assert data["without_image"] == 1
+    assert data["image_reasons"] == {"no_frame": 1}
     assert data["palettes"] == {"glmo": 2, "bw": 1}
     assert data["sources"] == {"phone_camera": 3}
     assert data["mean"]["avg"] == 153.33
@@ -661,6 +668,8 @@ def test_photo_stats_api(client):
 def test_photo_stats_api_empty(client):
     data = client.get("/admin/api/photos", auth=("admin", ADMIN_PASSWORD)).json()
     assert data["count"] == 0
+    assert data["without_image"] == 0
+    assert data["image_reasons"] == {}
     assert data["mean"] == {"count": 0, "avg": None, "p5": None, "p50": None,
                             "p95": None, "hist": []}
     assert data["bands_avg"] == []
@@ -677,6 +686,7 @@ def test_photo_analysis_page(client):
     assert page.status_code == 200
     assert "Photo analysis" in page.text
     assert "Photos analyzed</div>" in page.text
+    assert "Captured without analysis" in page.text
     assert "<svg" in page.text
     assert "Brightness distribution" in page.text
     assert "Average brightness by band" in page.text

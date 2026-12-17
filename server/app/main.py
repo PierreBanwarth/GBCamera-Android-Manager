@@ -968,6 +968,8 @@ setInterval(loadSummary, 15000);
         bands_sums, vals_sums = [], []
         sources, modes, palettes, contrasts, gains, exposures = {}, {}, {}, {}, {}, {}
         timestamps = []
+        without_image = 0
+        image_reasons = {}
         for event in events:
             try:
                 payload = json.loads(event["payload"])
@@ -976,6 +978,12 @@ setInterval(loadSummary, 15000);
                 continue
             mean, std, entropy = image.get("mean"), image.get("std"), image.get("entropy")
             if mean is None or std is None:
+                # photo_captured without a usable frame analysis (no frame
+                # received, wrong frame size, or pre-analysis app version).
+                without_image += 1
+                reason = payload.get("image_reason") or image.get("reason")
+                if reason:
+                    image_reasons[str(reason)] = image_reasons.get(str(reason), 0) + 1
                 continue
             means.append(mean)
             stds.append(std)
@@ -1029,6 +1037,8 @@ setInterval(loadSummary, 15000);
         photo_count = len(means)
         return {
             "count": photo_count,
+            "without_image": without_image,
+            "image_reasons": image_reasons,
             "first": min(timestamps) if timestamps else None,
             "last": max(timestamps) if timestamps else None,
             "sources": sources,
@@ -1166,18 +1176,29 @@ setInterval(loadSummary, 15000);
             "Bright and dark tiles count the 16×14 areas that are fully "
             "clipped (max brightness / fully dark)."
         )
+        reasons = data["image_reasons"]
+        without_note = (
+            "<p class='note'>Photos without analysis — reasons: "
+            + ", ".join(
+                f"{escape(reason)} ×{times}"
+                for reason, times in sorted(reasons.items(), key=lambda kv: -kv[1])
+            )
+            + ".</p>"
+        ) if reasons else ""
         return HTMLResponse(
             _PAGE
             + "<h1>Photo analysis</h1>"
             + summary
             + "<div class='pcards'>"
             + stat_card(count, "Photos analyzed")
+            + stat_card(data["without_image"], "Captured without analysis")
             + stat_card(mean.get("avg"), "Mean brightness (0–255)")
             + stat_card(std.get("avg"), "Contrast — std (0–255)")
             + stat_card(entropy.get("avg"), "Entropy (0–2)")
             + stat_card(data["tiles_bright"].get("avg"), "Bright tiles avg (of 224)")
             + stat_card(data["tiles_dark"].get("avg"), "Dark tiles avg (of 224)")
             + "</div>"
+            + without_note
             + "<div class='pgrid'>"
             + "<div class='panel'><h2>Brightness distribution (mean)</h2>"
             + _svg_histogram(mean["hist"], "0", "255")
