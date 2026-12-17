@@ -3,7 +3,8 @@ package com.mraulio.gbcameramanager.diagnostics;
 import java.util.List;
 
 public final class DiagnosticReport {
-    public final int report_version = 6;
+    /** 7: added camera_capabilities (per-lens sensor exposure bounds). */
+    public final int report_version = 7;
     public String generated_at;
     /** Telemetry install ID linking this report to the events side; null when telemetry is off. */
     public String install_id;
