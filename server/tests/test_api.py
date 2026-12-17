@@ -72,6 +72,21 @@ def test_report_roundtrip_via_admin(client):
     assert json.loads(download.text)["report_version"] == 6
 
 
+def test_corrupted_report_file_is_shown_not_500(client, tmp_path):
+    response = client.post("/api/v1/reports", json=sample_report(), headers=auth_headers())
+    assert response.status_code == 201
+    report_id = response.json()["id"]
+
+    # Truncate the stored JSON file on disk, then load the view page.
+    reports_dir = tmp_path / "data" / "reports"
+    for report_file in reports_dir.glob("*.json"):
+        report_file.write_text('{"report_version": 6, "and', encoding="utf-8")
+    view = client.get(f"/admin/reports/{report_id}", auth=("admin", ADMIN_PASSWORD))
+    assert view.status_code == 200
+    assert "not valid JSON" in view.text
+    assert escape('{"report_version": 6, "and') in view.text
+
+
 def test_report_validation(client):
     response = client.post(
         "/api/v1/reports", data="not json", headers=auth_headers()

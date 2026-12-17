@@ -640,12 +640,23 @@ setInterval(loadSummary, 15000);
             raise HTTPException(status_code=404, detail="Report not found.")
         with open(file_path, encoding="utf-8") as handle:
             report_json = handle.read()
-        pretty = json.dumps(json.loads(report_json), ensure_ascii=False, indent=2)
+        try:
+            pretty = json.dumps(json.loads(report_json), ensure_ascii=False, indent=2)
+            body = f"<pre>{escape(pretty)}</pre>"
+        except json.JSONDecodeError:
+            # A truncated or corrupted report file must not 500 the admin:
+            # show the raw content with a warning instead.
+            body = (
+                "<p><strong>Warning: this report file is not valid JSON "
+                "(possibly truncated); showing the raw content.</strong></p>"
+                f"<pre>{escape(report_json)}</pre>"
+            )
         return HTMLResponse(
             _PAGE
             + f"<h1>Report #{report_id}</h1>"
             + f"<p><a href='/admin/reports/{report_id}/download'>Download raw JSON</a></p>"
-            + f"<pre>{escape(pretty)}</pre></body></html>"
+            + body
+            + "</body></html>"
         )
 
     @app.get("/admin/reports/{report_id}/download", dependencies=[Depends(require_admin)])
