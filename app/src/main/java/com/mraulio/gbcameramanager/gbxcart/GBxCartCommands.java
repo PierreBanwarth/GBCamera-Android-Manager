@@ -1979,6 +1979,9 @@ public class GBxCartCommands {
         }
     }
 
+    /** Last time the purge log line was emitted, for the one-per-second throttle. */
+    private static long lastPurgeLogMs;
+
     private static void purgeInput(SerialLink port) {
         try {
             if (port instanceof SimulatedReader) {
@@ -1992,7 +1995,14 @@ public class GBxCartCommands {
                 port.purgeHwBuffers(true, false);
                 return;
             }
-            diagnostic(Log.DEBUG, "USB", "Purging pending input bytes", null);
+            // The real capture loop also purges several times per frame; on
+            // devices with debug logging enabled that floods the log buffer
+            // and pushes out the useful lines, so the message is throttled.
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - lastPurgeLogMs >= 1000) {
+                lastPurgeLogMs = now;
+                diagnostic(Log.DEBUG, "USB", "Purging pending input bytes", null);
+            }
             DeviceSession session = deviceSessionForPort(port);
             if (session != null && session.ackState.isEnabled()) {
                 recoverGbxRwAckTransport(port);
