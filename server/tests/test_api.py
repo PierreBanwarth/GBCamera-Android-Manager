@@ -384,6 +384,31 @@ def test_non_ascii_admin_password_is_rejected_not_500(client):
     assert response.status_code == 401
 
 
+def test_admin_brute_force_is_throttled(tmp_path):
+    # Failed admin authentications are counted per real client IP; past the
+    # hourly budget the endpoint answers 429 instead of 401 forever.
+    config = Config(
+        ingest_token=TOKEN,
+        admin_password=ADMIN_PASSWORD,
+        data_dir=str(tmp_path / "data"),
+        rate_limit_per_hour=3,
+    )
+    client = TestClient(create_app(config))
+    for _ in range(3):
+        response = client.get("/admin/", auth=("admin", "wrong"))
+        assert response.status_code == 401
+    response = client.get("/admin/", auth=("admin", "wrong"))
+    assert response.status_code == 429
+    # Successful auth from the same IP is also locked out until the window
+    # resets; a different client still gets its own budget.
+    response = client.get("/admin/", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 429
+    response = client.get(
+        "/admin/", auth=("admin", ADMIN_PASSWORD), headers={"CF-Connecting-IP": "203.0.113.9"}
+    )
+    assert response.status_code == 200
+
+
 def test_rate_limit_keys_on_forwarded_client_ip(tmp_path):
     # Behind the Cloudflare tunnel every direct connection comes from
     # 127.0.0.1; the limiter must key on CF-Connecting-IP so each real

@@ -24,6 +24,10 @@ def create_app(config: Config | None = None) -> FastAPI:
         )
     storage = Storage(config.data_dir)
     limiter = FixedWindowLimiter(config.rate_limit_per_hour)
+    # Counts failed admin authentications only; browsing admin pages once
+    # logged in never touches it. Same budget as ingestion, keyed by the
+    # real client IP, so password guessing gets 429s.
+    admin_auth_limiter = FixedWindowLimiter(config.rate_limit_per_hour)
 
     # ---- Live stream broker (SSE) ------------------------------------------
     # Subscribers are the asyncio queues of open /admin/api/stream responses.
@@ -117,21 +121,32 @@ def create_app(config: Config | None = None) -> FastAPI:
     def require_admin(request: Request) -> None:
         if not config.admin_password:
             raise HTTPException(status_code=503, detail="Admin disabled: no admin password set.")
+
+        def unauthorized() -> HTTPException:
+            allowed, retry_after = admin_auth_limiter.check("admin:" + client_ip(request))
+            if not allowed:
+                return HTTPException(
+                    status_code=429,
+                    detail="Too many admin authentication failures.",
+                    headers={"Retry-After": str(retry_after)},
+                )
+            return _admin_unauthorized()
+
         header = request.headers.get("authorization", "")
         if not header.startswith("Basic "):
-            raise _admin_unauthorized()
+            raise unauthorized()
         import base64
 
         try:
             decoded = base64.b64decode(header[len("Basic "):].strip()).decode("utf-8")
             _, _, password = decoded.partition(":")
         except Exception:
-            raise _admin_unauthorized()
+            raise unauthorized()
         if not hmac.compare_digest(
             password.encode("utf-8", "surrogatepass"),
             config.admin_password.encode("utf-8", "surrogatepass"),
         ):
-            raise _admin_unauthorized()
+            raise unauthorized()
 
     def _admin_unauthorized() -> HTTPException:
         return HTTPException(
