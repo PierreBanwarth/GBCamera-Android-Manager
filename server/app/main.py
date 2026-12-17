@@ -107,6 +107,16 @@ def create_app(config: Config | None = None) -> FastAPI:
             header.encode("utf-8", "surrogatepass"),
             expected.encode("utf-8", "surrogatepass"),
         ):
+            # Mirror the admin Basic-auth throttling: without this, bearer
+            # token guessing is unthrottled because the 401 aborts the
+            # request before the per-IP ingest limiter runs.
+            allowed, retry_after = admin_auth_limiter.check("token:" + client_ip(request))
+            if not allowed:
+                raise HTTPException(
+                    status_code=429,
+                    detail="Too many ingest authentication failures.",
+                    headers={"Retry-After": str(retry_after)},
+                )
             raise HTTPException(status_code=401, detail="Invalid or missing bearer token.")
 
     def rate_limit(request: Request) -> None:
