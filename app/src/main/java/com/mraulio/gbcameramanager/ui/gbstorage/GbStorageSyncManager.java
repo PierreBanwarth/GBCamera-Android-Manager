@@ -34,6 +34,7 @@ import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.ImageData;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryUtils;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.utils.DiskCache;
@@ -42,6 +43,7 @@ import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -339,7 +341,16 @@ public final class GbStorageSyncManager {
 
     public static void testConnection(Context context, String serverAddress, String apiKey, ConnectionResultCallback callback) {
         if (TextUtils.isEmpty(serverAddress) || TextUtils.isEmpty(apiKey)) {
-            MAIN.post(() -> callback.onResult(new ConnectionResult(false, context.getString(R.string.gbstorage_test_failed) + "\nMissing server address or API key.")));
+            MAIN.post(() -> {
+                // Telemetry: connection test rejected before sending a request
+                JSONObject testPayload = new JSONObject();
+                try {
+                    testPayload.put("success", false);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gbstorage_connection_tested", testPayload);
+                callback.onResult(new ConnectionResult(false, context.getString(R.string.gbstorage_test_failed) + "\nMissing server address or API key."));
+            });
             return;
         }
 
@@ -349,9 +360,28 @@ public final class GbStorageSyncManager {
                 String details = result.responseCode >= 200 && result.responseCode < 300
                         ? context.getString(R.string.gbstorage_test_ok)
                         : context.getString(R.string.gbstorage_test_failed) + "\n" + (TextUtils.isEmpty(result.responseBody) ? ("HTTP " + result.responseCode) : result.responseBody);
-                MAIN.post(() -> callback.onResult(new ConnectionResult(result.responseCode >= 200 && result.responseCode < 300, details)));
+                MAIN.post(() -> {
+                    boolean success = result.responseCode >= 200 && result.responseCode < 300;
+                    // Telemetry: connection test finished
+                    JSONObject testPayload = new JSONObject();
+                    try {
+                        testPayload.put("success", success);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("gbstorage_connection_tested", testPayload);
+                    callback.onResult(new ConnectionResult(success, details));
+                });
             } catch (Exception exception) {
-                MAIN.post(() -> callback.onResult(new ConnectionResult(false, context.getString(R.string.gbstorage_test_failed) + "\n" + (exception.getMessage() == null ? exception.toString() : exception.getMessage()))));
+                MAIN.post(() -> {
+                    // Telemetry: connection test failed with an exception
+                    JSONObject testPayload = new JSONObject();
+                    try {
+                        testPayload.put("success", false);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("gbstorage_connection_tested", testPayload);
+                    callback.onResult(new ConnectionResult(false, context.getString(R.string.gbstorage_test_failed) + "\n" + (exception.getMessage() == null ? exception.toString() : exception.getMessage())));
+                });
             }
         });
     }
@@ -1012,12 +1042,34 @@ public final class GbStorageSyncManager {
                 int finalSkippedTotal = skippedTotal;
                 MAIN.post(() -> {
                     progressDialog.dismiss();
+                    // Telemetry: gbstorage sync upload finished successfully
+                    JSONObject syncPayload = new JSONObject();
+                    try {
+                        syncPayload.put("total", total);
+                        syncPayload.put("imported", finalImportedTotal);
+                        syncPayload.put("skipped_duplicates", finalSkippedTotal);
+                        syncPayload.put("duplicate_mode", duplicateMode);
+                        syncPayload.put("timestamp_source", timestampSource);
+                        syncPayload.put("success", true);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("gbstorage_sync_completed", syncPayload);
                     refreshGallerySyncIndicators();
                     showMessage(activity, activity.getString(R.string.gbstorage_sync_complete) + "\nImported: " + finalImportedTotal + "\nSkipped: " + finalSkippedTotal);
                 });
             } catch (Exception exception) {
                 MAIN.post(() -> {
                     progressDialog.dismiss();
+                    // Telemetry: gbstorage sync upload failed
+                    JSONObject syncPayload = new JSONObject();
+                    try {
+                        syncPayload.put("total", selectedImages.size());
+                        syncPayload.put("duplicate_mode", duplicateMode);
+                        syncPayload.put("timestamp_source", timestampSource);
+                        syncPayload.put("success", false);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("gbstorage_sync_completed", syncPayload);
                     showMessage(activity, activity.getString(R.string.gbstorage_sync_failed) + "\n" + exception.getMessage());
                 });
             }

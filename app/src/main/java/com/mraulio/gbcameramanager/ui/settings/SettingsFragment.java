@@ -52,6 +52,9 @@ import com.mraulio.gbcameramanager.utils.AppFileLogger;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 
+import org.json.JSONException;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
@@ -121,6 +124,7 @@ public class SettingsFragment extends Fragment {
             StaticValues.exportPng = exportPng;
             editor.putBoolean("export_as_png", exportPng);
             editor.apply();
+            recordSettingChanged("export_as_png", exportPng);
             spinnerExport.setEnabled(exportPng);
         });
         CheckBox cbPrint = view.findViewById(R.id.cbPrint);
@@ -194,6 +198,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.exportMetadata = false;
                 }
                 editor.apply();
+                recordSettingChanged("export_metadata", isChecked);
             }
         });
         cbPrint.setChecked(StaticValues.printingEnabled);
@@ -208,6 +213,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.printingEnabled = false;
                 }
                 editor.apply();
+                recordSettingChanged("print_enabled", isChecked);
             }
         });
 
@@ -223,6 +229,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.showPaperizeButton = false;
                 }
                 editor.apply();
+                recordSettingChanged("show_paperize_button", isChecked);
             }
         });
         cbSquare.setChecked(exportSquare);
@@ -237,6 +244,7 @@ public class SettingsFragment extends Fragment {
                     exportSquare = false;
                 }
                 editor.apply();
+                recordSettingChanged("export_square", isChecked);
             }
         });
 
@@ -254,6 +262,7 @@ public class SettingsFragment extends Fragment {
                     editor.putBoolean("magic_check", false);
                 }
                 editor.apply();
+                recordSettingChanged("magic_check", isChecked);
             }
         });
 
@@ -269,6 +278,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.showExtraGallery = false;
                 }
                 editor.apply();
+                recordSettingChanged("show_extra_gallery", isChecked);
                 ((MainActivity) requireActivity()).updateNavigationView(R.id.nav_extra_gallery, StaticValues.showExtraGallery);
             }
         });
@@ -285,6 +295,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.showGbStorage = false;
                 }
                 editor.apply();
+                recordSettingChanged("show_gbstorage", isChecked);
                 ((MainActivity) requireActivity()).updateNavigationView(R.id.nav_gbstorage, StaticValues.showGbStorage);
             }
         });
@@ -321,6 +332,7 @@ public class SettingsFragment extends Fragment {
                 StaticValues.exportSize = sizesInteger.get(position);
                 editor.putInt("export_size", sizesInteger.get(position));
                 editor.apply();
+                recordSettingChanged("export_size", sizesInteger.get(position));
             }
 
             @Override
@@ -359,6 +371,7 @@ public class SettingsFragment extends Fragment {
                     GalleryFragment.currentPage = 0;
                     editor.putInt("current_page", 0);
                     editor.apply();
+                    recordSettingChanged("images_per_page", sizesIntegerImages.get(position));
                 } else {
                     userSelectPage = true; // Because the spinner executes an item selection on startup
                 }
@@ -433,6 +446,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.dateLocale = locales.get(position);
                     editor.putString("date_locale", locales.get(position));
                     editor.apply();
+                    recordSettingChanged("date_locale", locales.get(position));
                 } else {
                     userSelectLocale = true; // Because the spinner executes an item selection on startup
                 }
@@ -469,6 +483,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.showRotationButton = false;
                 }
                 editor.apply();
+                recordSettingChanged("rotation_button", isChecked);
             }
         });
 
@@ -484,6 +499,7 @@ public class SettingsFragment extends Fragment {
                     StaticValues.alwaysDefaultFrame = false;
                 }
                 editor.apply();
+                recordSettingChanged("always_default_frame", isChecked);
             }
         });
 
@@ -493,6 +509,7 @@ public class SettingsFragment extends Fragment {
                 editor.putBoolean("sort_palettes_by_usage", cbSortPalettes.isChecked());
                 StaticValues.sortPalettesByUsage = cbSortPalettes.isChecked();
                 editor.apply();
+                recordSettingChanged("sort_palettes_by_usage", cbSortPalettes.isChecked());
                 sortPalettes();
             }
         });
@@ -501,12 +518,27 @@ public class SettingsFragment extends Fragment {
             @Override
             public void onClick(View view) {
                 backupDatabase(getContext());
+                // Telemetry: db backup export flow ran to completion
+                JSONObject backupPayload = new JSONObject();
+                try {
+                    backupPayload.put("success", true);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("db_backup_exported", backupPayload);
             }
         });
         btnRestoreDB.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
-                if (!showDbBackups(getContext(), getActivity())) {
+                boolean backupsShown = showDbBackups(getContext(), getActivity());
+                // Telemetry: restore flow result (restorable backups found and shown)
+                JSONObject restorePayload = new JSONObject();
+                try {
+                    restorePayload.put("success", backupsShown);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("db_backup_restored", restorePayload);
+                if (!backupsShown) {
                     backupTreePickerLauncher.launch(null);
                 }
             }
@@ -523,13 +555,24 @@ public class SettingsFragment extends Fragment {
             @Override
             public void onClick(View v) {
                 clearExportTreeUri(requireContext());
+                // Telemetry: export folder reset to default
+                JSONObject folderPayload = new JSONObject();
+                try {
+                    folderPayload.put("action", "reset");
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("export_folder_changed", folderPayload);
                 tvExportLocationValue.setText(getExportLocationSummary(requireContext()));
             }
         });
         btnConfigureSambaSync.setOnClickListener(v -> showSambaSyncDialog());
 
         Button btnShareAppLogs = view.findViewById(R.id.btnShareAppLogs);
-        btnShareAppLogs.setOnClickListener(v -> shareAppLogs());
+        btnShareAppLogs.setOnClickListener(v -> {
+            // Telemetry: user requested sharing the app logs
+            Telemetry.record("app_logs_shared", new JSONObject());
+            shareAppLogs();
+        });
 
         CheckBox telemetryToggle = view.findViewById(R.id.cbTelemetry);
         TextView telemetryStatus = view.findViewById(R.id.tvTelemetryStatus);
@@ -545,6 +588,17 @@ public class SettingsFragment extends Fragment {
         updateTelemetryStatus(telemetryStatus);
 
         return view;
+    }
+
+    // Telemetry: whitelist-only setting change reporting
+    private void recordSettingChanged(String key, Object value) {
+        JSONObject payload = new JSONObject();
+        try {
+            payload.put("key", key);
+            payload.put("value", value);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("setting_changed", payload);
     }
 
     private void updateTelemetryStatus(TextView status) {
@@ -656,6 +710,7 @@ public class SettingsFragment extends Fragment {
     private void changeLanguage(String languageCode) {
         editor.putString("language", languageCode);
         editor.commit();
+        recordSettingChanged("language", languageCode);
         restartApplication(getContext());
     }
 
@@ -676,6 +731,13 @@ public class SettingsFragment extends Fragment {
         }
 
         persistExportTreeUri(requireContext(), treeUri);
+        // Telemetry: export folder chosen by the user
+        JSONObject folderPayload = new JSONObject();
+        try {
+            folderPayload.put("action", "chosen");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("export_folder_changed", folderPayload);
         View root = getView();
         if (root != null) {
             TextView tvExportLocationValue = root.findViewById(R.id.tvExportLocationValue);

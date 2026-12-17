@@ -36,10 +36,14 @@ import androidx.media3.common.util.UnstableApi;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.importFile.newpalette.SimpleItemTouchHelperCallback;
 import com.mraulio.gbcameramanager.utils.FourThumbSeekBar;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -272,6 +276,15 @@ public class RgbUtils {
 
             try {
                 int savedCount = saveComposeResults(context, pendingOutputs[0], extraGallery, MODE_AVERAGE_RGB.equals(mode));
+                JSONObject rgbSavedPayload = new JSONObject();
+                try {
+                    rgbSavedPayload.put("mode", mode);
+                    rgbSavedPayload.put("source", extraGallery ? "extra" : "gallery");
+                    rgbSavedPayload.put("count", sourceBitmaps.size());
+                    rgbSavedPayload.put("saved_count", savedCount);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("rgb_composition_saved", rgbSavedPayload);
                 Toast.makeText(context, context.getString(R.string.rgb_saved_count, savedCount), Toast.LENGTH_LONG).show();
                 if (listener != null) {
                     listener.onButtonRgbSaved();
@@ -546,6 +559,14 @@ public class RgbUtils {
                         bitmap = makeSquareImage(bitmap);
                     }
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+                    JSONObject rgbPayload = new JSONObject();
+                    try {
+                        rgbPayload.put("mode", "rgb");
+                        rgbPayload.put("source", extraGallery ? "extra" : "gallery");
+                        rgbPayload.put("count", rgbnBitmaps.size());
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("rgb_composition_saved", rgbPayload);
                     Toast toast = Toast.makeText(context, context.getString(R.string.toast_saved) + " RGB", Toast.LENGTH_LONG);
                     toast.show();
                     mediaScanner(file, context);

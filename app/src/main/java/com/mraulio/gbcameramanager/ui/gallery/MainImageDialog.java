@@ -67,6 +67,7 @@ import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.frames.FramesFragment;
 import com.mraulio.gbcameramanager.ui.palettes.CustomGridViewAdapterPalette;
 import com.mraulio.gbcameramanager.ui.palettes.PaletteCarouselView;
@@ -74,6 +75,9 @@ import com.mraulio.gbcameramanager.ui.usbserial.PrintOverArduino;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -203,6 +207,14 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     }
 
     public void showImageDialog() {
+        int editorSelectionCount = selectedImages == null ? 0 : selectedImages.size();
+        JSONObject editorOpenPayload = new JSONObject();
+        try {
+            editorOpenPayload.put("multi_edit", editorSelectionCount > 1);
+            editorOpenPayload.put("selection_count", editorSelectionCount);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("gallery_editor_opened", editorOpenPayload);
         if (!selectionMode[0]) {
             keepFrame = false;
             //Obtain selected image
@@ -337,6 +349,14 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 @Override
                 public void onClick(View v) {
 
+                    JSONObject invertPayload = new JSONObject();
+                    try {
+                        invertPayload.put("checked", cbInvert.isChecked());
+                        invertPayload.put("target", keepFrame ? "frame" : "image");
+                        invertPayload.put("multi", false);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("invert_toggled", invertPayload);
                     if (!keepFrame) {
                         gbcImage.setInvertPalette(cbInvert.isChecked());
                     } else
@@ -374,6 +394,12 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                             cbInvert.setChecked(true);
                         } else cbInvert.setChecked(false);
                     }
+                    JSONObject lockPayload = new JSONObject();
+                    try {
+                        lockPayload.put("locked", keepFrame);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("lock_frame_toggled", lockPayload);
                     try {
                         gbcImage.setLockFrame(keepFrame);
                         Bitmap bitmap = frameChange(gbcImage, gbcImage.getFrameId(), gbcImage.isInvertPalette(), gbcImage.isInvertFramePalette(), keepFrame, true);
@@ -425,6 +451,13 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         rotation--;
                     } else rotation = 3;
                     gbcImage.setRotation(rotation);
+                    JSONObject rotatePayload = new JSONObject();
+                    try {
+                        rotatePayload.put("rotation", gbcImage.getRotation());
+                        rotatePayload.put("multi", false);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("photo_rotated", rotatePayload);
                     bitmap = rotateBitmap(bitmap, gbcImage);
                     imageView.setImageBitmap(Bitmap.createScaledBitmap(bitmap, bitmap.getWidth() * 6, bitmap.getHeight() * 6, false));
                     new UpdateImageAsyncTask(gbcImage).execute();
@@ -483,6 +516,16 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                             gbcImage.addTag(FILTER_FAVOURITE);
                             imageView.setBackgroundColor(context.getColor(R.color.favorite));
                         }
+
+                        // Telemetry: favorite state after the double tap
+                        String favoriteState = gbcImage.getTags().contains(FILTER_SUPER_FAVOURITE) ? "superfavorite"
+                                : gbcImage.getTags().contains(FILTER_FAVOURITE) ? "favorite" : "none";
+                        JSONObject favoritePayload = new JSONObject();
+                        try {
+                            favoritePayload.put("new_state", favoriteState);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("photo_favorite_changed", favoritePayload);
 
                         retrieveTags(gbcImagesList);
                         clickCount = 0;
@@ -583,6 +626,13 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         if (currentlyShowingFrames[0].get(selectedFrameIndex) != null) {
                             frameId = currentlyShowingFrames[0].get(selectedFrameIndex).getFrameId();
                         }
+                        JSONObject framePayload = new JSONObject();
+                        try {
+                            framePayload.put("frame_id", frameId == null ? null : frameId.length() > 60 ? frameId.substring(0, 60) : frameId);
+                            framePayload.put("multi", false);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("frame_applied", framePayload);
                         Bitmap bitmap = frameChange(gbcImage, frameId, gbcImage.isInvertPalette(), gbcImage.isInvertFramePalette(), keepFrame, true);
                         Utils.imageBitmapCache.put(gbcImage.getHashCode(), bitmap);
                         bitmap = rotateBitmap(bitmap, gbcImage);
@@ -633,6 +683,16 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         adapterPalette.setLastSelectedFramePosition(palettePosition);
 
                     }
+                    // Telemetry: palette applied to the image or its frame
+                    String appliedPaletteId = Utils.sortedPalettes.get(palettePosition).getPaletteId();
+                    JSONObject palettePayload = new JSONObject();
+                    try {
+                        palettePayload.put("palette_id", appliedPaletteId == null ? null : appliedPaletteId.length() > 60 ? appliedPaletteId.substring(0, 60) : appliedPaletteId);
+                        palettePayload.put("target", keepFrame ? "frame" : "image");
+                        palettePayload.put("multi", false);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("palette_applied", palettePayload);
                     try {
                         Bitmap bitmap = frameChange(gbcImage, gbcImage.getFrameId(), gbcImage.isInvertPalette(), gbcImage.isInvertFramePalette(), keepFrame, true);
 
@@ -715,10 +775,26 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                             }
                             imageByteList.add(Utils.encodeImage(image, "bw"));
                             printOverArduino.sendThreadDelay(connection, driver.getDevice(), tvResponseBytes, imageByteList);
+                            JSONObject printPayload = new JSONObject();
+                            try {
+                                printPayload.put("count", 1);
+                                printPayload.put("source", "editor");
+                                printPayload.put("success", true);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("photo_printed", printPayload);
                         } catch (Exception e) {
                             tv.append(e.toString());
                             Toast toast = Toast.makeText(context, context.getString(R.string.error_print_image) + e.toString(), Toast.LENGTH_LONG);
                             toast.show();
+                            JSONObject printFailPayload = new JSONObject();
+                            try {
+                                printFailPayload.put("count", 1);
+                                printFailPayload.put("source", "editor");
+                                printFailPayload.put("success", false);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("photo_printed", printFailPayload);
                         }
                     } catch (Exception e) {
                         e.printStackTrace();
@@ -859,10 +935,26 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
 
                                     }
                                     printOverArduino.sendThreadDelay(connection, driver.getDevice(), tvResponseBytes, imageByteList);
+                                    JSONObject multiPrintPayload = new JSONObject();
+                                    try {
+                                        multiPrintPayload.put("count", selectedGbcImages.size());
+                                        multiPrintPayload.put("source", "editor");
+                                        multiPrintPayload.put("success", true);
+                                    } catch (JSONException ignored) {
+                                    }
+                                    Telemetry.record("photo_printed", multiPrintPayload);
                                 } catch (Exception e) {
                                     tv.append(e.toString());
                                     Toast toast = Toast.makeText(context, context.getString(R.string.error_print_image) + e.toString(), Toast.LENGTH_LONG);
                                     toast.show();
+                                    JSONObject multiPrintFailPayload = new JSONObject();
+                                    try {
+                                        multiPrintFailPayload.put("count", selectedGbcImages.size());
+                                        multiPrintFailPayload.put("source", "editor");
+                                        multiPrintFailPayload.put("success", false);
+                                    } catch (JSONException ignored) {
+                                    }
+                                    Telemetry.record("photo_printed", multiPrintFailPayload);
                                 }
 
                             } catch (Exception e) {
@@ -973,6 +1065,13 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                 gbcImage.setRotation(rotation);
                                 new UpdateImageAsyncTask(gbcImage).execute();
                             }
+                            JSONObject multiRotatePayload = new JSONObject();
+                            try {
+                                multiRotatePayload.put("rotation", rotation);
+                                multiRotatePayload.put("multi", true);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("photo_rotated", multiRotatePayload);
                             Bitmap showing = Utils.imageBitmapCache.get(filteredGbcImages.get(globalImageIndex[0]).getHashCode());
                             showing = rotateBitmap(showing, filteredGbcImages.get(globalImageIndex[0]));
                             imageView.setImageBitmap(Bitmap.createScaledBitmap(showing, showing.getWidth() * 6, showing.getHeight() * 6, false));
@@ -999,6 +1098,14 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     cbInvert.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
+                            JSONObject multiInvertPayload = new JSONObject();
+                            try {
+                                multiInvertPayload.put("checked", cbInvert.isChecked());
+                                multiInvertPayload.put("target", keepFrame ? "frame" : "image");
+                                multiInvertPayload.put("multi", true);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("invert_toggled", multiInvertPayload);
                             for (int i : selectedImages) {
                                 GbcImage gbcImage = filteredGbcImages.get(i);
                                 if (!keepFrame) {
@@ -1135,6 +1242,12 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                     cbInvert.setChecked(true);
                                 } else cbInvert.setChecked(false);
                             }
+                            JSONObject multiLockPayload = new JSONObject();
+                            try {
+                                multiLockPayload.put("locked", keepFrame);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("lock_frame_toggled", multiLockPayload);
                             for (int i : selectedImages) {
                                 GbcImage gbcImage = filteredGbcImages.get(i);
                                 //In case in the multiselect there are bigger images than standard
@@ -1161,6 +1274,17 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         @Override
                         public void onItemClick(AdapterView<?> parent, View view, int selectedFrameIndex, long id) {
                             //Action when clicking a frame inside the Dialog
+
+                            // Telemetry: frame applied to every selected image
+                            GbcFrame pickedFrame = currentlyShowingFrames[0].get(selectedFrameIndex);
+                            String appliedFrameId = pickedFrame == null ? null : pickedFrame.getFrameId();
+                            JSONObject multiFramePayload = new JSONObject();
+                            try {
+                                multiFramePayload.put("frame_id", appliedFrameId == null ? null : appliedFrameId.length() > 60 ? appliedFrameId.substring(0, 60) : appliedFrameId);
+                                multiFramePayload.put("multi", true);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("frame_applied", multiFramePayload);
 
                             try {
                                 for (int i : selectedImages) {
@@ -1219,6 +1343,16 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                 filteredGbcImages.get(globalImageIndex[0]).setFramePaletteId(Utils.sortedPalettes.get(palettePosition).getPaletteId());
                                 adapterPalette.setLastSelectedFramePosition(palettePosition);
                             }
+                            // Telemetry: palette applied to every selected image
+                            String multiPaletteId = Utils.sortedPalettes.get(palettePosition).getPaletteId();
+                            JSONObject multiPalettePayload = new JSONObject();
+                            try {
+                                multiPalettePayload.put("palette_id", multiPaletteId == null ? null : multiPaletteId.length() > 60 ? multiPaletteId.substring(0, 60) : multiPaletteId);
+                                multiPalettePayload.put("target", keepFrame ? "frame" : "image");
+                                multiPalettePayload.put("multi", true);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("palette_applied", multiPalettePayload);
                             boolean showingImageIsLockFrame = filteredGbcImages.get(globalImageIndex[0]).isLockFrame();
                             boolean showingImageIsInvertedImage = filteredGbcImages.get(globalImageIndex[0]).isInvertPalette();
                             boolean showingImageIsInvertedFrame = filteredGbcImages.get(globalImageIndex[0]).isInvertFramePalette();

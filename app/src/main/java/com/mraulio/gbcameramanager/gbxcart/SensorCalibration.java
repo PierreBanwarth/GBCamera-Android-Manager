@@ -23,6 +23,9 @@ import androidx.annotation.OptIn;
 import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.BufferedWriter;
 import java.io.File;
@@ -143,6 +146,7 @@ public final class SensorCalibration {
             return thread;
         });
         active = true;
+        Telemetry.record("sensor_calibration_started", new JSONObject());
         try {
             openPhoneCamera(context);
             String message = "Calibration capture started: " + sessionDir;
@@ -168,6 +172,13 @@ public final class SensorCalibration {
         }
         String path = sessionDir != null ? sessionDir.toString() : "unknown";
         closeCsvQuietly();
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("gb_rows", (int) rowSequence.get());
+            telemetryPayload.put("phone_camera_ok", !cameraFailed);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("sensor_calibration_stopped", telemetryPayload);
         String message = "Calibration capture stopped: " + path
                 + (cameraFailed ? " (phone camera had failed; GB rows only)" : "");
         DiagnosticSession.recordLog(TAG, message);

@@ -12,6 +12,9 @@ import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
 import com.mraulio.gbcameramanager.model.PanoramaFrame;
 import com.mraulio.gbcameramanager.model.PanoramaSession;
 import com.mraulio.gbcameramanager.sensor.OrientationTracker;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.List;
 import java.util.concurrent.Callable;
@@ -100,6 +103,14 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         }, update -> {
             session = update == null ? null : update.session;
             notifySession(update);
+            if (update != null) {
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("frame_count", update.savedFrameCount);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("panorama_session_recovered", telemetryPayload);
+            }
         });
     }
 
@@ -202,6 +213,15 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
     public void onFrameSaveFailed(String frameId, String message) {
         if (!isPendingFrame(frameId)) return;
         acknowledgePendingCapture();
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            if (message != null) {
+                telemetryPayload.put("error", message.length() > 200
+                        ? message.substring(0, 200) : message);
+            }
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("panorama_frame_failed", telemetryPayload);
         execute(() -> {
             repository.markFrameFailed(frameId);
             return loadUpdate(repository.getSession(session.getSessionId()));
@@ -220,6 +240,12 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
             session = update.session;
             captureRequesting = false;
             notifySession(update);
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("frame_count", update.savedFrameCount);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("panorama_frame_saved", telemetryPayload);
         });
     }
 
@@ -260,6 +286,17 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         }, result -> {
             session = result.update.session;
             notifySession(result.update);
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("frame_count", result.update.savedFrameCount);
+                telemetryPayload.put("exported", result.exportError == null);
+                if (result.exportError != null) {
+                    telemetryPayload.put("error", result.exportError.length() > 200
+                            ? result.exportError.substring(0, 200) : result.exportError);
+                }
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("panorama_session_completed", telemetryPayload);
             Listener currentListener = listener;
             if (currentListener == null) return;
             if (result.exportError != null) {
@@ -346,6 +383,12 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
             calibrationPending = false;
             calibrationPersisting = false;
             notifySession(update);
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("orientation_source", sourceName);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("panorama_calibration_completed", telemetryPayload);
         }, error -> {
             calibrationPersisting = false;
             reportError(error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage());
@@ -355,6 +398,15 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
     private void failPendingCapture(String message) {
         if (pendingFrame == null) return;
         String frameId = pendingFrame.getFrameId();
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            if (message != null) {
+                telemetryPayload.put("error", message.length() > 200
+                        ? message.substring(0, 200) : message);
+            }
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("panorama_frame_failed", telemetryPayload);
         acknowledgePendingCapture();
         execute(() -> {
             repository.markFrameFailed(frameId);

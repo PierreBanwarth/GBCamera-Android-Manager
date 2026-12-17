@@ -32,8 +32,12 @@ import com.flask.colorpicker.OnColorSelectedListener;
 import com.flask.colorpicker.builder.ColorPickerClickListener;
 import com.flask.colorpicker.builder.ColorPickerDialogBuilder;
 import com.mraulio.gbcameramanager.R;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -320,6 +324,16 @@ public class PaperUtils {
                 loadDialog.showDialog();
                 loadDialog.setLoadingDialogText(context.getString(R.string.load_paperizing));
 
+                // Telemetry: paperize requested for the selected bitmaps
+                JSONObject paperizePayload = new JSONObject();
+                try {
+                    paperizePayload.put("count", bitmapsToPaperize.size());
+                    paperizePayload.put("only_image", cbOnlyImagePaper.isChecked());
+                    paperizePayload.put("paper_color", paperColor[0]);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("paperize_used", paperizePayload);
+
                 new PaperizeAsyncTask(bitmapsToPaperize, paperColor[0], paperizedBitmaps, ivPaperized, cbOnlyImagePaper.isChecked(), context, loadDialog).execute();
             }
         });
@@ -371,6 +385,14 @@ public class PaperUtils {
                     Utils.toast(context, context.getString(R.string.saved_paperized_toast));
                 else
                     Utils.toast(context, context.getString(R.string.gallery_image_save_error));
+
+                JSONObject paperSavedPayload = new JSONObject();
+                try {
+                    paperSavedPayload.put("count", paperizedBitmaps.size());
+                    paperSavedPayload.put("success_count", savedCount);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("paperized_saved", paperSavedPayload);
 
             }
         });

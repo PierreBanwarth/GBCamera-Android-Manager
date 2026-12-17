@@ -75,7 +75,11 @@ import com.mraulio.gbcameramanager.gameboycameralib.saveExtractor.SaveImageExtra
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.frames.FramesFragment;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
@@ -300,9 +304,23 @@ public class ImportFragment extends Fragment {
                                 Utils.hashPalettes.put(gbcPalette.getPaletteId(), gbcPalette);
                             }
                             new SavePaletteAsyncTask(newPalettes).execute();
+                            // Telemetry: new palettes queued for import
+                            JSONObject palettesPayload = new JSONObject();
+                            try {
+                                palettesPayload.put("count", newPalettes.size());
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("palettes_imported", palettesPayload);
                         } else {
                             Utils.toast(getContext(), getString(R.string.no_new_palettes));
                             tvFileName.setText(getString(R.string.no_new_palettes));
+                            // Telemetry: no new palettes found in the import
+                            JSONObject palettesPayload = new JSONObject();
+                            try {
+                                palettesPayload.put("count", 0);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("palettes_imported", palettesPayload);
                         }
                         customAdapterPalette.notifyDataSetChanged();
                         break;
@@ -329,6 +347,13 @@ public class ImportFragment extends Fragment {
                                 Utils.hashFrames.put(gbcFrame.getFrameId(), gbcFrame);
                             }
                             new SaveFrameAsyncTask(newFrames, getContext()).execute();
+                            // Telemetry: new frames queued for import
+                            JSONObject framesPayload = new JSONObject();
+                            try {
+                                framesPayload.put("count", newFrames.size());
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("frames_imported", framesPayload);
                         } else {
                             Utils.toast(getContext(), getString(R.string.no_new_frames));
                             tvFileName.setText(getString(R.string.no_new_frames));
@@ -372,6 +397,15 @@ public class ImportFragment extends Fragment {
                                     saveDialog.showDialog();
                                     SaveImageAsyncTask saveImageAsyncTask = new SaveImageAsyncTask(newGbcImages, listNewBitmaps, getContext(), tvFileName, numImagesAdded, null, saveDialog);
                                     saveImageAsyncTask.execute();
+                                    // Telemetry: txt/json images committed for import
+                                    JSONObject importedPayload = new JSONObject();
+                                    try {
+                                        importedPayload.put("file_type", fileType.toString().toLowerCase(Locale.ROOT));
+                                        importedPayload.put("added_count", newGbcImages.size());
+                                        importedPayload.put("duplicates_skipped", importedImagesList.size() - newGbcImages.size());
+                                    } catch (JSONException ignored) {
+                                    }
+                                    Telemetry.record("images_imported", importedPayload);
 
                                 } else {
                                     Utils.toast(getContext(), getString(R.string.no_new_images));
@@ -567,6 +601,39 @@ public class ImportFragment extends Fragment {
         @Override
         protected void onPostExecute(Void aVoid) {
             super.onPostExecute(aVoid);
+            // Telemetry: outcome of the file extraction, per file type
+            JSONObject extractedPayload = new JSONObject();
+            try {
+                extractedPayload.put("file_type", fileType.toString().toLowerCase(Locale.ROOT));
+                switch (fileType) {
+                    case SAV:
+                    case PHOTO_ROM:
+                        extractedPayload.put("success", isGoodSave);
+                        int activeCount = 0;
+                        int deletedCount = 0;
+                        for (List<GbcImage> activeList : listActiveImages) {
+                            activeCount += activeList.size();
+                        }
+                        for (List<GbcImage> deletedList : listDeletedImages) {
+                            deletedCount += deletedList.size();
+                        }
+                        extractedPayload.put("active_count", activeCount);
+                        extractedPayload.put("deleted_count", deletedCount);
+                        extractedPayload.put("has_last_seen", !lastSeenImage.isEmpty());
+                        break;
+                    case TXT:
+                        extractedPayload.put("active_count", importedImagesList.size());
+                        break;
+                    case JSON:
+                        extractedPayload.put("success", receivedList != null);
+                        break;
+                    case IMAGE:
+                        extractedPayload.put("active_count", finalListImages.size());
+                        break;
+                }
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("import_extracted", extractedPayload);
             switch (fileType) {
                 case PHOTO_ROM:
                 case SAV:
@@ -858,6 +925,16 @@ public class ImportFragment extends Fragment {
             }
         });
 
+        // Telemetry: multiple image files selected for import
+        JSONObject selectedPayload = new JSONObject();
+        try {
+            selectedPayload.put("file_type", "image");
+            selectedPayload.put("multi_file", true);
+            selectedPayload.put("file_count", uris.size());
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("import_file_selected", selectedPayload);
+
         finalListImages.clear();
         finalListBitmaps.clear();
         tvFileName.setText("Selected files: " + uris.size());
@@ -903,6 +980,15 @@ public class ImportFragment extends Fragment {
         if (fileName.toLowerCase(Locale.ROOT).endsWith("sav")) {
             ByteArrayOutputStream byteStream = null;
             fileType = FILE_TYPE.SAV;
+            // Telemetry: save file selected for import
+            JSONObject selectedPayload = new JSONObject();
+            try {
+                selectedPayload.put("file_type", "sav");
+                selectedPayload.put("multi_file", false);
+                selectedPayload.put("file_count", 1);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("import_file_selected", selectedPayload);
 
             try {
                 InputStream inputStream = getContext().getContentResolver().openInputStream(uri);
@@ -930,6 +1016,15 @@ public class ImportFragment extends Fragment {
         } else if (fileName.toLowerCase(Locale.ROOT).endsWith("gbc")) {
             ByteArrayOutputStream byteStream = null;
             fileType = FILE_TYPE.PHOTO_ROM;
+            // Telemetry: photo rom selected for import
+            JSONObject selectedPayload = new JSONObject();
+            try {
+                selectedPayload.put("file_type", "photo_rom");
+                selectedPayload.put("multi_file", false);
+                selectedPayload.put("file_count", 1);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("import_file_selected", selectedPayload);
 
             try {
                 InputStream inputStream = getContext().getContentResolver().openInputStream(uri);
@@ -955,6 +1050,15 @@ public class ImportFragment extends Fragment {
             spSaveType.setVisibility(View.VISIBLE);
         } else if (fileName.toLowerCase(Locale.ROOT).endsWith("txt")) {
             fileType = FILE_TYPE.TXT;
+            // Telemetry: txt hex file selected for import
+            JSONObject selectedPayload = new JSONObject();
+            try {
+                selectedPayload.put("file_type", "txt");
+                selectedPayload.put("multi_file", false);
+                selectedPayload.put("file_count", 1);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("import_file_selected", selectedPayload);
             try {
                 InputStream inputStream = getContext().getContentResolver().openInputStream(uri);
                 StringBuilder stringBuilder = new StringBuilder();
@@ -982,6 +1086,15 @@ public class ImportFragment extends Fragment {
             }
         } else if (fileName.toLowerCase(Locale.ROOT).endsWith("json")) {
             fileType = FILE_TYPE.JSON;
+            // Telemetry: json file selected for import
+            JSONObject selectedPayload = new JSONObject();
+            try {
+                selectedPayload.put("file_type", "json");
+                selectedPayload.put("multi_file", false);
+                selectedPayload.put("file_count", 1);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("import_file_selected", selectedPayload);
 
             try {
                 InputStream inputStream = getContext().getContentResolver().openInputStream(uri);
@@ -1011,6 +1124,15 @@ public class ImportFragment extends Fragment {
             }
         } else if (isImageFile(fileName)) {
             fileType = FILE_TYPE.IMAGE;
+            // Telemetry: single image file selected for import
+            JSONObject selectedPayload = new JSONObject();
+            try {
+                selectedPayload.put("file_type", "image");
+                selectedPayload.put("multi_file", false);
+                selectedPayload.put("file_count", 1);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("import_file_selected", selectedPayload);
             finalListImages.clear();
             finalListBitmaps.clear();
             try {

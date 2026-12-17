@@ -36,8 +36,12 @@ import android.widget.TextView;
 import com.canhub.cropper.CropImageView;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -196,6 +200,17 @@ public class TransformImage {
             @Override
             public void onClick(View view) {
                 if (convertedOnce[0]) {
+                    // Telemetry: transformed import image accepted
+                    JSONObject transformPayload = new JSONObject();
+                    try {
+                        transformPayload.put("dither", swDither.isChecked());
+                        transformPayload.put("original_ratio", swOriginalRatio.isChecked());
+                        transformPayload.put("rotation_deg", sbRotate.getProgress());
+                        transformPayload.put("contrast_delta", sbContrast.getProgress() - 100);
+                        transformPayload.put("brightness_delta", sbBrightness.getProgress() - 255);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("import_image_transformed", transformPayload);
                     finalListBitmaps.set(0, croppedBitmap);
                     byte[] hash;
                     try {

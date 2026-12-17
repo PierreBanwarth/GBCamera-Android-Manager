@@ -341,6 +341,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             UsbDevice device = reader.getDevice();
             if (manager.hasPermission(device)) {
                 DiagnosticSession.recordLog("USB", "Reader detected: switching the live camera to it");
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("vid", device.getVendorId());
+                    telemetryPayload.put("pid", device.getProductId());
+                    String rememberedName = rememberedCameraDeviceName(requireContext());
+                    telemetryPayload.put("remembered", rememberedName != null
+                            && rememberedName.equals(device.getDeviceName()));
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("live_camera_source_switched", telemetryPayload);
                 toast(requireContext(), getString(R.string.live_source_reader_detected));
                 simulatedByFallback = false;
                 startGbxCartLiveCamera();
@@ -368,6 +378,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (!granted) {
                     toast(requireContext(), getString(R.string.live_camera_phone_permission_denied));
                     DiagnosticSession.setCameraStatus("camera permission denied");
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("permission", "camera");
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("permission_denied", telemetryPayload);
                     stopGbxCartLiveCamera(false);
                 } else {
                     continueStartSimulatedLiveCamera();
@@ -378,6 +394,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 if (!isAdded() || getView() == null) return;
                 if (!granted) {
                     toast(requireContext(), getString(R.string.live_video_microphone_denied));
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("permission", "microphone");
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("permission_denied", telemetryPayload);
                 } else if (gbxCartLiveCameraTask != null && !gbxCartRecordingActive
                         && liveMicrophoneEnabled()) {
                     startGbxCartRecording();
@@ -429,6 +451,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     UsbDevice detachedDevice = CameraUsbDevices.getDeviceExtra(intent, UsbManager.EXTRA_DEVICE);
                     if (detachedDevice != null) {
                         GBxCartCommands.forgetDeviceSessionsForDeviceName(detachedDevice.getDeviceName());
+                        JSONObject telemetryPayload = new JSONObject();
+                        try {
+                            telemetryPayload.put("was_active", isCurrentGbxDevice(detachedDevice));
+                            telemetryPayload.put("during_firmware_update", firmwareUpdateInProgress);
+                            telemetryPayload.put("vid", detachedDevice.getVendorId());
+                            telemetryPayload.put("pid", detachedDevice.getProductId());
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("reader_detached", telemetryPayload);
                     }
                     // during a firmware update the reader re-enumerates on purpose
                     // (bootloader mode): the updater owns the port, never close it here
@@ -452,6 +483,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             if (!intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)) {
                 usbPermissionRequestInFlight = false;
                 pendingUsbAction = PendingUsbAction.NONE;
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("permission", "usb");
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("permission_denied", telemetryPayload);
                 DiagnosticSession.setUsbStatus("permission denied");
                 DiagnosticSession.setSerialStatus("not connected");
                 updateUsbConnectionStatus(UsbConnectionState.DISCONNECTED);
@@ -909,6 +946,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             v.setContentDescription(getString(visible ? R.string.live_grid_hide : R.string.live_grid_show));
             v.setAlpha(visible ? 1f : 0.6f);
             livePreferences.values().edit().putBoolean("framing_grid", visible).apply();
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("visible", visible);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("framing_grid_toggled", telemetryPayload);
         });
         view.findViewById(R.id.btnGbxCartLivePalette).setOnClickListener(v -> showLivePalettePicker());
         view.findViewById(R.id.btnGbxCartLiveFlash).setOnClickListener(v -> {
@@ -918,6 +961,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 boolean enabled = !phoneTorch.isEnabled();
                 phoneTorch.setEnabled(enabled);
                 livePreferences.values().edit().putBoolean("flash", enabled).apply();
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("enabled", enabled);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("torch_toggled", telemetryPayload);
             } catch (CameraAccessException | IllegalStateException | SecurityException e) {
                 v.setEnabled(true);
                 reportTorchError(e);
@@ -952,6 +1001,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
             boolean frontCamera = !livePreferences.values().getBoolean("simulated_front_camera", false);
             livePreferences.values().edit().putBoolean("simulated_front_camera", frontCamera).apply();
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("front", frontCamera);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("camera_lens_switched", telemetryPayload);
             DiagnosticSession.recordLog("USB", "Switching simulated camera to "
                     + (frontCamera ? "front" : "back") + " lens");
             // Full restart through the simulated-source pipeline: a new
@@ -1403,6 +1458,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                                                    long captureTimestampNanos) {
                             panoramaPhotoSaving = true;
                             updatePanoramaControls();
+                            JSONObject telemetryPayload = new JSONObject();
+                            try {
+                                telemetryPayload.put("source", simulatedPhoneCamera != null
+                                        ? "phone_camera" : "reader");
+                                String paletteId = palette != null ? palette.id : null;
+                                telemetryPayload.put("palette", paletteId == null ? null
+                                        : paletteId.length() > 60 ? paletteId.substring(0, 60) : paletteId);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("panorama_frame_captured", telemetryPayload);
                             saveLiveCameraPhoto(imageBytes, palette, frame, captureTimestampNanos);
                         }
 
@@ -1501,7 +1566,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 // connect first so the app-mode port is up (0xF1 is sent on it); when the
                 // reader is already stuck in bootloader mode the connect fails and the
                 // rescue flash still runs, without an app port
-                ensureGbxConnection(PendingUsbAction.NONE, this::runFirmwareUpdate, this::runFirmwareUpdate);
+                ensureGbxConnection(PendingUsbAction.NONE, () -> runFirmwareUpdate("debug"),
+                        () -> runFirmwareUpdate("debug"));
             });
         } else if (pendingUsbAction == PendingUsbAction.GBX_LIVE_CAMERA
                 && pendingPermissionDevice != null && manager != null
@@ -1673,6 +1739,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void runFirmwareUpdate() {
+        runFirmwareUpdate("button");
+    }
+
+    private void runFirmwareUpdate(String trigger) {
         if (firmwareUpdateInProgress) return;
         if (connectionAttemptInProgress) {
             Context context = getContext();
@@ -1687,6 +1757,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             return;
         }
         firmwareUpdateInProgress = true;
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("trigger", trigger);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("firmware_update_started", telemetryPayload);
         stopGbxCartLiveCamera(false);
         final UsbSerialPort targetPort = port;
         final Context appContext = requireContext().getApplicationContext();
@@ -1716,6 +1792,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             protected void onPostExecute(Boolean success) {
                 firmwareUpdateInProgress = false;
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("success", Boolean.TRUE.equals(success));
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("firmware_update_finished", telemetryPayload);
                 // the flash drops the app-mode session (the reader re-enumerates):
                 // release the stale port/connection and re-evaluate the button so a
                 // reader left in bootloader mode can be rescued right away
@@ -1731,6 +1813,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             protected void onError(Throwable throwable) {
                 firmwareUpdateInProgress = false;
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("success", false);
+                    String errorMessage = throwable.getMessage() == null
+                            ? throwable.toString() : throwable.getMessage();
+                    telemetryPayload.put("error", errorMessage.length() > 300
+                            ? errorMessage.substring(0, 300) : errorMessage);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("firmware_update_finished", telemetryPayload);
                 DiagnosticSession.recordException("Firmware update", throwable);
                 closeCurrentUsbConnection();
                 if (!isAdded()) return;
@@ -2054,6 +2146,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     public void arduinoPrinterMode() {
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("mode", "arduino");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("reader_mode_selected", telemetryPayload);
         try {
             gbxMode = false;
             stopGbxCartLiveCamera(false);
@@ -2081,6 +2179,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void printOverArduinoMode() {
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("mode", "printer");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("reader_mode_selected", telemetryPayload);
         try {
             StaticValues.printingEnabled = true;
             gbxMode = false;
@@ -2107,6 +2211,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void gbxMode() {
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("mode", "gbxcart");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("reader_mode_selected", telemetryPayload);
         prepareGbxCameraMode();
         ensureGbxConnection(PendingUsbAction.GBX_MODE, this::completeReadRomName, () -> {});
     }
@@ -2129,6 +2239,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void picNRecMode() {
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("mode", "picnrec");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("reader_mode_selected", telemetryPayload);
         gbxMode = false;
         ape = false;
         stopPicoGbSerialReceiving();
@@ -2158,6 +2274,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void picoGbSerialMode() {
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("mode", "pico_gb_serial");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("reader_mode_selected", telemetryPayload);
         gbxMode = false;
         ape = false;
         stopGbxCartLiveCamera(false);
@@ -2319,6 +2441,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             panoramaCalibrationRequestedFromToggle = false;
             panoramaCalibrationUnlockAtMs = 0L;
             panoramaController.cancel();
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("frame_count", panoramaSavedFrameCount);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("panorama_session_cancelled", telemetryPayload);
             toast(panoramaAppContext, getString(R.string.panorama_cancelled));
             updatePanoramaControls();
             return;
@@ -2329,6 +2457,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         panoramaCalibrationUnlockAtMs = 0L;
         updatePanoramaControls();
         panoramaController.createSession();
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("source", simulatedPhoneCamera != null
+                    ? "phone_camera" : "reader");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("panorama_session_started", telemetryPayload);
     }
 
     private void startPanoramaCalibrationCountdown() {
@@ -2353,6 +2488,22 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             try {
                 telemetryPayload.put("source", simulatedPhoneCamera != null
                         ? "phone_camera" : "reader");
+                telemetryPayload.put("mode", liveCaptureMode == LIVE_CAPTURE_MODE_VIDEO ? "video"
+                        : liveCaptureMode == LIVE_CAPTURE_MODE_PANORAMA ? "panorama" : "photo");
+                GBxCartCommands.LiveCameraSettings currentSettings = gbxCartLiveCameraSettings;
+                telemetryPayload.put("exposure_us", currentSettings.exposureMicroseconds);
+                telemetryPayload.put("gain_index", currentSettings.gainIndex);
+                telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
+                telemetryPayload.put("contrast_level", currentSettings.contrastLevel);
+                telemetryPayload.put("edge_op", currentSettings.edgeOperation);
+                telemetryPayload.put("dither_pattern", currentSettings.ditherPattern);
+                telemetryPayload.put("dither_high", currentSettings.ditherHighLight);
+                telemetryPayload.put("auto", gbxCartLiveCameraAuto);
+                String paletteId = livePalette != null ? livePalette.id : null;
+                telemetryPayload.put("palette", paletteId == null ? null
+                        : paletteId.length() > 60 ? paletteId.substring(0, 60) : paletteId);
+                telemetryPayload.put("effect_mode", liveEffect.mode.name().toLowerCase(Locale.ROOT));
+                telemetryPayload.put("effect_strength", liveEffect.strength);
             } catch (JSONException ignored) {
             }
             Telemetry.record("photo_captured", telemetryPayload);
@@ -2446,6 +2597,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             try {
                 livePalette = new GBxCartCommands.LivePalette(palette.getPaletteId(), palette.getPaletteColorsInt());
                 livePreferences.values().edit().putString("palette", palette.getPaletteId()).apply();
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    String paletteId = palette.getPaletteId();
+                    telemetryPayload.put("palette", paletteId == null ? null
+                            : paletteId.length() > 60 ? paletteId.substring(0, 60) : paletteId);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("live_palette_selected", telemetryPayload);
                 carousel.setVisibility(View.GONE);
             } catch (IllegalArgumentException e) {
                 Log.e("UsbSerial", "Invalid live palette " + palette.getPaletteId(), e);
@@ -2531,6 +2690,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     /** Selects a capture mode; the capture button adapts immediately. */
     private void setLiveCaptureMode(int mode) {
         liveCaptureMode = mode;
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("mode", mode == LIVE_CAPTURE_MODE_VIDEO ? "video"
+                    : mode == LIVE_CAPTURE_MODE_PANORAMA ? "panorama" : "photo");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("capture_mode_selected", telemetryPayload);
         updateCaptureModeUi();
     }
 
@@ -2740,6 +2906,21 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             } catch (Exception error) {
                 simulator.stop();
                 DiagnosticSession.recordException("Simulated live camera", error);
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    String errorMessage = error.getMessage();
+                    if (errorMessage != null) {
+                        telemetryPayload.put("error", errorMessage.length() > 300
+                                ? errorMessage.substring(0, 300) : errorMessage);
+                    }
+                    telemetryPayload.put("source", "phone_camera");
+                    DiagnosticSession.Snapshot snapshot = DiagnosticSession.snapshot();
+                    if (snapshot.cameraStage != null) {
+                        telemetryPayload.put("stage", snapshot.cameraStage);
+                    }
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("live_camera_failed", telemetryPayload);
                 ui(() -> {
                     stopGbxCartLiveCamera(false);
                     if (isAdded() && tvGbxCartLiveCameraStatus != null) {
@@ -2894,6 +3075,18 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
         }, recording);
         gbxCartLiveCameraTask.bindToLifecycle(UsbSerialFragment.this).execute();
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("source", simulatedPhoneCamera != null
+                    ? "phone_camera" : "reader");
+            telemetryPayload.put("by_fallback", simulatedByFallback);
+            telemetryPayload.put("auto", gbxCartLiveCameraAuto);
+            String startedPaletteId = livePalette != null ? livePalette.id : null;
+            telemetryPayload.put("palette", startedPaletteId == null ? null
+                    : startedPaletteId.length() > 60 ? startedPaletteId.substring(0, 60) : startedPaletteId);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("live_camera_started", telemetryPayload);
     }
 
     private void toggleGbxCartRecording() {
@@ -2919,6 +3112,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         liveArchiveRawEnabled())) {
             gbxCartRecordingActive = true;
             setRecordingButtonState(R.string.live_video_stop, true);
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("microphone", liveMicrophoneEnabled());
+                telemetryPayload.put("archive_raw", liveArchiveRawEnabled());
+                telemetryPayload.put("source", simulatedPhoneCamera != null
+                        ? "phone_camera" : "reader");
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("video_recording_started", telemetryPayload);
         }
     }
 
@@ -2934,6 +3136,17 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void stopGbxCartLiveCamera(boolean updateStatus) {
         if (cameraWanted && gbxCartLiveCameraAuto) livePreferences.saveSensor(gbxCartLiveCameraSettings);
+        // Report only sessions that were actually running, guarding against a double fire.
+        if (gbxCartLiveCameraTask != null) {
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("source", simulatedPhoneCamera != null
+                        ? "phone_camera" : "reader");
+                telemetryPayload.put("user_visible", updateStatus);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("live_camera_stopped", telemetryPayload);
+        }
         cameraWanted = false;
         cameraRetryHandler.removeCallbacks(cameraRetry);
         cameraRetryHandler.removeCallbacks(simulatedReaderWatch);
@@ -3115,6 +3328,20 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     return;
                 }
                 livePreferences.saveSensor(gbxCartLiveCameraSettings);
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("control", parent == spLiveCameraDither ? "dither" : "edge");
+                    GBxCartCommands.LiveCameraSettings currentSettings = gbxCartLiveCameraSettings;
+                    telemetryPayload.put("exposure_us", currentSettings.exposureMicroseconds);
+                    telemetryPayload.put("gain_index", currentSettings.gainIndex);
+                    telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
+                    telemetryPayload.put("contrast_level", currentSettings.contrastLevel);
+                    telemetryPayload.put("edge_op", currentSettings.edgeOperation);
+                    telemetryPayload.put("dither_pattern", currentSettings.ditherPattern);
+                    telemetryPayload.put("dither_high", currentSettings.ditherHighLight);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("camera_settings_changed", telemetryPayload);
             }
             @Override public void onNothingSelected(AdapterView<?> parent) {}
         };
@@ -3140,6 +3367,22 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     gbxCartLiveCameraSettings = createGbxCartLiveCameraSettingsFromControls();
                     livePreferences.saveSensor(gbxCartLiveCameraSettings);
                     updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("control", seekBar == sbGbxCartLiveCameraExposure ? "exposure"
+                                : seekBar == sbGbxCartLiveCameraGain ? "gain"
+                                : seekBar == sbGbxCartLiveCameraVoltage ? "voltage" : "contrast");
+                        GBxCartCommands.LiveCameraSettings currentSettings = gbxCartLiveCameraSettings;
+                        telemetryPayload.put("exposure_us", currentSettings.exposureMicroseconds);
+                        telemetryPayload.put("gain_index", currentSettings.gainIndex);
+                        telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
+                        telemetryPayload.put("contrast_level", currentSettings.contrastLevel);
+                        telemetryPayload.put("edge_op", currentSettings.edgeOperation);
+                        telemetryPayload.put("dither_pattern", currentSettings.ditherPattern);
+                        telemetryPayload.put("dither_high", currentSettings.ditherHighLight);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("camera_settings_changed", telemetryPayload);
                 }
 
             }
@@ -3153,10 +3396,38 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             gbxCartLiveCameraSettings = createGbxCartLiveCameraSettingsFromControls();
             livePreferences.saveSensor(gbxCartLiveCameraSettings);
             updateGbxCartLiveCameraLabels(gbxCartLiveCameraSettings);
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("control", "dither_high");
+                GBxCartCommands.LiveCameraSettings currentSettings = gbxCartLiveCameraSettings;
+                telemetryPayload.put("exposure_us", currentSettings.exposureMicroseconds);
+                telemetryPayload.put("gain_index", currentSettings.gainIndex);
+                telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
+                telemetryPayload.put("contrast_level", currentSettings.contrastLevel);
+                telemetryPayload.put("edge_op", currentSettings.edgeOperation);
+                telemetryPayload.put("dither_pattern", currentSettings.ditherPattern);
+                telemetryPayload.put("dither_high", currentSettings.ditherHighLight);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("camera_settings_changed", telemetryPayload);
         });
         cbGbxCartLiveCameraExposureSnap.setOnClickListener(v -> {
             livePreferences.values().edit().putBoolean("snap", cbGbxCartLiveCameraExposureSnap.isChecked()).apply();
             updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("control", "exposure_snap");
+                GBxCartCommands.LiveCameraSettings currentSettings = gbxCartLiveCameraSettings;
+                telemetryPayload.put("exposure_us", currentSettings.exposureMicroseconds);
+                telemetryPayload.put("gain_index", currentSettings.gainIndex);
+                telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
+                telemetryPayload.put("contrast_level", currentSettings.contrastLevel);
+                telemetryPayload.put("edge_op", currentSettings.edgeOperation);
+                telemetryPayload.put("dither_pattern", currentSettings.ditherPattern);
+                telemetryPayload.put("dither_high", currentSettings.ditherHighLight);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("camera_settings_changed", telemetryPayload);
         });
         gbxCartLiveCameraAuto = cbGbxCartLiveCameraAuto.isChecked();
         livePreferences.values().edit().putBoolean("auto", gbxCartLiveCameraAuto).apply();
@@ -3167,6 +3438,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 gbxCartLiveCameraAuto = false;
                 gbxCartLiveCameraSettings = livePreferences.applyDefaultSensorPreset();
             }
+            Telemetry.record("camera_preset_reset", new JSONObject());
             cbGbxCartLiveCameraAuto.setChecked(false);
             updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
             toast(requireContext(), getString(R.string.live_camera_default_preset_applied));
@@ -3184,6 +3456,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         liveEffectStrengthLabel.setText(getString(R.string.live_effect_strength, strength));
         if (liveEffect.mode != mode || liveEffect.strength != strength) {
             liveEffect = new LiveEffect(mode, strength);
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("mode", mode.name().toLowerCase(Locale.ROOT));
+                telemetryPayload.put("strength", strength);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("live_effect_changed", telemetryPayload);
         }
         // The effect mode is deliberately not persisted: sessions start on None.
         livePreferences.values().edit().putInt("strength", strength).apply();
@@ -3245,6 +3524,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         cbGbxCartLiveCameraAuto.setChecked(on);
         livePreferences.values().edit().putBoolean("auto", on).apply();
         updateGbxCartLiveCameraManualEnabled();
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("enabled", on);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("auto_exposure_toggled", telemetryPayload);
     }
 
     private void updateGbxCartLiveCameraManualEnabled() {
@@ -3339,6 +3624,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         @Override
                         protected void onError(Throwable error) {
                             Log.e("UsbSerial", "Could not save live frame", error);
+                            JSONObject telemetryPayload = new JSONObject();
+                            try {
+                                String errorMessage = error.getMessage() == null
+                                        ? String.valueOf(error) : error.getMessage();
+                                telemetryPayload.put("error", errorMessage.length() > 300
+                                        ? errorMessage.substring(0, 300) : errorMessage);
+                                telemetryPayload.put("panorama", panoramaFrame != null);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("photo_save_failed", telemetryPayload);
                             if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
                             if (panoramaFrame != null) {
                                 panoramaPhotoSaving = false;
@@ -3367,6 +3662,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             protected void onError(Throwable error) {
                 Log.e("UsbSerial", "Could not prepare GBxCart live frame", error);
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    String errorMessage = error.getMessage() == null
+                            ? String.valueOf(error) : error.getMessage();
+                    telemetryPayload.put("error", errorMessage.length() > 300
+                            ? errorMessage.substring(0, 300) : errorMessage);
+                    telemetryPayload.put("panorama", panoramaFrame != null);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("photo_save_failed", telemetryPayload);
                 if (btnSaveGbxCartLiveCameraFrame != null) btnSaveGbxCartLiveCameraFrame.setEnabled(true);
                 if (panoramaFrame != null) {
                     panoramaPhotoSaving = false;
@@ -3583,6 +3888,17 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             saveDialog.showDialog();
         }
         new SaveImageAsyncTask(newGbcImages, newBitmaps, getContext(), quiet ? null : tv, 0, null, saveDialog, quiet).bindToLifecycle(UsbSerialFragment.this).execute();
+        if (!quiet) {
+            // The quiet path is the automatic import; skip it so imports are not counted twice.
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("imported", newGbcImages.size());
+                telemetryPayload.put("selected_subset", !picoGbSerialSelectedImages.isEmpty());
+                telemetryPayload.put("tagged", !etPicoGbSerialImportTag.getText().toString().trim().isEmpty());
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("pico_buffer_imported", telemetryPayload);
+        }
         if (clearImportedFromBuffer) {
             finalListImages.clear();
             finalListBitmaps.clear();
@@ -3763,6 +4079,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 @Override
                 public void onCleared() {
                     btnDelSav.setEnabled(true);
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("success", true);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("picnrec_memory_cleared", telemetryPayload);
                     toast(getContext(), getString(R.string.picnrec_cleared));
                     detectPicNRecDevice();
                 }
@@ -3770,6 +4092,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 @Override
                 public void onClearError(Exception exception) {
                     btnDelSav.setEnabled(true);
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("success", false);
+                        String errorMessage = exception.toString();
+                        telemetryPayload.put("error", errorMessage.length() > 200
+                                ? errorMessage.substring(0, 200) : errorMessage);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("picnrec_memory_cleared", telemetryPayload);
                     String message = getString(R.string.picnrec_clear_failed) + exception.toString();
                     tv.setText(message);
                     Toast.makeText(getContext(), message, Toast.LENGTH_LONG).show();
@@ -3966,6 +4297,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 btnDelSav.setVisibility(View.VISIBLE);
                 layoutCb.setVisibility(View.VISIBLE);
                 showImages(cbLastSeen, cbDeleted);
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("source", photoRoll ? "photo_rom" : "cart_ram");
+                    telemetryPayload.put("image_count", finalListImages.size());
+                    telemetryPayload.put("file_count", files.size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("cart_photos_fetched", telemetryPayload);
                 uploadCurrentExtraction(files);
             }
 
@@ -4055,6 +4394,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 } else if (romName.trim().equals("POCKETCAMERA_SN")){
                     spSaveType.setSelection(saveTypes.indexOf("Hello Kitty"));
                 }
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("photo_cart", isPhotoSave);
+                    telemetryPayload.put("jp_variant", saveTypeIntJpHk != Utils.SAVE_TYPE_INT_JP_HK.INT);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("cart_read", telemetryPayload);
             }
 
             @Override
@@ -4477,6 +4823,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 .setItems(items.toArray(new String[0]), (dialog, which) -> {
                     if (which == phoneCameraIndex) {
                         DiagnosticSession.recordLog("USB", "Live source selected: phone camera (simulated)");
+                        JSONObject telemetryPayload = new JSONObject();
+                        try {
+                            telemetryPayload.put("source", "phone_camera");
+                            telemetryPayload.put("is_camera_reader", false);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("live_source_selected", telemetryPayload);
                         toast(context, getString(R.string.live_source_selected_phone_camera));
                         startSimulatedLiveCamera();
                         return;
@@ -4489,6 +4842,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                             .apply();
                     DiagnosticSession.recordLog("USB", "Reader selected: " + CameraUsbDevices.describe(chosen));
                     toast(context, getString(R.string.usb_reader_selected, items.get(which)));
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("source", "reader");
+                        telemetryPayload.put("vid", chosenDevice.getVendorId());
+                        telemetryPayload.put("pid", chosenDevice.getProductId());
+                        telemetryPayload.put("is_camera_reader", CameraUsbDevices.isCandidate(chosenDevice));
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("live_source_selected", telemetryPayload);
                     if (gbxCartLiveCameraTask != null) {
                         // the live camera is running on the previous source: restart
                         // its capture pipeline on the newly chosen reader
@@ -4649,6 +5011,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     for (PicoGbSerialCommands.DecodedCapture capture : captures) {
                         imageCount += capture.images.size();
                     }
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("images", imageCount);
+                        telemetryPayload.put("capture_number", picoGbSerialCaptureCount);
+                        telemetryPayload.put("auto_import", cbPicoGbSerialAutoImport.isChecked());
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("pico_capture_received", telemetryPayload);
                     tv.setText(getString(R.string.pico_gb_serial_received, picoGbSerialCaptureCount, cbPicoGbSerialAutoImport.isChecked() ? autoImportedImageCount : imageCount, finalListImages.size()));
                     schedulePicoGbSerialClear();
                 });

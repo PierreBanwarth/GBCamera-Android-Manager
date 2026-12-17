@@ -26,12 +26,16 @@ import android.widget.Spinner;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.frames.FramesFragment;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryUtils;
 import com.mraulio.gbcameramanager.ui.palettes.CustomGridViewAdapterPalette;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -211,8 +215,22 @@ public class RemoteImageDialog {
             loadingDialog.dismissDialog();
             if (!result.success) {
                 Utils.toast(context, result.message);
+                // Telemetry: remote image fetch for viewing failed
+                JSONObject viewedPayload = new JSONObject();
+                try {
+                    viewedPayload.put("success", false);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gbstorage_photo_viewed", viewedPayload);
                 return;
             }
+            // Telemetry: remote image fetched and opened for viewing
+            JSONObject viewedPayload = new JSONObject();
+            try {
+                viewedPayload.put("success", true);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("gbstorage_photo_viewed", viewedPayload);
             remoteImages.set(currentPosition, result.remoteImage);
             remoteImage = result.remoteImage;
             refreshControlsForImage();
@@ -320,6 +338,15 @@ public class RemoteImageDialog {
         GbStorageSyncManager.downloadRemoteImage(context, remoteImage, result -> {
             loadingDialog.dismissDialog();
             Utils.toast(context, result.message);
+            // Telemetry: single remote image download finished
+            JSONObject downloadedPayload = new JSONObject();
+            try {
+                downloadedPayload.put("requested", 1);
+                downloadedPayload.put("downloaded", result.success ? 1 : 0);
+                downloadedPayload.put("skipped_duplicates", !result.success && context.getString(R.string.image_exists).equals(result.message) ? 1 : 0);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("gbstorage_images_downloaded", downloadedPayload);
             if (result.success) {
                 if (onDownloaded != null) {
                     onDownloaded.run();

@@ -42,8 +42,12 @@ import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.gbxcart.LiveRawVideoRenderer;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -641,6 +645,9 @@ final class GalleryMediaViewer {
         Context appContext = activity.getApplicationContext();
         GBxCartCommands.LivePalette livePalette =
                 new GBxCartCommands.LivePalette(palette.getPaletteId(), palette.getPaletteColorsInt());
+        // Telemetry: identify the palette used for the recolor
+        String recolorPaletteId = palette.getPaletteId() == null ? null
+                : palette.getPaletteId().length() > 60 ? palette.getPaletteId().substring(0, 60) : palette.getPaletteId();
         int generation = renderGeneration;
         new AppTask<Void, Void, String>() {
             @Override
@@ -695,6 +702,13 @@ final class GalleryMediaViewer {
             @Override
             protected void onPostExecute(String location) {
                 busy = false;
+                JSONObject recolorPayload = new JSONObject();
+                try {
+                    recolorPayload.put("palette_id", recolorPaletteId);
+                    recolorPayload.put("success", true);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("live_video_recolored", recolorPayload);
                 if (root.getVisibility() != VISIBLE || generation != renderGeneration) return;
                 progressBar.setVisibility(GONE);
                 titleView.setVisibility(GONE);
@@ -707,6 +721,13 @@ final class GalleryMediaViewer {
             @Override
             protected void onError(Throwable error) {
                 busy = false;
+                JSONObject recolorFailPayload = new JSONObject();
+                try {
+                    recolorFailPayload.put("palette_id", recolorPaletteId);
+                    recolorFailPayload.put("success", false);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("live_video_recolored", recolorFailPayload);
                 Log.e("GalleryMediaViewer", "Video recolor failed", error);
                 if (root.getVisibility() != VISIBLE || generation != renderGeneration) return;
                 progressBar.setVisibility(GONE);
@@ -771,10 +792,23 @@ final class GalleryMediaViewer {
         titleView.setText(R.string.gallery_video_saving);
         titleView.setVisibility(VISIBLE);
         int generation = renderGeneration;
+        // Telemetry: capture the export settings actually used
+        float exportSpeed = speeds[speedSpinner.getSelectedItemPosition()];
+        boolean exportRemoveAudio = removeAudio.isChecked();
         videoExport = new VideoEditExport(activity, new VideoEditExport.Listener() {
             @Override public void onSaved(String location) {
                 videoExport = null;
                 busy = false;
+                JSONObject videoEditPayload = new JSONObject();
+                try {
+                    videoEditPayload.put("trim_start_ms", start);
+                    videoEditPayload.put("trim_end_ms", end);
+                    videoEditPayload.put("speed", exportSpeed);
+                    videoEditPayload.put("remove_audio", exportRemoveAudio);
+                    videoEditPayload.put("success", true);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("live_video_edit_saved", videoEditPayload);
                 if (root.getVisibility() != VISIBLE || generation != renderGeneration) return;
                 progressBar.setVisibility(GONE);
                 titleView.setVisibility(GONE);
@@ -785,6 +819,16 @@ final class GalleryMediaViewer {
             @Override public void onError(Throwable error) {
                 videoExport = null;
                 busy = false;
+                JSONObject videoEditFailPayload = new JSONObject();
+                try {
+                    videoEditFailPayload.put("trim_start_ms", start);
+                    videoEditFailPayload.put("trim_end_ms", end);
+                    videoEditFailPayload.put("speed", exportSpeed);
+                    videoEditFailPayload.put("remove_audio", exportRemoveAudio);
+                    videoEditFailPayload.put("success", false);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("live_video_edit_saved", videoEditFailPayload);
                 Log.e("GalleryMediaViewer", "Video export failed", error);
                 if (root.getVisibility() != VISIBLE || generation != renderGeneration) return;
                 progressBar.setVisibility(GONE);
@@ -847,6 +891,12 @@ final class GalleryMediaViewer {
                 busy = false;
                 saveCropButton.setEnabled(true);
                 cropView.setEnabled(true);
+                JSONObject cropPayload = new JSONObject();
+                try {
+                    cropPayload.put("success", true);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("panorama_crop_saved", cropPayload);
                 if (root.getVisibility() != VISIBLE || generation != renderGeneration) return;
                 Utils.toast(activity, activity.getString(R.string.gallery_crop_saved, location));
                 closeEditor();
@@ -857,6 +907,12 @@ final class GalleryMediaViewer {
                 busy = false;
                 saveCropButton.setEnabled(true);
                 cropView.setEnabled(true);
+                JSONObject cropFailPayload = new JSONObject();
+                try {
+                    cropFailPayload.put("success", false);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("panorama_crop_saved", cropFailPayload);
                 Log.e("GalleryMediaViewer", "Could not save cropped panorama", error);
                 if (root.getVisibility() == VISIBLE && generation == renderGeneration) {
                     Throwable cause = error.getCause() == null ? error : error.getCause();
@@ -903,6 +959,15 @@ final class GalleryMediaViewer {
                                         ? R.string.gallery_delete_photo_error : R.string.gallery_delete_media_error,
                                 error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
                     };
+                    // Telemetry: deletion launched from the viewer
+                    JSONObject viewerDeletePayload = new JSONObject();
+                    try {
+                        viewerDeletePayload.put("media_type", item.image != null ? "photo"
+                                : item.isVideo() ? "video" : "panorama");
+                        viewerDeletePayload.put("success", true);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("gallery_viewer_media_deleted", viewerDeletePayload);
                     if (item.image != null) listener.onDeletePhoto(item.image, success, failure);
                     else listener.onDeleteMedia(item, success, failure);
                 }).show();
@@ -922,6 +987,13 @@ final class GalleryMediaViewer {
         intent.setType(mimeType);
         intent.putExtra(Intent.EXTRA_STREAM, uri);
         intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        JSONObject rawSharePayload = new JSONObject();
+        try {
+            rawSharePayload.put("media_type", item.isVideo() ? "video" : "panorama");
+            rawSharePayload.put("mime", mimeType);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("gallery_media_shared_raw", rawSharePayload);
         try {
             activity.startActivity(Intent.createChooser(intent, activity.getString(R.string.share)));
         } catch (ActivityNotFoundException | SecurityException error) {

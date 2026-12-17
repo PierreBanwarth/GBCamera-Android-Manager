@@ -40,15 +40,74 @@ only as salted SHA-256 hashes).
   `tvTelemetryStatus`, `btnTelemetryResetId` in `SettingsFragment`).
   Disabling wipes the pending queue.
 
-## Events emitted (v1)
+## Events emitted (v2, 2026-12-17)
+
+The original five events plus a full usage-instrumentation pass (~100 event
+names). Payload fields are always ids, counters, enums or booleans already
+in scope at the call site; user-defined ids (palette/frame) are trimmed to
+60 chars, error strings to 200-300 chars. Nothing user-identifying.
+
+Original five (updated):
 
 | Event | Where | Payload |
 |---|---|---|
 | `app_open` | `MainActivity.onCreate` (after consent) | manufacturer, model, android_api |
-| `reader_connected` | `GBxCartCommands` at both identification sites (`readFirmwareInfo`, Epilogue branch) | vid, pid, protocol, firmware_version, signature, pcb_version, device_name, camera_profile, camera_issue?, power_control, probe_baud, active_baud — this is the DEVICE_COMPATIBILITY.md field data |
-| `photo_captured` | `UsbSerialFragment.captureGbxCartLiveCameraPhoto` (non-panorama branch) | source: reader/phone_camera |
-| `live_camera_failed` | `UsbSerialFragment` (`onStopped` failure branch) | error (truncated 300), stage, plus reader firmware fields from the DiagnosticSession snapshot |
+| `reader_connected` | `GBxCartCommands` at both identification sites | vid, pid, protocol, firmware_version, signature, pcb_version, device_name, camera_profile, camera_issue?, power_control, probe_baud, active_baud, **simulated** (true when the "reader" is the phone-camera simulator) |
+| `photo_captured` | `UsbSerialFragment.captureGbxCartLiveCameraPhoto` (non-panorama branch) | source, mode, exposure_us, gain_index, voltage_mv, contrast_level, edge_op, dither_pattern, dither_high, auto, palette, effect_mode, effect_strength |
+| `live_camera_failed` | `UsbSerialFragment` (`onStopped` failure branch + simulated-start catch) | error (truncated 300), stage, reader firmware fields, source |
 | `crash` | `UncaughtExceptionHandler` | thread, exception class name |
+
+New events by area (all payloads are the obvious fields: counts, ids,
+bools, enum strings; success/error fields where applicable):
+
+- Live camera: `live_camera_started`, `live_camera_stopped`,
+  `live_camera_source_switched`, `capture_mode_selected`,
+  `auto_exposure_toggled`, `camera_settings_changed` (control +
+  resulting exposure/gain/voltage/contrast/edge/dither values),
+  `camera_preset_reset`, `live_effect_changed`, `live_palette_selected`,
+  `framing_grid_toggled`, `torch_toggled`, `camera_lens_switched`,
+  `permission_denied`, `photo_save_failed`, `video_recording_started`,
+  `video_recording_finished` (duration_ms).
+- Panorama: `panorama_session_started`, `panorama_calibration_completed`,
+  `panorama_frame_captured`, `panorama_frame_saved`,
+  `panorama_frame_failed`, `panorama_session_completed`,
+  `panorama_session_cancelled`, `panorama_session_recovered`.
+- Readers / hardware: `reader_mode_selected`, `live_source_selected`,
+  `reader_detached`, `firmware_update_started`, `firmware_update_finished`,
+  `sensor_calibration_started`, `sensor_calibration_stopped`,
+  `cart_photos_fetched` (photo_rom / cart_ram / picnrec), `cart_read`,
+  `picnrec_memory_cleared`, `pico_capture_received`, `pico_buffer_imported`.
+- Gallery: `gallery_open`, `gallery_photo_viewed`,
+  `gallery_editor_opened`, `gallery_photos_deleted`,
+  `gallery_viewer_media_deleted`, `gallery_photo_saved`,
+  `gallery_photo_shared`, `gallery_media_shared_raw`,
+  `gallery_sort_changed`, `palette_applied`, `frame_applied`,
+  `invert_toggled`, `lock_frame_toggled`, `photo_rotated`,
+  `photo_favorite_changed`, `photo_printed`, `photo_tags_updated`,
+  `photos_duplicated`, `collage_created`, `hdr_created`,
+  `animation_exported`, `json_backup_exported`, `fusion_created`,
+  `rgb_composition_saved`, `live_video_frame_extracted`,
+  `live_video_recolored`, `live_video_edit_saved`, `panorama_crop_saved`.
+- Paperize: `paperize_used`, `paperized_saved`.
+- Import: `import_file_selected`, `import_extracted`, `images_imported`,
+  `palettes_imported`, `frames_imported`, `import_image_transformed`,
+  `frame_saved`.
+- GB Storage: `gbstorage_page_fetched`, `gbstorage_photo_viewed`,
+  `gbstorage_images_downloaded`, `gbstorage_sync_completed`,
+  `gbstorage_connection_tested`, `gbstorage_selection_sync_started`
+  (never the server address or API key).
+- Save manager: `sav_file_read`, `sav_images_added`, `sav_file_deleted`.
+- Settings: `setting_changed` (whitelisted keys only; never
+  gbstorage_server_address / gbstorage_api_key / samba credentials),
+  `db_backup_exported`, `db_backup_restored`, `export_folder_changed`,
+  `app_logs_shared`.
+- Palettes / frames management: `palette_saved`, `palette_deleted`,
+  `palette_favorite_toggled`, `palettes_exported`,
+  `default_palette_changed`, `frame_deleted`, `frame_group_deleted`,
+  `frames_exported`, `default_frame_changed`.
+- Extra gallery (exported files): `extra_gallery_open`,
+  `extra_file_viewed`, `extra_file_shared`, `extra_file_saved`,
+  `extra_file_deleted`, `extra_batch_operation`.
 
 No photos, no location, no serial numbers, no personal data. The install
 ID is a random UUID, regenerable from Settings.
@@ -101,6 +160,7 @@ ID is a random UUID, regenerable from Settings.
    after deployment.
 4. The email flow stays untouched: upload is an additional option, not a
    replacement.
-5. Possible later events: video/panorama outcomes, gallery import/export
-   counts, GB Storage sync. Do not add new payloads with personal data.
+5. Usage instrumentation v2 (2026-12-17): the events above are
+   implemented and compile-verified, but NOT yet verified on a device
+   (capture on a real reader session, WorkManager flush behavior).
 

@@ -91,10 +91,14 @@ import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.GbcPalette;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.UnicodeExifInterface;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.BufferedWriter;
 import java.io.ByteArrayOutputStream;
@@ -205,6 +209,18 @@ public class GalleryUtils {
                 showNotification(context, savedExportEntry);
             }
         }
+        JSONObject savedPayload = new JSONObject();
+        try {
+            savedPayload.put("format", options.exportPng ? "png" : "txt");
+            savedPayload.put("count", gbcImages.size());
+            savedPayload.put("export_size", options.exportSize);
+            savedPayload.put("crop", crop);
+            savedPayload.put("square", options.exportSquare);
+            savedPayload.put("metadata", options.exportMetadata);
+            savedPayload.put("success_count", savedCount);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("gallery_photo_saved", savedPayload);
         //Only announce success when every image was actually saved
         if (savedCount == gbcImages.size()) {
             if (options.exportPng) {
@@ -267,6 +283,17 @@ public class GalleryUtils {
     }
 
     public static void shareImage(List<GbcImage> gbcImages, Context context, boolean crop, ExportOptions options) {
+        JSONObject sharedPayload = new JSONObject();
+        try {
+            sharedPayload.put("format", options.exportPng ? "png" : "txt");
+            sharedPayload.put("count", gbcImages.size());
+            sharedPayload.put("export_size", options.exportSize);
+            sharedPayload.put("crop", crop);
+            sharedPayload.put("square", options.exportSquare);
+            sharedPayload.put("metadata", options.exportMetadata);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("gallery_photo_shared", sharedPayload);
         ArrayList<Uri> imageUris = new ArrayList<>();
         FileOutputStream fileOutputStream = null;
 
@@ -580,6 +607,13 @@ public class GalleryUtils {
                 sortModeEnum = valueOf(sortMode);
                 editor.putString("sort_by_date", CREATION_DATE.name());
                 editor.apply();
+                JSONObject sortDatePayload = new JSONObject();
+                try {
+                    sortDatePayload.put("sort_mode", sortMode);
+                    sortDatePayload.put("descending", sortDescending);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gallery_sort_changed", sortDatePayload);
                 checkSorting(context);
                 updateGridView();
 
@@ -592,6 +626,13 @@ public class GalleryUtils {
                 sortModeEnum = valueOf(sortMode);
                 editor.putString("sort_by_date", IMPORT_DATE.name());
                 editor.apply();
+                JSONObject sortImportPayload = new JSONObject();
+                try {
+                    sortImportPayload.put("sort_mode", sortMode);
+                    sortImportPayload.put("descending", sortDescending);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gallery_sort_changed", sortImportPayload);
                 checkSorting(context);
 
             }
@@ -604,6 +645,13 @@ public class GalleryUtils {
                 sortModeEnum = valueOf(sortMode);
                 editor.putString("sort_by_date", TITLE.name());
                 editor.apply();
+                JSONObject sortTitlePayload = new JSONObject();
+                try {
+                    sortTitlePayload.put("sort_mode", sortMode);
+                    sortTitlePayload.put("descending", sortDescending);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gallery_sort_changed", sortTitlePayload);
                 checkSorting(context);
                 updateGridView();
             }
@@ -614,6 +662,13 @@ public class GalleryUtils {
                 sortDescending = false;
                 editor.putBoolean("sort_descending", false);
                 editor.apply();
+                JSONObject sortAscPayload = new JSONObject();
+                try {
+                    sortAscPayload.put("sort_mode", sortMode);
+                    sortAscPayload.put("descending", sortDescending);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gallery_sort_changed", sortAscPayload);
                 checkSorting(context);
                 updateGridView();
 
@@ -625,6 +680,13 @@ public class GalleryUtils {
                 sortDescending = true;
                 editor.putBoolean("sort_descending", true);
                 editor.apply();
+                JSONObject sortDescPayload = new JSONObject();
+                try {
+                    sortDescPayload.put("sort_mode", sortMode);
+                    sortDescPayload.put("descending", sortDescending);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gallery_sort_changed", sortDescPayload);
                 checkSorting(context);
                 updateGridView();
 

@@ -14,6 +14,9 @@ import android.util.Log;
 
 import com.mraulio.gbcameramanager.utils.Utils;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import org.json.JSONException;
+import org.json.JSONObject;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -391,6 +394,20 @@ public final class LiveCameraRecording {
         if (error == null) {
             context.sendBroadcast(new Intent(ACTION_VIDEO_SAVED).setPackage(context.getPackageName()));
         }
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("duration_ms", (int) ((current.stopUs - current.firstFrameUs) / 1000));
+            telemetryPayload.put("microphone", current.microphone);
+            telemetryPayload.put("archive_raw", current.archiveRaw);
+            telemetryPayload.put("success", error == null);
+            if (error != null) {
+                String errorMessage = error.getMessage() == null ? error.toString() : error.getMessage();
+                telemetryPayload.put("error", errorMessage.length() > 300
+                        ? errorMessage.substring(0, 300) : errorMessage);
+            }
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("video_recording_finished", telemetryPayload);
         mainHandler.post(() -> listener.onFinished(this, result, error));
     }
 

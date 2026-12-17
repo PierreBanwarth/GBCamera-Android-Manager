@@ -131,7 +131,7 @@ pveam download local debian-12-standard_12.7-1_amd64.tar.zst
 
 # Créer le conteneur — vérifie que l'ID 200 est libre (pct list),
 # sinon choisis un autre numéro et garde-le pour la suite
-pct create local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst 200 \
+pct create 200 local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst \
   --hostname gbcam-collector --memory 512 --swap 512 --cores 1 \
   --rootfs local-lvm:4 --net0 name=eth0,bridge=vmbr0,ip=dhcp \
   --unprivileged 1 --onboot 1 --start 1

@@ -23,6 +23,10 @@ import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcPalette;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 
@@ -208,6 +212,13 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
                         editor.putString("default_palette_id", paletteId);
                         editor.apply();
                         StaticValues.defaultPaletteId = paletteId;
+                        // Telemetry: default palette changed (palette id may be user-defined, trimmed)
+                        JSONObject defaultPalettePayload = new JSONObject();
+                        try {
+                            defaultPalettePayload.put("palette_id", paletteId == null ? null : paletteId.length() > 60 ? paletteId.substring(0, 60) : paletteId);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("default_palette_changed", defaultPalettePayload);
                         if (customGridViewAdapterPalette != null) {
                             customGridViewAdapterPalette.notifyDataSetChanged();
                         }

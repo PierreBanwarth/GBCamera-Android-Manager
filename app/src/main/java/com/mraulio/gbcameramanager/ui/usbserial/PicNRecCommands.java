@@ -15,7 +15,10 @@ import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.ImageData;
 import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.utils.Utils;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -430,6 +433,16 @@ public class PicNRecCommands {
                 tv.setText(context.getString(R.string.picnrec_no_images));
                 return;
             }
+
+            // Telemetry: one event per successful photo fetch from the Pic'n'Rec cartridge.
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("source", "picnrec");
+                telemetryPayload.put("image_count", UsbSerialFragment.finalListImages.size());
+                telemetryPayload.put("last_image_number", lastImageNumber);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("cart_photos_fetched", telemetryPayload);
 
             tv.setText(context.getString(R.string.picnrec_import_ready) + UsbSerialFragment.finalListImages.size());
             UsbSerialFragment.btnAddImages.setVisibility(View.VISIBLE);

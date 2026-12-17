@@ -457,7 +457,7 @@ public class GBxCartCommands {
                         session.firmwareVersion, session.firmwareSignature, session.firmwarePcbVersion,
                         session.deviceName, session.cameraClockProfile.name(),
                         session.cameraCompatibilityIssue, session.powerControlSupport,
-                        probe.baudRate, activeBaudRate);
+                        probe.baudRate, activeBaudRate, isSimulatedLink(port));
             diagnostic(Log.INFO, "Firmware", "version=" + session.firmwareVersion + ", device=\""
                     + session.deviceName + "\", signature=" + session.firmwareSignature
                     + ", pcbVersion=" + session.firmwarePcbVersion
@@ -486,9 +486,10 @@ public class GBxCartCommands {
                                                  int pcbVersion, String deviceName,
                                                  String cameraProfile, String cameraIssue,
                                                  boolean powerControl, int probeBaudRate,
-                                                 int activeBaudRate) {
+                                                 int activeBaudRate, boolean simulated) {
         JSONObject payload = new JSONObject();
         try {
+            payload.put("simulated", simulated);
             payload.put("vid", String.format(Locale.ROOT, "%04X", vendorId & 0xFFFF));
             payload.put("pid", String.format(Locale.ROOT, "%04X", productId & 0xFFFF));
             payload.put("protocol", protocolId);
@@ -551,7 +552,7 @@ public class GBxCartCommands {
             telemetryReaderConnected(vendorId, productId, protocol.id(),
                     firmwareVersion, '\0', info.boardRevision, deviceName,
                     CameraClockProfile.EPILOGUE_OPERATOR.name(), cameraIssue, false,
-                    probeBaudRate, probeBaudRate);
+                    probeBaudRate, probeBaudRate, false);
             diagnostic(Log.INFO, "Firmware", "Epilogue Operator identified: app="
                     + info.appVersionString() + ", sys=" + info.sysVersion[0] + "."
                     + info.sysVersion[1] + "." + info.sysVersion[2]

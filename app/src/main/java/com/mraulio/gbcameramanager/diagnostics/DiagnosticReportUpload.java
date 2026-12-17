@@ -24,14 +24,14 @@ public final class DiagnosticReportUpload {
      * once the server is deployed (see server/README.md). Shared with the
      * telemetry upload worker.
      */
-    public static final String SERVER_BASE_URL = "https://gbcamera-telemetry.fly.dev";
+    public static final String SERVER_BASE_URL = "http://192.168.1.179:8000";
 
     /**
      * Ingestion bearer token shared with the collector (GBCAM_INGEST_TOKEN
      * on the server). TODO(owner): generate and set both sides to the same
      * random value before releasing. Shared with the telemetry upload worker.
      */
-    public static final String INGEST_TOKEN = "CHANGE_ME_BEFORE_RELEASE";
+    public static final String INGEST_TOKEN = "yq9LoVrYByazY_9s3G6NDP7ncDWiYDhVBl6VP5q_k-M";
 
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;

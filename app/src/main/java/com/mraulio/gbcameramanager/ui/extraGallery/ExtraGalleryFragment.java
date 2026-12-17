@@ -50,10 +50,14 @@ import android.widget.Toast;
 
 import com.mraulio.gbcameramanager.R;
 
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryUtils;
 import com.mraulio.gbcameramanager.ui.gallery.RgbUtils;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -166,6 +170,12 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
 
                         ImageView imageView = dialogView.findViewById(R.id.imageView);
 
+                        JSONObject viewedPayload = new JSONObject();
+                        try {
+                            viewedPayload.put("is_gif", isGif(fileList.get(globalImageIndex)));
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("extra_file_viewed", viewedPayload);
                         if (isGif(fileList.get(globalImageIndex))) {
                             try {
                                 InputStream inputStream = new FileInputStream(fileList.get(globalImageIndex));
@@ -241,8 +251,22 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
 
                                                 if (file.delete()) {
                                                     toast(getContext(), getString(R.string.deleted_sav) + file.getName());
+                                                    JSONObject deletedPayload = new JSONObject();
+                                                    try {
+                                                        deletedPayload.put("is_gif", isGif(file));
+                                                        deletedPayload.put("success", true);
+                                                    } catch (JSONException ignored) {
+                                                    }
+                                                    Telemetry.record("extra_file_deleted", deletedPayload);
                                                 } else {
                                                     toast(getContext(), getString(R.string.toast_couldnt_delete_sav));
+                                                    JSONObject deleteFailPayload = new JSONObject();
+                                                    try {
+                                                        deleteFailPayload.put("is_gif", isGif(file));
+                                                        deleteFailPayload.put("success", false);
+                                                    } catch (JSONException ignored) {
+                                                    }
+                                                    Telemetry.record("extra_file_deleted", deleteFailPayload);
                                                 }
 
                                                 deleteDialog.dismiss();
@@ -394,6 +418,12 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
 
     public void loadAndDisplayImages() {
         fileList = loadFilesFromDirectory(IMAGES_FOLDER);
+        JSONObject extraOpenPayload = new JSONObject();
+        try {
+            extraOpenPayload.put("file_count", fileList.size());
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("extra_gallery_open", extraOpenPayload);
         itemsPage = StaticValues.imagesPage;
         lastPage = (fileList.size() - 1) / itemsPage;
         // Deletions can leave page beyond the recomputed last page
@@ -596,6 +626,13 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
             Utils.SavedExportEntry savedExportEntry = saveFileToConfiguredLocation(tempFile, displayName, mimeType);
             Toast.makeText(getContext(), getString(R.string.toast_saved), Toast.LENGTH_LONG).show();
             showNotification(getContext(), savedExportEntry);
+            JSONObject savedPayload = new JSONObject();
+            try {
+                savedPayload.put("is_gif", isGif(sourceFile));
+                savedPayload.put("export_size", options.exportSize);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("extra_file_saved", savedPayload);
         } catch (IOException e) {
             e.printStackTrace();
             toast(getContext(), getString(R.string.animation_export_failed));
@@ -628,6 +665,13 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
             intent.putExtra(Intent.EXTRA_STREAM, uri);
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             getContext().startActivity(Intent.createChooser(intent, getString(R.string.share)));
+            JSONObject sharedPayload = new JSONObject();
+            try {
+                sharedPayload.put("is_gif", isGif(sourceFile));
+                sharedPayload.put("export_size", options.exportSize);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("extra_file_shared", sharedPayload);
         } catch (IOException e) {
             e.printStackTrace();
             toast(getContext(), getString(R.string.animation_export_failed));
@@ -922,6 +966,13 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
         switch (item.getItemId()) {
             case R.id.action_average_extra:
                 if (!selectedFilesIndex.isEmpty()) {
+                    JSONObject hdrBatchPayload = new JSONObject();
+                    try {
+                        hdrBatchPayload.put("operation", "hdr");
+                        hdrBatchPayload.put("count", selectedFilesIndex.size());
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("extra_batch_operation", hdrBatchPayload);
                     List<Bitmap> bitmapListToAverage = new ArrayList<>();
                     for (int i : selectedFilesIndex) {
                         File file = fileList.get(i);
@@ -1006,6 +1057,13 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
 
             case R.id.action_rgb_extra:
                 if (!selectedFilesIndex.isEmpty()) {
+                    JSONObject rgbBatchPayload = new JSONObject();
+                    try {
+                        rgbBatchPayload.put("operation", "rgb");
+                        rgbBatchPayload.put("count", selectedFilesIndex.size());
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("extra_batch_operation", rgbBatchPayload);
                     if (RgbUtils.shouldUseLegacyRgbDialog(selectedFilesIndex.size()) || RgbUtils.isBatchRgbSelectionValid(RgbUtils.MODE_RGB, selectedFilesIndex.size())) {
                         launchRgbComposition(RgbUtils.MODE_RGB);
                     } else {
@@ -1016,6 +1074,13 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                 return true;
             case R.id.action_average_rgb_extra:
                 if (!selectedFilesIndex.isEmpty()) {
+                    JSONObject averageRgbBatchPayload = new JSONObject();
+                    try {
+                        averageRgbBatchPayload.put("operation", "average_rgb");
+                        averageRgbBatchPayload.put("count", selectedFilesIndex.size());
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("extra_batch_operation", averageRgbBatchPayload);
                     if (RgbUtils.isBatchRgbSelectionValid(RgbUtils.MODE_AVERAGE_RGB, selectedFilesIndex.size())) {
                         launchRgbComposition(RgbUtils.MODE_AVERAGE_RGB);
                     } else {

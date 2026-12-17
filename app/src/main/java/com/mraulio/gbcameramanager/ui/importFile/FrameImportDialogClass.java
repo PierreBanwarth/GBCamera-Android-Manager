@@ -44,9 +44,13 @@ import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.db.FrameDao;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.frames.UpdateFrameAsyncTask;
 import com.mraulio.gbcameramanager.ui.gallery.UpdateImageAsyncTask;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -483,12 +487,30 @@ public class FrameImportDialogClass {
                             }
 
                             new ImportFragment.SaveFrameAsyncTask(newFrameImages, context).execute();
+                            // Telemetry: new frame saved from the import dialog
+                            JSONObject framePayload = new JSONObject();
+                            try {
+                                framePayload.put("is_new", true);
+                                framePayload.put("wild_frame", frameBitmap.getHeight() != 144);
+                                framePayload.put("group_new", !frameGroupsNames.containsKey(frameGroupId[0]));
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("frame_saved", framePayload);
                             alertdialog.dismiss();
                         }
                     }
                 } else {
                     //Editing the frame
                     if (validId[0]) {
+                        // Telemetry: existing frame edited from the import dialog
+                        JSONObject framePayload = new JSONObject();
+                        try {
+                            framePayload.put("is_new", false);
+                            framePayload.put("wild_frame", frameBitmap.getHeight() != 144);
+                            framePayload.put("group_new", !frameGroupsNames.containsKey(frameGroupId[0]));
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("frame_saved", framePayload);
                         if (!frameGroupsNames.containsKey(frameGroupId[0])) {//This means it's a new group created
                             frameGroupsNames.put(frameGroupId[0], newFrameGroupPlaceholder[0]);
 

@@ -32,10 +32,14 @@ import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -159,6 +163,18 @@ public class GbStorageFragment extends Fragment {
             if (!result.success) {
                 Utils.toast(requireContext(), result.message);
                 statusText.setText(result.message);
+                // Telemetry: remote page fetch failed
+                JSONObject pagePayload = new JSONObject();
+                try {
+                    pagePayload.put("page", currentPageIndex + 1);
+                    pagePayload.put("page_size", pageSize);
+                    pagePayload.put("total_count", totalCount);
+                    pagePayload.put("success", false);
+                    pagePayload.put("sort", sort);
+                    pagePayload.put("tag_filter_count", tagFilters.size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gbstorage_page_fetched", pagePayload);
                 return;
             }
             remoteImages.clear();
@@ -166,6 +182,18 @@ public class GbStorageFragment extends Fragment {
             selectedRemotePositions.clear();
             nextCursor = result.nextCursor;
             totalCount = result.totalCount;
+            // Telemetry: remote page fetched successfully
+            JSONObject pagePayload = new JSONObject();
+            try {
+                pagePayload.put("page", currentPageIndex + 1);
+                pagePayload.put("page_size", pageSize);
+                pagePayload.put("total_count", totalCount);
+                pagePayload.put("success", true);
+                pagePayload.put("sort", sort);
+                pagePayload.put("tag_filter_count", tagFilters.size());
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("gbstorage_page_fetched", pagePayload);
             updateGrid();
             loadVisibleThumbnails(thumbnailLoadGeneration);
         });
@@ -301,8 +329,22 @@ public class GbStorageFragment extends Fragment {
             if (!isAdded()) return;
             if (!result.success) {
                 Utils.toast(requireContext(), result.message);
+                // Telemetry: remote image fetch for viewing failed
+                JSONObject viewedPayload = new JSONObject();
+                try {
+                    viewedPayload.put("success", false);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gbstorage_photo_viewed", viewedPayload);
                 return;
             }
+            // Telemetry: remote image fetched and opened for viewing
+            JSONObject viewedPayload = new JSONObject();
+            try {
+                viewedPayload.put("success", true);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("gbstorage_photo_viewed", viewedPayload);
             visibleRemoteImages.set(position, result.remoteImage);
             replaceRemoteImage(result.remoteImage);
             new RemoteImageDialog(requireActivity(), new ArrayList<>(visibleRemoteImages), position, displayMetrics, this::refreshCurrentPage).show();
@@ -374,6 +416,15 @@ public class GbStorageFragment extends Fragment {
     private void downloadSelectedImageAt(List<RemoteGbStorageImage> selectedImages, int index, int downloaded, int skipped, LoadingDialog loadingDialog) {
         if (index >= selectedImages.size()) {
             loadingDialog.dismissDialog();
+            // Telemetry: batch download of selected remote images finished
+            JSONObject downloadedPayload = new JSONObject();
+            try {
+                downloadedPayload.put("requested", selectedImages.size());
+                downloadedPayload.put("downloaded", downloaded);
+                downloadedPayload.put("skipped_duplicates", skipped);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("gbstorage_images_downloaded", downloadedPayload);
             if (isAdded()) {
                 Utils.toast(requireContext(), getString(R.string.gbstorage_remote_sync_selected_done, downloaded, skipped));
             }

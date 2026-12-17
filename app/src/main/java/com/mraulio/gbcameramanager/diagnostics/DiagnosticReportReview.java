@@ -37,12 +37,12 @@ public final class DiagnosticReportReview {
                 .setTitle(R.string.diagnostic_report_title)
                 .setView(review)
                 .setNegativeButton(R.string.diagnostic_report_cancel, null)
-                .setNeutralButton(R.string.diagnostic_upload_action, null)
-                .setPositiveButton(R.string.diagnostic_report_send_action, null)
+                .setNeutralButton(R.string.diagnostic_report_send_action, null)
+                .setPositiveButton(R.string.diagnostic_upload_action, null)
                 .create();
         dialog.setOnShowListener(ignored -> {
-            android.widget.Button emailButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-            android.widget.Button uploadButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            android.widget.Button emailButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+            android.widget.Button uploadButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
             uploadButton.setOnClickListener(button -> {
                 uploadButton.setEnabled(false);
                 emailButton.setEnabled(false);

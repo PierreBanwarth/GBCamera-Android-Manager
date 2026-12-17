@@ -41,8 +41,12 @@ import androidx.media3.common.util.UnstableApi;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gallery.SaveImageAsyncTask;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -300,6 +304,14 @@ public class ImagesImportDialog {
                 saveDialog.showDialog();
                 SaveImageAsyncTask saveImageAsyncTask = new SaveImageAsyncTask(newGbcImages, newImageBitmaps, context, tvFileName, numImagesAdded, null, saveDialog);
                 saveImageAsyncTask.execute();
+                // Telemetry: sav/rom/image (single or multi) images committed for import
+                JSONObject importedPayload = new JSONObject();
+                try {
+                    importedPayload.put("file_type", ImportFragment.fileType != null ? ImportFragment.fileType.toString().toLowerCase(Locale.ROOT) : null);
+                    importedPayload.put("added_count", newGbcImages.size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("images_imported", importedPayload);
 
                 dialog.dismiss();
             }

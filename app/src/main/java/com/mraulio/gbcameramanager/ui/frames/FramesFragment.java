@@ -47,6 +47,7 @@ import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.db.FrameDao;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 
 import org.json.JSONArray;
@@ -192,6 +193,15 @@ public class FramesFragment extends Fragment {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
                             new DeleteFrameAsyncTask(framesToDelete, spFrameGroups, frameGroupList, adapterFrameGroupsSpinner, frameGroupIds, tvNumFrames, customGridViewAdapterFrames[0], gridView, currentlyShowingFrames[0]).execute();
+                            // Telemetry: frame deleted (frame id may be user-defined, trimmed)
+                            JSONObject frameDeletedPayload = new JSONObject();
+                            try {
+                                String deletedFrameId = selectedFrame.getFrameId();
+                                frameDeletedPayload.put("frame_id", deletedFrameId == null ? null : deletedFrameId.length() > 60 ? deletedFrameId.substring(0, 60) : deletedFrameId);
+                                frameDeletedPayload.put("success", true);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("frame_deleted", frameDeletedPayload);
                             //I change the frame index of the images that have the deleted one to 0
                             //Also need to change the bitmap on the completeImageList so it changes on the Gallery
                             //I set the first frame and keep the palette for all the image, will need to check if the image keeps frame color or not
@@ -214,6 +224,15 @@ public class FramesFragment extends Fragment {
         btnExportFramesJson.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                // Telemetry: all frames exported to json
+                JSONObject framesExportedPayload = new JSONObject();
+                try {
+                    framesExportedPayload.put("scope", "all");
+                    framesExportedPayload.put("web_compatible", false);
+                    framesExportedPayload.put("count", framesList.size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("frames_exported", framesExportedPayload);
                 try {
                     framesJsonCreator(framesList, "gbcam_all_frames", false);
                 } catch (JSONException | IOException | NoSuchAlgorithmException e) {
@@ -226,6 +245,15 @@ public class FramesFragment extends Fragment {
             @Override
             public boolean onLongClick(View view) {
                 toast(getContext(), "Creating compatible json with web app");
+                // Telemetry: all frames exported to web-app compatible json
+                JSONObject framesExportedPayload = new JSONObject();
+                try {
+                    framesExportedPayload.put("scope", "all");
+                    framesExportedPayload.put("web_compatible", true);
+                    framesExportedPayload.put("count", framesList.size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("frames_exported", framesExportedPayload);
                 try {
                     framesJsonCreator(framesList, "gbcam_all_frames(webapp)", true);
                 } catch (JSONException | IOException | NoSuchAlgorithmException e) {
@@ -238,6 +266,15 @@ public class FramesFragment extends Fragment {
         btnExportCurrentGroup.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                // Telemetry: current frame group exported to json
+                JSONObject framesExportedPayload = new JSONObject();
+                try {
+                    framesExportedPayload.put("scope", "group");
+                    framesExportedPayload.put("web_compatible", false);
+                    framesExportedPayload.put("count", currentGroupList[0].size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("frames_exported", framesExportedPayload);
                 try {
                     framesJsonCreator(currentGroupList[0], "gbcam_framegroup_" + frameGroupId[0], false);
                 } catch (JSONException | IOException e) {
@@ -252,6 +289,15 @@ public class FramesFragment extends Fragment {
             @Override
             public boolean onLongClick(View view) {
                 toast(getContext(), "Creating compatible json group export with web app");
+                // Telemetry: current frame group exported to web-app compatible json
+                JSONObject framesExportedPayload = new JSONObject();
+                try {
+                    framesExportedPayload.put("scope", "group");
+                    framesExportedPayload.put("web_compatible", true);
+                    framesExportedPayload.put("count", currentGroupList[0].size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("frames_exported", framesExportedPayload);
                 try {
                     framesJsonCreator(currentGroupList[0], "gbcam_framegroup(webapp)_" + frameGroupId[0], true);
                 } catch (JSONException | IOException e) {
@@ -282,6 +328,14 @@ public class FramesFragment extends Fragment {
                     builder.setPositiveButton(getString(R.string.delete), new DialogInterface.OnClickListener() {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
+                            // Telemetry: frame group deleted (the base gbcam group is never deletable)
+                            JSONObject groupDeletedPayload = new JSONObject();
+                            try {
+                                groupDeletedPayload.put("frame_count", currentlyShowingFrames[0].size());
+                                groupDeletedPayload.put("group_was_custom", !frameGroupId[0].startsWith("gbcam"));
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("frame_group_deleted", groupDeletedPayload);
                             //If framegroup is empty, just delete it
                             boolean groupIsEmpty = true;
                             for (GbcFrame allGbcFrames : framesList) {
@@ -810,6 +864,13 @@ public class FramesFragment extends Fragment {
                         editor.putString("default_frame_id", frameId);
                         editor.apply();
                         StaticValues.defaultFrameId = frameId;
+                        // Telemetry: default frame changed (frame id may be user-defined, trimmed)
+                        JSONObject defaultFramePayload = new JSONObject();
+                        try {
+                            defaultFramePayload.put("frame_id", frameId == null ? null : frameId.length() > 60 ? frameId.substring(0, 60) : frameId);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("default_frame_changed", defaultFramePayload);
                         if (customGridViewAdapterFrames != null) {
                             customGridViewAdapterFrames.notifyDataSetChanged();
                         }

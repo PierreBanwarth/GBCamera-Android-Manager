@@ -54,9 +54,13 @@ import android.widget.TextView;
 
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.TouchImageView;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -302,6 +306,14 @@ public class BigImageDialog {
         btnUpdateImage.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
+                JSONObject tagsPayload = new JSONObject();
+                try {
+                    tagsPayload.put("multi", false);
+                    tagsPayload.put("renamed", editingName[0]);
+                    tagsPayload.put("tags_count", tempTags.size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("photo_tags_updated", tagsPayload);
                 GbcImage gbcImageToUpdate = filteredGbcImages.get(globalImageIndex);
                 HashSet<String> tagsToSave = null;
                 if (editingName[0]) {
@@ -522,6 +534,14 @@ public class BigImageDialog {
         btnUpdateImage.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View view) {
+                JSONObject multiTagsPayload = new JSONObject();
+                try {
+                    multiTagsPayload.put("multi", true);
+                    multiTagsPayload.put("renamed", editingName[0]);
+                    multiTagsPayload.put("tags_count", tempTags.size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("photo_tags_updated", multiTagsPayload);
                 int nameIndex = 1;
                 int maxIndex = selectedImages.size();
                 int numDigits = String.valueOf(maxIndex).length();

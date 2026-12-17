@@ -107,6 +107,7 @@ import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.gbxcart.LiveCameraRecording;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager;
 import com.mraulio.gbcameramanager.sessions.CaptureSessionManager.CaptureSession;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gbstorage.GbStorageSyncManager;
 import com.mraulio.gbcameramanager.ui.usbserial.PrintOverArduino;
 import com.mraulio.gbcameramanager.utils.AnimatedGifEncoder;
@@ -122,6 +123,7 @@ import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.PanoramaFrame;
 import com.mraulio.gbcameramanager.model.PanoramaSession;
 
+import org.json.JSONException;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -476,6 +478,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     }
 
     private void openGalleryViewer(GalleryTimeline.Item selectedItem) {
+        JSONObject viewedPayload = new JSONObject();
+        try {
+            viewedPayload.put("media_type", selectedItem.isVideo() ? "video"
+                    : selectedItem.isPanoramaImage() ? "panorama" : "photo");
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("gallery_photo_viewed", viewedPayload);
         List<GalleryTimeline.Item> viewerItems = GalleryTimeline.newestFirst(galleryTimeline);
         int selectedIndex = viewerItems.indexOf(selectedItem);
         if (selectedIndex < 0 || !isAdded()) return;
@@ -514,11 +523,23 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
                     @Override
                     protected void onPostExecute(String location) {
+                        JSONObject extractPayload = new JSONObject();
+                        try {
+                            extractPayload.put("success", true);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("live_video_frame_extracted", extractPayload);
                         toast(context, context.getString(R.string.live_video_frame_saved, location));
                     }
 
                     @Override
                     protected void onError(Throwable error) {
+                        JSONObject extractFailPayload = new JSONObject();
+                        try {
+                            extractFailPayload.put("success", false);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("live_video_frame_extracted", extractFailPayload);
                         Log.e("GalleryFragment", "Could not extract video frame", error);
                         Throwable cause = error.getCause() == null ? error : error.getCause();
                         toast(context, context.getString(R.string.live_video_frame_error, cause.getMessage()));
@@ -1021,10 +1042,26 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
                                     imageByteList.add(Utils.encodeImage(printBitmap, "bw"));
                                     printOverArduino.sendThreadDelay(connection, driver.getDevice(), tvResponseBytes, imageByteList);
+                                    JSONObject collagePrintPayload = new JSONObject();
+                                    try {
+                                        collagePrintPayload.put("count", selectedImages.size());
+                                        collagePrintPayload.put("source", "collage");
+                                        collagePrintPayload.put("success", true);
+                                    } catch (JSONException ignored) {
+                                    }
+                                    Telemetry.record("photo_printed", collagePrintPayload);
                                 } catch (Exception e) {
                                     tv.append(e.toString());
                                     Toast toast = Toast.makeText(getContext(), getContext().getString(R.string.error_print_image) + e.toString(), Toast.LENGTH_LONG);
                                     toast.show();
+                                    JSONObject collagePrintFailPayload = new JSONObject();
+                                    try {
+                                        collagePrintFailPayload.put("count", selectedImages.size());
+                                        collagePrintFailPayload.put("source", "collage");
+                                        collagePrintFailPayload.put("success", false);
+                                    } catch (JSONException ignored) {
+                                    }
+                                    Telemetry.record("photo_printed", collagePrintFailPayload);
                                 }
                             } catch (Exception e) {
                                 e.printStackTrace();
@@ -1132,6 +1169,17 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                 if (exportSquare) {
                                     bitmap = makeSquareImage(bitmap);
                                 }
+                                JSONObject collagePayload = new JSONObject();
+                                try {
+                                    collagePayload.put("count", selectedImages.size());
+                                    collagePayload.put("cols_rows", colsRowsValue[0]);
+                                    collagePayload.put("horizontal", swHorizontalOrientation.isChecked());
+                                    collagePayload.put("half_frame", swHalfFrame.isChecked());
+                                    collagePayload.put("crop", swCropCollage.isChecked());
+                                    collagePayload.put("extra_padding", extraPaddingMultiplier[0]);
+                                } catch (JSONException ignored) {
+                                }
+                                Telemetry.record("collage_created", collagePayload);
                                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
                                 Toast toast = Toast.makeText(getContext(), getString(R.string.toast_saved) + " " + getString(R.string.collage), Toast.LENGTH_LONG);
                                 toast.show();
@@ -1187,6 +1235,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
             case R.id.action_duplicate:
                 if (selectionMode[0]) {
+                    JSONObject duplicatePayload = new JSONObject();
+                    try {
+                        duplicatePayload.put("count", selectedImages.size());
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("photos_duplicated", duplicatePayload);
                     DuplicateDialog duplicateDialog = new DuplicateDialog(getContext(), selectedImages, customGridViewAdapterImage, filteredGbcImages, getActivity());
                     duplicateDialog.createDuplicateDialog();
                 }
@@ -1218,6 +1272,14 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                             loadDialog.showDialog();
                             loadDialog.setLoadingDialogText("");
                             new DeleteImageAsyncTask(selectedImages, getActivity(), loadDialog).execute();
+                            // Telemetry: deletion task launched, its own result is not observable here
+                            JSONObject deletePayload = new JSONObject();
+                            try {
+                                deletePayload.put("count", selectedImages.size());
+                                deletePayload.put("success", true);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("gallery_photos_deleted", deletePayload);
                         }
                     });
                     builder.setNegativeButton(getString(R.string.cancel), new DialogInterface.OnClickListener() {
@@ -1310,6 +1372,14 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         }
                         try (FileOutputStream out = new FileOutputStream(file)) {
                             Bitmap savedAveraged = Bitmap.createScaledBitmap(averaged[0], averaged[0].getWidth() * exportSize, averaged[0].getHeight() * exportSize, false);
+                            JSONObject hdrPayload = new JSONObject();
+                            try {
+                                hdrPayload.put("count", selectedImages.size());
+                                hdrPayload.put("crop", crop);
+                                hdrPayload.put("export_size", exportSize);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("hdr_created", hdrPayload);
                             savedAveraged.compress(Bitmap.CompressFormat.PNG, 100, out);
                             Toast toast = Toast.makeText(getContext(), getString(R.string.toast_saved) + " HDR!", Toast.LENGTH_LONG);
                             toast.show();
@@ -1416,6 +1486,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                             boolean exportMp4 = swMp4.isChecked() || !gifAllowed;
                             boolean loopAnimation = swLoop.isChecked();
                             boolean cropAnimation = swCrop.isChecked();
+                            boolean bounceAnimation = swBounce.isChecked();
                             int frameRate = fps[0];
 
                             if (!exportMp4 && !gifAllowed) {
@@ -1449,6 +1520,19 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                             false
                                     );
 
+                                    JSONObject animPayload = new JSONObject();
+                                    try {
+                                        animPayload.put("format", exportMp4 ? "mp4" : "gif");
+                                        animPayload.put("frame_count", frameSequence.size());
+                                        animPayload.put("fps", frameRate);
+                                        animPayload.put("loop", loopAnimation);
+                                        animPayload.put("bounce", bounceAnimation);
+                                        animPayload.put("crop", cropAnimation);
+                                        animPayload.put("success", true);
+                                    } catch (JSONException ignored) {
+                                    }
+                                    Telemetry.record("animation_exported", animPayload);
+
                                     animationActivity.runOnUiThread(() -> {
                                         if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                         loadDialog.dismissDialog();
@@ -1457,6 +1541,18 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                     });
                                 } catch (IOException e) {
                                     e.printStackTrace();
+                                    JSONObject animFailPayload = new JSONObject();
+                                    try {
+                                        animFailPayload.put("format", exportMp4 ? "mp4" : "gif");
+                                        animFailPayload.put("frame_count", frameSequence.size());
+                                        animFailPayload.put("fps", frameRate);
+                                        animFailPayload.put("loop", loopAnimation);
+                                        animFailPayload.put("bounce", bounceAnimation);
+                                        animFailPayload.put("crop", cropAnimation);
+                                        animFailPayload.put("success", false);
+                                    } catch (JSONException ignored) {
+                                    }
+                                    Telemetry.record("animation_exported", animFailPayload);
                                     animationActivity.runOnUiThread(() -> {
                                         if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
                                         loadDialog.dismissDialog();
@@ -1600,14 +1696,35 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
                             try (FileWriter fileWriter = new FileWriter(file)) {
                                 fileWriter.write(jsonString);
+                                JSONObject jsonBackupPayload = new JSONObject();
+                                try {
+                                    jsonBackupPayload.put("count", selectedImages.size());
+                                    jsonBackupPayload.put("success", true);
+                                } catch (JSONException ignored) {
+                                }
+                                Telemetry.record("json_backup_exported", jsonBackupPayload);
                                 Utils.toast(getContext(), getString(R.string.json_backup_saved) + "\n" + file.getAbsolutePath());
                                 showNotification(getContext(), file);
                             } catch (IOException e) {
                                 e.printStackTrace();
+                                JSONObject jsonBackupFailPayload = new JSONObject();
+                                try {
+                                    jsonBackupFailPayload.put("count", selectedImages.size());
+                                    jsonBackupFailPayload.put("success", false);
+                                } catch (JSONException ignored) {
+                                }
+                                Telemetry.record("json_backup_exported", jsonBackupFailPayload);
                                 Utils.toast(getContext(), getString(R.string.json_backup_failed) + "\n" + e.getMessage());
                             }
                         } catch (Exception e) {
                             e.printStackTrace();
+                            JSONObject jsonBackupFailPayload = new JSONObject();
+                            try {
+                                jsonBackupFailPayload.put("count", selectedImages.size());
+                                jsonBackupFailPayload.put("success", false);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("json_backup_exported", jsonBackupFailPayload);
                             Utils.toast(getContext(), getString(R.string.json_backup_failed) + "\n" + e.getMessage());
                         }
                         loadDialog.dismissDialog();
@@ -1619,6 +1736,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 return true;
             case R.id.action_gbstorage_sync:
                 if (selectionMode[0] && !selectedImages.isEmpty()) {
+                    JSONObject syncPayload = new JSONObject();
+                    try {
+                        syncPayload.put("count", selectedImages.size());
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("gbstorage_selection_sync_started", syncPayload);
                     GbStorageSyncManager.startSelectionSync(getActivity(), selectedImages, filteredGbcImages);
                 } else {
                     Utils.toast(getContext(), getString(R.string.no_selected));
@@ -1798,6 +1921,14 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                                     bitmaps.add(fusedImage[0]);
                                                     gbcImages.add(gbcImage);
                                                     new SaveImageAsyncTask(gbcImages, bitmaps, getContext(), null, 0, customGridViewAdapterImage, loadDialog).execute();
+                                                    JSONObject fusionAddPayload = new JSONObject();
+                                                    try {
+                                                        fusionAddPayload.put("mode", mode[0] == 0 ? "1x1" : mode[0] == 1 ? "horizontal" : "vertical");
+                                                        fusionAddPayload.put("added_to_gallery", true);
+                                                        fusionAddPayload.put("success", true);
+                                                    } catch (JSONException ignored) {
+                                                    }
+                                                    Telemetry.record("fusion_created", fusionAddPayload);
                                                 } else {
                                                     toast(getContext(), getContext().getString(R.string.image_exists));
                                                 }
@@ -1830,12 +1961,28 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                                 bitmap = makeSquareImage(bitmap);
                                             }
                                             bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
+                                            JSONObject fusionPayload = new JSONObject();
+                                            try {
+                                                fusionPayload.put("mode", mode[0] == 0 ? "1x1" : mode[0] == 1 ? "horizontal" : "vertical");
+                                                fusionPayload.put("added_to_gallery", swAddGallery.isChecked());
+                                                fusionPayload.put("success", true);
+                                            } catch (JSONException ignored) {
+                                            }
+                                            Telemetry.record("fusion_created", fusionPayload);
                                             Toast toast = Toast.makeText(getContext(), getString(R.string.toast_saved) + " Fusion", Toast.LENGTH_LONG);
                                             toast.show();
                                             mediaScanner(file, getContext());
                                             showNotification(getContext(), file);
                                         } catch (IOException e) {
                                             e.printStackTrace();
+                                            JSONObject fusionFailPayload = new JSONObject();
+                                            try {
+                                                fusionFailPayload.put("mode", mode[0] == 0 ? "1x1" : mode[0] == 1 ? "horizontal" : "vertical");
+                                                fusionFailPayload.put("added_to_gallery", swAddGallery.isChecked());
+                                                fusionFailPayload.put("success", false);
+                                            } catch (JSONException ignored) {
+                                            }
+                                            Telemetry.record("fusion_created", fusionFailPayload);
                                         }
                                     }
                                 });
@@ -1992,6 +2139,14 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 selectedFilterTags = getSelectedTags();
                 hiddenFilterTags = getHiddenTags();
                 updateGridView();
+                // Telemetry: gallery contents are ready, report the opening
+                JSONObject galleryOpenPayload = new JSONObject();
+                try {
+                    galleryOpenPayload.put("photo_count", Utils.gbcImagesList.size());
+                    galleryOpenPayload.put("sort_mode", StaticValues.sortModeEnum.name());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("gallery_open", galleryOpenPayload);
                 galleryPhotosReady = true;
                 maybeOpenRequestedLatestMedia();
             }

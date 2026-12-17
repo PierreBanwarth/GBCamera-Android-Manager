@@ -122,7 +122,7 @@ working — recreate the exact same records there:
 ```bash
 pveam update
 pveam download local debian-12-standard_12.7-1_amd64.tar.zst   # version may differ: pveam available | grep debian
-pct create local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst 200 \
+pct create 200 local:vztmpl/debian-12-standard_12.7-1_amd64.tar.zst \
   --hostname gbcam-collector --memory 512 --swap 512 --cores 1 \
   --rootfs local-lvm:4 --net0 name=eth0,bridge=vmbr0,ip=dhcp \
   --unprivileged 1 --onboot 1 --start 1

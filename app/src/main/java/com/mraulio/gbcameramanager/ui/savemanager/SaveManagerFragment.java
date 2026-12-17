@@ -39,9 +39,13 @@ import com.mraulio.gbcameramanager.model.GbcImage;
 import com.mraulio.gbcameramanager.model.ImageData;
 import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import org.json.JSONException;
+import org.json.JSONObject;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -234,6 +238,15 @@ public class SaveManagerFragment extends Fragment {
 
         @Override
         protected void onPostExecute(Void aVoid) {
+            // Telemetry: images from the sav file added to the gallery
+            JSONObject addedPayload = new JSONObject();
+            try {
+                addedPayload.put("added_count", numImagesAdded);
+                addedPayload.put("use_mod_date", swModDate.isChecked());
+                addedPayload.put("success", true);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("sav_images_added", addedPayload);
             retrieveTags(gbcImagesList);
             Utils.toast(getContext(), getString(R.string.images_added) + numImagesAdded);
             numImagesAdded = 0;
@@ -285,6 +298,20 @@ public class SaveManagerFragment extends Fragment {
             super.onPostExecute(aVoid);
 
             loadingDialog.dismissDialog();
+            // Telemetry: sav file read result
+            JSONObject savReadPayload = new JSONObject();
+            try {
+                savReadPayload.put("success", lastSeenImage != null);
+                String saveType = "international";
+                if (saveTypeIntJpHk == Utils.SAVE_TYPE_INT_JP_HK.JP) {
+                    saveType = "japanese";
+                } else if (saveTypeIntJpHk == Utils.SAVE_TYPE_INT_JP_HK.HK) {
+                    saveType = "hello_kitty";
+                }
+                savReadPayload.put("save_type", saveType);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("sav_file_read", savReadPayload);
             if (lastSeenImage != null) {
                 showImages(gridviewSaves);
                 btnAdd.setEnabled(true);
@@ -402,6 +429,13 @@ public class SaveManagerFragment extends Fragment {
             public void onClick(DialogInterface dialog, int which) {
                 //Try to delete the file
                 if (selectedFile.delete()) {
+                    // Telemetry: sav file deleted
+                    JSONObject deletedPayload = new JSONObject();
+                    try {
+                        deletedPayload.put("success", true);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("sav_file_deleted", deletedPayload);
                     Utils.toast(getContext(), getString(R.string.toast_sav_deleted));
                     if (gridAdapter != null) {
                         gridAdapter.clear();
@@ -411,6 +445,13 @@ public class SaveManagerFragment extends Fragment {
                     listViewAdapter.notifyDataSetChanged();
                     btnDelete.setEnabled(false);
                 } else {
+                    // Telemetry: sav file deletion failed
+                    JSONObject deletedPayload = new JSONObject();
+                    try {
+                        deletedPayload.put("success", false);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("sav_file_deleted", deletedPayload);
                     Utils.toast(getContext(), getString(R.string.toast_couldnt_delete_sav));
                 }
             }

@@ -150,13 +150,13 @@
     <string name="diagnostic_report_title">Review diagnostic report</string>
     <string name="diagnostic_report_review_hint">Review the information below before sharing it by email or sending it to the diagnostic server. It may include up to five raw camera frames as hex data, which can reveal photographed content. The report excludes serial numbers, personal files and Android system logs.</string>
     <string name="diagnostic_recipient">Recipient email</string>
-    <string name="diagnostic_report_send_action">Continue to email</string>
+    <string name="diagnostic_report_send_action">By email</string>
     <string name="diagnostic_email_body">I am attaching a GBCamera Manager diagnostic report to help investigate an issue. I reviewed the report before sharing it.</string>
     <string name="diagnostic_email_chooser">Send diagnostic report</string>
     <string name="diagnostic_no_email_app">No email application is available to send this report.</string>
     <string name="diagnostic_report_error">Could not create or share the diagnostic report: %1$s</string>
     <string name="diagnostic_report_cancel">Cancel</string>
-    <string name="diagnostic_upload_action">Send to server</string>
+    <string name="diagnostic_upload_action">Send</string>
     <string name="diagnostic_upload_success">The report was delivered to the diagnostic server.</string>
     <string name="diagnostic_upload_error">Upload to the diagnostic server failed: %1$s</string>
     <string name="settings_section_telemetry">Anonymous statistics</string>

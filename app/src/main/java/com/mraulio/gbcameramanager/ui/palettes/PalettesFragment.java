@@ -56,6 +56,7 @@ import com.mraulio.gbcameramanager.utils.Utils;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.model.GbcPalette;
+import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 
 import org.json.JSONArray;
@@ -137,6 +138,13 @@ public class PalettesFragment extends Fragment {
                         pal.setFavorite(pal.isFavorite() ? false : true);
                         paletteAdapter.notifyDataSetChanged();
                         new UpdatePaletteAsyncTask(pal).execute();
+                        // Telemetry: palette favorite flag toggled
+                        JSONObject favoritePayload = new JSONObject();
+                        try {
+                            favoritePayload.put("favorite", pal.isFavorite());
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("palette_favorite_toggled", favoritePayload);
                         sortPalettes();
                     }
                 }
@@ -167,6 +175,14 @@ public class PalettesFragment extends Fragment {
                         @Override
                         public void onClick(DialogInterface dialog, int which) {
                             new SavePaletteAsyncTask(Utils.gbcPalettesList.get(position), false).execute();
+                            // Telemetry: palette deleted
+                            JSONObject paletteDeletedPayload = new JSONObject();
+                            try {
+                                paletteDeletedPayload.put("was_default", Utils.gbcPalettesList.get(position).getPaletteId().equals(StaticValues.defaultPaletteId));
+                                paletteDeletedPayload.put("success", true);
+                            } catch (JSONException ignored) {
+                            }
+                            Telemetry.record("palette_deleted", paletteDeletedPayload);
                             if (Utils.gbcPalettesList.get(position).getPaletteId().equals(StaticValues.defaultPaletteId)) {
                                 SharedPreferences.Editor editor = StaticValues.sharedPreferences.edit();
                                 editor.putString("default_palette_id", "bw");
@@ -228,6 +244,13 @@ public class PalettesFragment extends Fragment {
         btnExportPaletteJson.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
+                // Telemetry: palettes exported to json
+                JSONObject palettesExportedPayload = new JSONObject();
+                try {
+                    palettesExportedPayload.put("count", Utils.gbcPalettesList.size());
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("palettes_exported", palettesExportedPayload);
                 try {
                     PaletteJsonCreator();
                 } catch (JSONException e) {
@@ -770,6 +793,14 @@ public class PalettesFragment extends Fragment {
                         dialog.dismiss();
                         //To add it to the database
                         new SavePaletteAsyncTask(newPalette, true).execute();//Adding the new palette to the database
+                        // Telemetry: palette saved (never sending the palette id or name)
+                        JSONObject paletteSavedPayload = new JSONObject();
+                        try {
+                            paletteSavedPayload.put("is_new", PalettesFragment.this.newPalette);
+                            paletteSavedPayload.put("success", !alreadyExistingPaletteId);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("palette_saved", paletteSavedPayload);
 
                     }
                 }
