@@ -1973,18 +1973,20 @@ public class GBxCartCommands {
 
     private static void purgeInput(SerialLink port) {
         try {
+            if (port instanceof SimulatedReader) {
+                // In-memory link: the ACK renegotiation below would add the
+                // CH34x 200 ms settling sleep to every purge (the simulated
+                // capture purges several times per frame). There is no UART
+                // to resynchronise, so just drop any pending device output and
+                // keep the negotiated ACK state; no log either — at several
+                // purges per frame it only floods logcat and the diagnostic
+                // session's log buffer.
+                port.purgeHwBuffers(true, false);
+                return;
+            }
             diagnostic(Log.DEBUG, "USB", "Purging pending input bytes", null);
             DeviceSession session = deviceSessionForPort(port);
             if (session != null && session.ackState.isEnabled()) {
-                if (port instanceof SimulatedReader) {
-                    // In-memory link: the ACK renegotiation below would add the
-                    // CH34x 200 ms settling sleep to every purge (the simulated
-                    // capture purges several times per frame). There is no UART
-                    // to resynchronise, so just drop any pending device output
-                    // and keep the negotiated ACK state.
-                    port.purgeHwBuffers(true, false);
-                    return;
-                }
                 recoverGbxRwAckTransport(port);
                 return;
             }
