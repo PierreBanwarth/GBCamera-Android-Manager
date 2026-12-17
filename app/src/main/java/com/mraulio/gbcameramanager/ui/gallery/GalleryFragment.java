@@ -2288,6 +2288,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
     //Method to update the gallery gridview
     public static void updateGridView() {
+        // The view statics are released in onDestroyView; a delete or save task
+        // finishing after that must not dereference them.
+        if (gridView == null || tv == null) return;
         filteredGbcImages = Collections.synchronizedList(new ArrayList<>());
         List<GbcImage> galleryPhotos = new ArrayList<>(Utils.gbcImagesList.size());
         for (GbcImage image : Utils.gbcImagesList) {
