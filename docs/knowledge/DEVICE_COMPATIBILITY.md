@@ -49,3 +49,25 @@ live-frame CRC comparison against FlashGBX, and a physical test recorded in
 `camera_clock_generation` (GBxCart RW PCB 6, GBFlash CH340 fw 14L) and
 `frame_sram_read` (both GBFlash CDC and GBxCart RW) — root causes not yet
 diagnosed.
+
+## Phone model observations (field telemetry from the collector)
+
+Sources: diagnostic reports and `photo_captured` events on the collector
+(admin photo/events pages). The `install_id` link (app 1.9.1+) is what ties
+an event stream to a model; before that the report model is the only clue.
+
+- **Fairphone FP4** (`android.model` "Fairphone"; report #1, 2026-12-17):
+  - Live camera through a USB reader works: `reader_connected`,
+    `live_camera_started`/`live_camera_stopped` sessions clean, no
+    `live_camera_failed` events recorded.
+  - 17 photos captured across app 1.8.1 and 1.9.0, all `source:
+    phone_camera`, `mode: photo`; torch toggled successfully
+    (`torch_toggled` events).
+  - Pre-1.9.1 events carry no `phone_exposure_us`/`torch`/`lens` fields, so
+    no sensitivity-ratio estimate yet: the "Sensor ratio estimates" panel
+    needs app 1.9.1+ photos plus one diagnostic report from the same
+    install to correlate the model.
+
+Pending for every model: ratio estimate (needs 5 photos per lens on
+1.9.1+), sensor exposure bounds (the `camera_capabilities` report section,
+app 1.9.1+), and a crash-free signal from `crash_history`.
