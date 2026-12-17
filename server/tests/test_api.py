@@ -574,3 +574,74 @@ def test_rate_limit_keys_on_forwarded_client_ip(tmp_path):
         headers={**auth_headers(), "CF-Connecting-IP": "198.51.100.9"},
     )
     assert response.status_code == 201
+
+
+def sample_photo_payload(mean, std, entropy=0.5, tiles_bright=10, tiles_dark=100,
+                         exposure_us=200000, palette="glmo"):
+    return {
+        "source": "phone_camera",
+        "mode": "photo",
+        "exposure_us": exposure_us,
+        "gain_index": 18,
+        "voltage_mv": 0,
+        "contrast_level": 8,
+        "edge_op": 0,
+        "dither_pattern": 1,
+        "dither_high": True,
+        "auto": True,
+        "palette": palette,
+        "effect_mode": "none",
+        "effect_strength": 50,
+        "image": {
+            "vals": [2000, 300, 100, 11536],
+            "mean": mean,
+            "std": std,
+            "bands": [100, 150, 200, 200, 200, 200, 200],
+            "h_trans": 950,
+            "v_trans": 870,
+            "tiles_bright": tiles_bright,
+            "tiles_dark": tiles_dark,
+            "entropy": entropy,
+        },
+    }
+
+
+def post_photo_events(client, payloads):
+    batch = {
+        "install_id": "0123456789abcdef",
+        "app_version": "1.9.0",
+        "events": [{"name": "photo_captured", "payload": p} for p in payloads],
+    }
+    response = client.post("/api/v1/events", json=batch, headers=auth_headers())
+    assert response.status_code == 201
+
+
+def test_photo_stats_api(client):
+    post_photo_events(client, [
+        sample_photo_payload(mean=100, std=40, entropy=0.3, palette="glmo"),
+        sample_photo_payload(mean=200, std=80, entropy=0.9, palette="bw"),
+        sample_photo_payload(mean=160, std=60, entropy=0.6, palette="glmo"),
+    ])
+    response = client.get("/admin/api/photos")
+    assert response.status_code == 401
+    data = client.get("/admin/api/photos", auth=("admin", ADMIN_PASSWORD)).json()
+    assert data["count"] == 3
+    assert data["palettes"] == {"glmo": 2, "bw": 1}
+    assert data["sources"] == {"phone_camera": 3}
+    assert data["mean"]["avg"] == 153.33
+    assert data["mean"]["p50"] == 160
+    assert data["mean"]["hist"] == [0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0, 0, 0]
+    assert len(data["bands_avg"]) == 7
+    assert data["bands_avg"][0] == 100.0
+    assert len(data["vals_avg_pct"]) == 4
+    assert round(sum(data["vals_avg_pct"])) == 100
+    assert data["entropy"]["avg"] == 0.6
+    assert data["exposure_us"] == {"200000": 3}
+
+
+def test_photo_stats_api_empty(client):
+    data = client.get("/admin/api/photos", auth=("admin", ADMIN_PASSWORD)).json()
+    assert data["count"] == 0
+    assert data["mean"] == {"count": 0, "avg": None, "p5": None, "p50": None,
+                            "p95": None, "hist": []}
+    assert data["bands_avg"] == []

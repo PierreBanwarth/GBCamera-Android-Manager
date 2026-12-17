@@ -795,6 +795,112 @@ setInterval(loadSummary, 15000);
     def admin_api_hourly(name: str | None = None):
         return {"per_hour": storage.events_per_hour(24, name=name)}
 
+    # ---- Photo analysis dashboard data ------------------------------------
+
+    def _histogram(values: list, bucket_count: int, lo: float, hi: float) -> list:
+        buckets = [0] * bucket_count
+        span = (hi - lo) / bucket_count or 1.0
+        for value in values:
+            index = int((value - lo) / span)
+            if 0 <= index < bucket_count:
+                buckets[index] += 1
+        return buckets
+
+    def _percentile(sorted_values: list, fraction: float):
+        if not sorted_values:
+            return None
+        index = min(len(sorted_values) - 1, int(round(fraction * (len(sorted_values) - 1))))
+        return sorted_values[index]
+
+    @app.get("/admin/api/photos", dependencies=[Depends(require_admin)])
+    def admin_api_photos(limit: int = 500):
+        """Aggregate the image-analysis payloads of photo_captured events so
+        the photo dashboard can show distributions, not one photo at a time."""
+        events = storage.list_events(name="photo_captured", limit=max(1, min(limit, 1000)))
+        means, stds, entropies, brights, darks = [], [], [], [], []
+        bands_sums, vals_sums = [], []
+        sources, modes, palettes, contrasts, gains, exposures = {}, {}, {}, {}, {}, {}
+        timestamps = []
+        for event in events:
+            try:
+                payload = json.loads(event["payload"])
+                image = payload.get("image") or {}
+            except (TypeError, json.JSONDecodeError):
+                continue
+            mean, std, entropy = image.get("mean"), image.get("std"), image.get("entropy")
+            if mean is None or std is None:
+                continue
+            means.append(mean)
+            stds.append(std)
+            if entropy is not None:
+                entropies.append(entropy)
+            if image.get("tiles_bright") is not None:
+                brights.append(image["tiles_bright"])
+            if image.get("tiles_dark") is not None:
+                darks.append(image["tiles_dark"])
+            if isinstance(image.get("bands"), list) and image["bands"]:
+                if not bands_sums:
+                    bands_sums = [0.0] * len(image["bands"])
+                if len(image["bands"]) == len(bands_sums):
+                    for i, band in enumerate(image["bands"]):
+                        bands_sums[i] += band
+            if isinstance(image.get("vals"), list) and image["vals"]:
+                if not vals_sums:
+                    vals_sums = [0.0] * len(image["vals"])
+                if len(image["vals"]) == len(vals_sums):
+                    for i, val in enumerate(image["vals"]):
+                        vals_sums[i] += val
+            for counter, key in (
+                (sources, payload.get("source")),
+                (modes, payload.get("mode")),
+                (palettes, payload.get("palette")),
+            ):
+                if key is not None:
+                    counter[key] = counter.get(key, 0) + 1
+            if payload.get("contrast_level") is not None:
+                contrasts[str(payload["contrast_level"])] = contrasts.get(str(payload["contrast_level"]), 0) + 1
+            if payload.get("gain_index") is not None:
+                gains[str(payload["gain_index"])] = gains.get(str(payload["gain_index"]), 0) + 1
+            if payload.get("exposure_us") is not None:
+                exposures[str(payload["exposure_us"])] = exposures.get(str(payload["exposure_us"]), 0) + 1
+            timestamps.append(event["received_at"])
+
+        def stats(values, bucket_count, lo, hi):
+            if not values:
+                return {"count": 0, "avg": None, "p5": None, "p50": None,
+                        "p95": None, "hist": []}
+            ordered = sorted(values)
+            return {
+                "count": len(values),
+                "avg": round(sum(values) / len(values), 2),
+                "p5": _percentile(ordered, 0.05),
+                "p50": _percentile(ordered, 0.5),
+                "p95": _percentile(ordered, 0.95),
+                "hist": _histogram(values, bucket_count, lo, hi),
+            }
+
+        photo_count = len(means)
+        return {
+            "count": photo_count,
+            "first": min(timestamps) if timestamps else None,
+            "last": max(timestamps) if timestamps else None,
+            "sources": sources,
+            "modes": modes,
+            "palettes": palettes,
+            "contrast_levels": contrasts,
+            "gain_indexes": gains,
+            "exposure_us": exposures,
+            "mean": stats(means, 16, 0, 255),
+            "std": stats(stds, 16, 0, 255),
+            "entropy": stats(entropies, 10, 0, 2),
+            "tiles_bright": stats(brights, 14, 0, 224),
+            "tiles_dark": stats(darks, 14, 0, 224),
+            "bands_avg": [round(s / photo_count, 1) for s in bands_sums] if bands_sums and photo_count else [],
+            "vals_avg_pct": [
+                round(100 * s / sum(vals_sums), 1) for s in vals_sums
+            ] if vals_sums and photo_count else [],
+        }
+
     @app.get("/admin/installs", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
     def admin_installs():
         installs = storage.list_installs()
