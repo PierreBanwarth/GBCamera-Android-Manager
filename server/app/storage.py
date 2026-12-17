@@ -5,6 +5,7 @@ import sqlite3
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
 
@@ -35,6 +36,21 @@ class Storage:
         connection = sqlite3.connect(self.db_path, timeout=30)
         connection.row_factory = sqlite3.Row
         return connection
+
+    @contextmanager
+    def _session(self):
+        """A transaction (commit/rollback) with an explicit close.
+
+        sqlite3's connection context manager only commits or rolls back,
+        it never closes; relying on the GC leaks connections until
+        collection and holds the database file on Windows.
+        """
+        connection = self._connect()
+        try:
+            with connection:
+                yield connection
+        finally:
+            connection.close()
 
     def _init_db(self) -> None:
         with self._lock, self._connect() as connection:
@@ -127,14 +143,14 @@ class Storage:
         return len(rows)
 
     def list_reports(self, limit: int = 100) -> list:
-        with self._connect() as connection:
+        with self._session() as connection:
             rows = connection.execute(
                 "SELECT * FROM reports ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
             return [dict(row) for row in rows]
 
     def get_report_file(self, report_id: int):
-        with self._connect() as connection:
+        with self._session() as connection:
             row = connection.execute(
                 "SELECT file_name FROM reports WHERE id = ?", (report_id,)
             ).fetchone()
@@ -143,11 +159,11 @@ class Storage:
         return os.path.join(self.reports_dir, row["file_name"])
 
     def count_reports(self) -> int:
-        with self._connect() as connection:
+        with self._session() as connection:
             return connection.execute("SELECT COUNT(*) FROM reports").fetchone()[0]
 
     def count_events(self, since_days: int | None = None) -> int:
-        with self._connect() as connection:
+        with self._session() as connection:
             if since_days is None:
                 return connection.execute("SELECT COUNT(*) FROM events").fetchone()[0]
             cutoff = (datetime.now(timezone.utc) - timedelta(days=since_days)).strftime(
@@ -158,7 +174,7 @@ class Storage:
             ).fetchone()[0]
 
     def count_installs(self) -> int:
-        with self._connect() as connection:
+        with self._session() as connection:
             return connection.execute(
                 "SELECT COUNT(DISTINCT install_id) FROM events"
             ).fetchone()[0]
@@ -167,7 +183,7 @@ class Storage:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=since_days)).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
-        with self._connect() as connection:
+        with self._session() as connection:
             rows = connection.execute(
                 "SELECT event_name, COUNT(*) AS total FROM events"
                 " WHERE received_at >= ? GROUP BY event_name ORDER BY total DESC LIMIT ?",
@@ -183,7 +199,7 @@ class Storage:
             cutoff = (datetime.now(timezone.utc) - timedelta(days=since_days)).strftime(
                 "%Y-%m-%dT%H:%M:%SZ"
             )
-        with self._connect() as connection:
+        with self._session() as connection:
             if cutoff is None:
                 rows = connection.execute(
                     "SELECT * FROM events ORDER BY id ASC LIMIT ?", (limit,)
@@ -240,7 +256,7 @@ class Storage:
 
     def list_installs(self, limit: int = 200) -> list:
         """Per-install summary for the admin page, most recently active first."""
-        with self._connect() as connection:
+        with self._session() as connection:
             rows = connection.execute(
                 """
                 SELECT install_id,
@@ -267,7 +283,7 @@ class Storage:
             hour = now - timedelta(hours=offset)
             buckets[hour.strftime("%Y-%m-%dT%H")] = 0
         cutoff = (now - timedelta(hours=since_hours - 1)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        with self._connect() as connection:
+        with self._session() as connection:
             if name:
                 rows = connection.execute(
                     "SELECT substr(received_at, 1, 13) AS hour, COUNT(*) AS total"
@@ -286,7 +302,7 @@ class Storage:
         return [{"hour": hour, "total": total} for hour, total in buckets.items()]
 
     def list_events(self, name: str | None = None, limit: int = 200) -> list:
-        with self._connect() as connection:
+        with self._session() as connection:
             if name:
                 rows = connection.execute(
                     "SELECT * FROM events WHERE event_name = ? ORDER BY id DESC LIMIT ?",
