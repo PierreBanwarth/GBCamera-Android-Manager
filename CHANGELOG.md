@@ -1,10 +1,15 @@
 # Changelog
 
-## Unreleased
+## v1.9.2 - 2026-12-17
 
 ### Added
 - Opt-in anonymous usage telemetry. On first launch a consent dialog explains what would be sent (reader models with firmware version and PCB revision, live camera success/failure with the failing step, crashes, app version — never photos or personal data); nothing is collected unless the user accepts. Events queue locally and are flushed in batches over Wi-Fi to the developer's collector server (the same server as the diagnostic report upload, see `server/`). A Settings section ("Anonymous statistics") lets the user turn it off, see how many events are waiting, and regenerate the random install identifier; turning it off wipes the pending queue. The consent dialog and Settings exist in English and French.
-- The diagnostic report can now be sent directly to a collector server instead of email: the review dialog gains a "Send to server" button (next to the existing email flow, which is unchanged). The upload targets the self-hosted telemetry collector added under `server/` (FastAPI + SQLite, token-gated, rate-limited, with a password-protected admin area to browse received reports — deployment instructions in `server/README.md`). The app constants still hold placeholder values; the real URL and token will be set once the server is deployed.
+- The diagnostic report can now be sent directly to a collector server instead of email: the review dialog gains a "Send to server" button (next to the existing email flow, which is unchanged). The upload targets the self-hosted telemetry collector added under `server/` (FastAPI + SQLite, token-gated, rate-limited, with a password-protected admin area to browse received reports — deployment instructions in `server/README.md`).
+- The diagnostic report now carries the telemetry install ID (when telemetry is enabled), so received reports can be correlated with the photo/crash events of the same install on the collector; per-lens camera sensor exposure bounds are also reported, which documents the clamps that bound the phone-side exposure on each device model.
+- Photo telemetry reports which lens took each shot ("lens": front/back) and the phone exposure actually integrated, so the collector can estimate the phone/Game Boy sensor sensitivity ratio per device model and lens (the app assumes 8.0 back / 4.0 front); the app also gained the internal hook to apply a measured per-model ratio override in a future release.
+
+### Fixed
+- Panorama reliability: a capture issued just before cancelling or finishing a session can no longer arm the camera into a dead session; a mid-capture pause no longer leaves inconsistent state; error paths that could leave the shutter disabled forever now release it; late sensor callbacks after closing the panorama controller are ignored; the video recording flag resets when the live camera recording instance is dropped. The app constants still hold placeholder values; the real URL and token will be set once the server is deployed.
 
 ## v1.8.1 - 2026-12-16
 
