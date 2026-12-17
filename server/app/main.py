@@ -6,6 +6,7 @@ import tempfile
 import time
 from contextlib import asynccontextmanager
 from html import escape
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
@@ -595,18 +596,21 @@ setInterval(loadSummary, 15000);
         installs = storage.count_installs()
         top_events = storage.top_event_names()
         rows = "".join(
-            f"<tr><td>{escape(str(row['event_name']))}</td><td>{row['total']}</td></tr>"
+            "<tr>"
+            f"<td><a href='/admin/events?name={quote(str(row['event_name']))}'>"
+            f"{escape(str(row['event_name']))}</a></td><td>{row['total']}</td></tr>"
             for row in top_events
         )
         return HTMLResponse(
             _PAGE
-            + f"<h1>GBCamera Collector</h1>"
-            + f"<table><tr><th>Reports</th><td>{reports_total}</td></tr>"
-            + f"<tr><th>Events (total)</th><td>{events_total}</td></tr>"
-            + f"<tr><th>Events (7 days)</th><td>{events_week}</td></tr>"
-            + f"<tr><th>Distinct installs</th><td>{installs}</td></tr></table>"
+            + "<h1>GBCamera Collector</h1>"
+            + f"<table><tr><th>Reports</th><td><a href='/admin/reports'>{reports_total}</a></td></tr>"
+            + f"<tr><th>Events (total)</th><td><a href='/admin/events'>{events_total}</a></td></tr>"
+            + f"<tr><th>Events (7 days)</th><td><a href='/admin/events'>{events_week}</a></td></tr>"
+            + f"<tr><th>Distinct installs</th><td><a href='/admin/installs'>{installs}</a></td></tr></table>"
             + "<h2>Top events (7 days)</h2>"
             + (f"<table><tr><th>Event</th><th>Count</th></tr>{rows}</table>" if rows else "<p>No events yet.</p>")
+            + "<p>Real-time metrics live on the <a href='/admin/live'>Live dashboard</a>.</p>"
             + "</body></html>"
         )
 
