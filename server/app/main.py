@@ -151,7 +151,9 @@ def create_app(config: Config | None = None) -> FastAPI:
         report_version = report.get("report_version")
         if not isinstance(report_version, int):
             raise HTTPException(status_code=400, detail="Missing or invalid report_version.")
-        report_id = storage.store_report(report, client_ip(request))
+        report_id = await asyncio.to_thread(
+            storage.store_report, report, client_ip(request)
+        )
         publish(
             {
                 "type": "report",
@@ -199,7 +201,9 @@ def create_app(config: Config | None = None) -> FastAPI:
                 or len(json.dumps(payload)) > config.max_event_payload_bytes
             ):
                 raise HTTPException(status_code=400, detail="Event payload too large.")
-        stored = storage.store_events(install_id, app_version, events, client_ip(request))
+        stored = await asyncio.to_thread(
+            storage.store_events, install_id, app_version, events, client_ip(request)
+        )
         publish(
             {
                 "type": "events",
