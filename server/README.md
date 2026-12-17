@@ -127,6 +127,9 @@ working — recreate the exact same records there:
      `185.199.111.153` (GitHub Pages)
    - `CNAME www` → `pierrebanwarth.github.io`
    - `TXT @` → `google-site-verification=dQVpG6ZqR5UV86QCGZyXZeaCx0e5BRCrvm-VR1OnulQ`
+   - `TXT _github-pages-challenge-pierrebanwarth` →
+     `9951c1c7cd9e1caf64d6a1ffbe2c8b` (GitHub Pages domain verification;
+     without it GitHub may ask to re-verify the domain after the switch)
 3. At OVH (domain → DNS servers): replace `dns103.ovh.net`/`ns103.ovh.net`
    with the two Cloudflare nameservers. Propagation takes minutes to hours;
    GitHub Pages keeps answering the whole time (old zone stays up until

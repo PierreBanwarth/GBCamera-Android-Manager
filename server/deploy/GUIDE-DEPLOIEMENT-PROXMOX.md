@@ -75,13 +75,16 @@ Objectif : que Cloudflare gère le DNS de pierrebanwarth.com, sans toucher
    | A | `@` | `185.199.111.153` | DNS only (nuage gris) |
    | CNAME | `www` | `pierrebanwarth.github.io` | DNS only (nuage gris) |
    | TXT | `@` | `google-site-verification=dQVpG6ZqR5UV86QCGZyXZeaCx0e5BRCrvm-VR1OnulQ` | — |
+   | TXT | `_github-pages-challenge-pierrebanwarth` | `9951c1c7cd9e1caf64d6a1ffbe2c8b` | — |
 
    Les quatre enregistrements A peuvent porter le même nom `@` : c'est
    normal, les adresses 185.199.x.x sont celles de GitHub Pages. Le nuage
    doit être **gris** (DNS only) pour ces cinq entrées : on ne change rien
-   au fonctionnement actuel du site.
+   au fonctionnement actuel du site. Le TXT `_github-pages-challenge-...`
+   est la vérification de domaine GitHub Pages : sans lui, GitHub peut
+   re-demander la vérification du domaine après la bascule.
 
-**Contrôle** : la zone Cloudflare affiche 6 enregistrements et te dit
+**Contrôle** : la zone Cloudflare affiche 7 enregistrements et te dit
 « Change your nameservers ».
 
 ---
@@ -109,7 +112,7 @@ OVH apparaissent encore, la propagation continue — tu peux déjà faire les
 étapes 4 et 5 en parallèle, elles n'utilisent pas le domaine.
 
 **Dépannage** : si https://pierrebanwarth.com ne répond plus après la
-propagation, vérifie dans Cloudflare que les 6 enregistrements existent
+propagation, vérifie dans Cloudflare que les 7 enregistrements existent
 exactement comme dans le tableau ci-dessus (le plus souvent : un A
 manquant, ou un nuage orange activé par erreur). Rien n'est perdu : la
 configuration OVH précédente reste dans ton compte OVH si tu dois revenir
@@ -164,7 +167,7 @@ adduser --system --group --home /opt/gbcamera-collector collector
 # Récupérer le code (le dépôt doit être à jour — étape 0)
 git clone https://github.com/PierreBanwarth/GBCamera-Android-Manager.git /tmp/gbcam
 mkdir -p /opt/gbcamera-collector/server
-cp -r /tmp/gbcam/server/app /tmp/gbcam/server/requirements.txt /opt/gbcamera-collector/server/
+cp -r /tmp/gbcam/server/app /tmp/gbcam/server/requirements.txt /tmp/gbcam/server/deploy /opt/gbcamera-collector/server/
 
 # Environnement Python isolé
 python3 -m venv /opt/gbcamera-collector/venv
