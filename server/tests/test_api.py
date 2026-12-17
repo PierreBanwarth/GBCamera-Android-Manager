@@ -87,6 +87,11 @@ def test_report_validation(client):
     response = client.post("/api/v1/reports", json=huge, headers=auth_headers())
     assert response.status_code == 413
 
+    bad_section = sample_report()
+    bad_section["cartridge"] = "PHOTO!"
+    response = client.post("/api/v1/reports", json=bad_section, headers=auth_headers())
+    assert response.status_code == 400
+
 
 def test_events_roundtrip(client):
     batch = {
@@ -128,6 +133,10 @@ def test_events_validation(client):
     assert response.status_code == 400
 
     batch["events"] = [{"name": "ok", "payload": {"blob": "x" * (4 * 1024)}}]
+    response = client.post("/api/v1/events", json=batch, headers=auth_headers())
+    assert response.status_code == 400
+
+    batch["events"] = [{"name": "ok", "ts_ms": {"not": "an int"}}]
     response = client.post("/api/v1/events", json=batch, headers=auth_headers())
     assert response.status_code == 400
 

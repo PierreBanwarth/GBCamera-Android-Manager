@@ -187,6 +187,15 @@ def create_app(config: Config | None = None) -> FastAPI:
         report_version = report.get("report_version")
         if not isinstance(report_version, int):
             raise HTTPException(status_code=400, detail="Missing or invalid report_version.")
+        # Section fields are dereferenced as dicts at storage and publish time;
+        # a truthy non-dict (e.g. "cartridge": "PHOTO!") would 500 after the
+        # JSON file is already written, leaking an orphan report.
+        for section in ("application", "android", "reader_firmware", "cartridge"):
+            value = report.get(section)
+            if value is not None and not isinstance(value, dict):
+                raise HTTPException(
+                    status_code=400, detail=f"'{section}' must be a JSON object."
+                )
         report_id = await asyncio.to_thread(
             storage.store_report, report, client_ip(request)
         )
@@ -231,6 +240,10 @@ def create_app(config: Config | None = None) -> FastAPI:
             name = event.get("name")
             if not isinstance(name, str) or not 1 <= len(name) <= config.max_event_name_length:
                 raise HTTPException(status_code=400, detail="Each event needs a name.")
+            ts_ms = event.get("ts_ms")
+            if ts_ms is not None and not isinstance(ts_ms, int):
+                # A non-int (dict, list, str) would reach the SQLite bind and 500.
+                raise HTTPException(status_code=400, detail="ts_ms must be an integer.")
             payload = event.get("payload")
             if payload is not None and (
                 not isinstance(payload, dict)
