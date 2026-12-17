@@ -341,6 +341,9 @@ def test_live_api_recent_events(client):
     assert "Showing the latest 1 events" in page.text
     assert "<details><summary>payload</summary>" in page.text
     assert escape('"pcb_version": 6') in page.text
+    # Timestamps are marked for local-time rendering by the page script.
+    assert "<time class='ts'" in page.text
+    assert "DOMContentLoaded" in page.text
 
     # The name filter is exposed as a form and a clear link.
     assert "<form method='get' action='/admin/events'" in page.text

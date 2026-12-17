@@ -301,6 +301,12 @@ def create_app(config: Config | None = None) -> FastAPI:
 
     # ---- Admin (HTTP Basic) -------------------------------------------------
 
+    def _time_cell(value) -> str:
+        """A cell that renders the UTC stamp locally via the page script."""
+        text = escape(str(value))
+        return f"<time class='ts' datetime='{text}'>{text}</time>"
+
+
     _PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -320,7 +326,18 @@ nav a{color:#8ab4f8}
 td,th{border-color:#3a3a3a}
 pre{background:#262626}
 }
-</style></head><body>
+</style>
+<script>
+// <time class="ts"> cells carry raw UTC ISO stamps; render them in the
+// reader's local time zone once the DOM is parsed.
+document.addEventListener("DOMContentLoaded", function () {
+  document.querySelectorAll("time.ts").forEach(function (node) {
+    var parsed = new Date(node.getAttribute("datetime"));
+    if (!isNaN(parsed)) node.textContent = parsed.toLocaleString();
+  });
+});
+</script>
+</head><body>
 <nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
 """
@@ -619,7 +636,7 @@ setInterval(loadSummary, 15000);
         reports = storage.list_reports()
         rows = "".join(
             "<tr>"
-            f"<td>{row['id']}</td><td>{escape(str(row['received_at']))}</td>"
+            f"<td>{row['id']}</td><td>{_time_cell(row['received_at'])}</td>"
             f"<td>{escape(str(row['app_version']))}</td>"
             f"<td>{escape(str(row['android_model'] or ''))}</td>"
             f"<td>{escape(str(row['reader_name'] or ''))}</td>"
@@ -689,7 +706,7 @@ setInterval(loadSummary, 15000);
                 payload_text = str(event["payload"])
             rows += (
                 "<tr>"
-                f"<td>{escape(str(event['received_at']))}</td>"
+                f"<td>{_time_cell(event['received_at'])}</td>"
                 f"<td>{escape(str(event['install_id'])[:8])}…</td>"
                 f"<td>{escape(str(event['app_version']))}</td>"
                 f"<td>{escape(str(event['event_name']))}</td>"
@@ -784,8 +801,8 @@ setInterval(loadSummary, 15000);
         rows = "".join(
             "<tr>"
             f"<td><code>{escape(str(install['install_id'])[:8])}…</code></td>"
-            f"<td>{escape(str(install['first_seen']))}</td>"
-            f"<td>{escape(str(install['last_seen']))}</td>"
+            f"<td>{_time_cell(install['first_seen'])}</td>"
+            f"<td>{_time_cell(install['last_seen'])}</td>"
             f"<td>{install['events']}</td>"
             f"<td>{install['versions']}</td>"
             "</tr>"
