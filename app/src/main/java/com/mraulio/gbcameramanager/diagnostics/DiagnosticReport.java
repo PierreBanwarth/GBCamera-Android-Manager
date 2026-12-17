@@ -5,6 +5,8 @@ import java.util.List;
 public final class DiagnosticReport {
     public final int report_version = 6;
     public String generated_at;
+    /** Telemetry install ID linking this report to the events side; null when telemetry is off. */
+    public String install_id;
     public Application application;
     public AndroidDevice android;
     public UsbReader usb_reader;

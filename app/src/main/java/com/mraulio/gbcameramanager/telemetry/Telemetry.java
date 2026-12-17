@@ -123,6 +123,15 @@ public final class Telemetry {
         return TelemetryPrefs.installId(context);
     }
 
+    /**
+     * The anonymous install ID when telemetry is enabled, null otherwise.
+     * Lets the diagnostic report link a device model to its telemetry events
+     * without ever generating an ID for users who opted out.
+     */
+    public static String installIdOrNull(Context context) {
+        return TelemetryPrefs.isEnabled(context) ? TelemetryPrefs.installId(context) : null;
+    }
+
     static TelemetryQueue queue(Context context) {
         if (queue == null) {
             File file = new File(context.getApplicationContext().getFilesDir(),

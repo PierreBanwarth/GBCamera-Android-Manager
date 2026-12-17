@@ -43,6 +43,7 @@ public final class DiagnosticReportGenerator {
         DiagnosticSession.Snapshot snapshot = DiagnosticSession.snapshot();
         DiagnosticReport report = new DiagnosticReport();
         report.generated_at = timestamp(new Date());
+        report.install_id = com.mraulio.gbcameramanager.telemetry.Telemetry.installIdOrNull(context);
         report.application = new DiagnosticReport.Application();
         report.application.version = BuildConfig.VERSION_NAME;
         report.android = new DiagnosticReport.AndroidDevice();
