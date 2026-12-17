@@ -375,3 +375,44 @@ def test_admin_disabled_without_password(tmp_path):
 def test_app_requires_token_config():
     with pytest.raises(RuntimeError):
         create_app(Config(ingest_token="", data_dir="data"))
+
+
+def test_non_ascii_admin_password_is_rejected_not_500(client):
+    # A non-ASCII password reaches hmac.compare_digest as a str; before the
+    # byte-comparison fix that raised TypeError and returned a 500.
+    response = client.get("/admin/", auth=("admin", "motdepasse\u00e9\u00e8\u00e7"))
+    assert response.status_code == 401
+
+
+def test_rate_limit_keys_on_forwarded_client_ip(tmp_path):
+    # Behind the Cloudflare tunnel every direct connection comes from
+    # 127.0.0.1; the limiter must key on CF-Connecting-IP so each real
+    # client gets its own budget.
+    config = Config(
+        ingest_token=TOKEN,
+        admin_password=ADMIN_PASSWORD,
+        data_dir=str(tmp_path / "data"),
+        rate_limit_per_hour=2,
+    )
+    client = TestClient(create_app(config))
+    for _ in range(2):
+        response = client.post(
+            "/api/v1/reports",
+            json=sample_report(),
+            headers={**auth_headers(), "CF-Connecting-IP": "203.0.113.7"},
+        )
+        assert response.status_code == 201
+    # Budget exhausted for 203.0.113.7...
+    response = client.post(
+        "/api/v1/reports",
+        json=sample_report(),
+        headers={**auth_headers(), "CF-Connecting-IP": "203.0.113.7"},
+    )
+    assert response.status_code == 429
+    # ...but a different client still has its own budget.
+    response = client.post(
+        "/api/v1/reports",
+        json=sample_report(),
+        headers={**auth_headers(), "CF-Connecting-IP": "198.51.100.9"},
+    )
+    assert response.status_code == 201

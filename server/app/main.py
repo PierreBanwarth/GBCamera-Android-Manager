@@ -76,12 +76,16 @@ def create_app(config: Config | None = None) -> FastAPI:
     def require_token(request: Request) -> None:
         header = request.headers.get("authorization", "")
         expected = "Bearer " + config.ingest_token
-        if not hmac.compare_digest(header, expected):
+        # Byte comparison: compare_digest on str raises TypeError on any
+        # non-ASCII byte in the header, turning a bad request into a 500.
+        if not hmac.compare_digest(
+            header.encode("utf-8", "surrogatepass"),
+            expected.encode("utf-8", "surrogatepass"),
+        ):
             raise HTTPException(status_code=401, detail="Invalid or missing bearer token.")
 
     def rate_limit(request: Request) -> None:
-        client_ip = request.client.host if request.client else "unknown"
-        allowed, retry_after = limiter.check(client_ip)
+        allowed, retry_after = limiter.check(client_ip(request))
         if not allowed:
             raise HTTPException(
                 status_code=429,
@@ -102,7 +106,10 @@ def create_app(config: Config | None = None) -> FastAPI:
             _, _, password = decoded.partition(":")
         except Exception:
             raise _admin_unauthorized()
-        if not hmac.compare_digest(password, config.admin_password):
+        if not hmac.compare_digest(
+            password.encode("utf-8", "surrogatepass"),
+            config.admin_password.encode("utf-8", "surrogatepass"),
+        ):
             raise _admin_unauthorized()
 
     def _admin_unauthorized() -> HTTPException:
@@ -113,6 +120,17 @@ def create_app(config: Config | None = None) -> FastAPI:
         )
 
     def client_ip(request: Request) -> str:
+        # The collector listens on 127.0.0.1 and the only public path in is
+        # the Cloudflare tunnel, so request.client.host is 127.0.0.1 for
+        # every public request. The edge sets CF-Connecting-IP (it strips
+        # client-supplied values) and cloudflared adds X-Forwarded-For:
+        # use those so the rate limit and the IP hash track the real client.
+        forwarded = request.headers.get("cf-connecting-ip")
+        if forwarded:
+            return forwarded.strip()
+        forwarded = request.headers.get("x-forwarded-for", "")
+        if forwarded:
+            return forwarded.split(",")[0].strip()
         return request.client.host if request.client else "unknown"
 
     @app.get("/healthz")
