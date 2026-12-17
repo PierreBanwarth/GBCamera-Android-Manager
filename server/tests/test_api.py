@@ -275,10 +275,12 @@ def test_admin_dashboard_links_to_detail_pages(client):
     response = client.get("/admin/", auth=("admin", ADMIN_PASSWORD))
     assert response.status_code == 200
     # Counters drill down to their detail pages.
-    assert "<a href='/admin/reports'>0</a>" in response.text
-    assert "<a href='/admin/events'>0</a>" in response.text
-    assert "<a href='/admin/installs'>0</a>" in response.text
-    # The live dashboard is one click away.
+    assert "href='/admin/reports'" in response.text
+    assert "href='/admin/events'" in response.text
+    assert "href='/admin/installs'" in response.text
+    assert "href='/admin/photos'" in response.text
+    # 7-day activity sparkline and the live dashboard are on the page.
+    assert "polyline" in response.text
     assert "<a href='/admin/live'>Live dashboard</a>" in response.text
 
 

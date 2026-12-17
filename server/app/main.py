@@ -628,8 +628,36 @@ setInterval(loadSummary, 15000);
         reports_total = storage.count_reports()
         events_total = storage.count_events()
         events_week = storage.count_events(since_days=7)
+        events_day = storage.count_events(since_days=1)
         installs = storage.count_installs()
+        photos_total = len(storage.list_events(name="photo_captured", limit=1000))
         top_events = storage.top_event_names()
+
+        def card(value, label, href=None):
+            number = f"<div class='num'>{value}</div>"
+            if href:
+                number = f"<a href='{href}' style='text-decoration:none;color:inherit'>{number}</a>"
+            return f"<div class='pcard'>{number}<div class='lbl'>{label}</div></div>"
+
+        # Sparkline of the last 7 days (168 UTC hours, gaps at zero).
+        per_hour = storage.events_per_hour(168)
+        totals = [row["total"] for row in per_hour]
+        width, height = 720, 80
+        max_total = max(totals) if totals else 0
+        points = []
+        for i, total in enumerate(totals):
+            x = round(width * i / max(1, len(totals) - 1), 1)
+            y = height - (round((height - 6) * total / max_total) if max_total else 0)
+            points.append(f"{x},{y}")
+        spark = (
+            "<svg viewBox='0 0 " + str(width) + " " + str(height) + "' width='100%' role='img'>"
+            + "<polyline fill='none' stroke='#5b8def' stroke-width='2' "
+            f"points='{' '.join(points)}'/>"
+            + f"<text x='0' y='{height - 2}' font-size='10' fill='#888'>7 days ago</text>"
+            + f"<text x='{width}' y='{height - 2}' font-size='10' fill='#888' text-anchor='end'>now</text>"
+            + "</svg>"
+        )
+
         rows = "".join(
             "<tr>"
             f"<td><a href='/admin/events?name={quote(str(row['event_name']))}'>"
@@ -639,13 +667,21 @@ setInterval(loadSummary, 15000);
         return HTMLResponse(
             _PAGE
             + "<h1>GBCamera Collector</h1>"
-            + f"<table><tr><th>Reports</th><td><a href='/admin/reports'>{reports_total}</a></td></tr>"
-            + f"<tr><th>Events (total)</th><td><a href='/admin/events'>{events_total}</a></td></tr>"
-            + f"<tr><th>Events (7 days)</th><td><a href='/admin/events'>{events_week}</a></td></tr>"
-            + f"<tr><th>Distinct installs</th><td><a href='/admin/installs'>{installs}</a></td></tr></table>"
+            + "<div class='pcards'>"
+            + card(reports_total, "Reports", "/admin/reports")
+            + card(events_total, "Events (total)", "/admin/events")
+            + card(events_week, "Events (7 days)", "/admin/events")
+            + card(events_day, "Events (24 h)", "/admin/events")
+            + card(photos_total, "Photos captured", "/admin/photos")
+            + card(installs, "Distinct installs", "/admin/installs")
+            + "</div>"
+            + "<div class='panel'><h2>Activity — last 7 days (events per hour, UTC)</h2>"
+            + spark
+            + "</div>"
             + "<h2>Top events (7 days)</h2>"
             + (f"<table><tr><th>Event</th><th>Count</th></tr>{rows}</table>" if rows else "<p>No events yet.</p>")
-            + "<p>Real-time metrics live on the <a href='/admin/live'>Live dashboard</a>.</p>"
+            + "<p>Real-time metrics live on the <a href='/admin/live'>Live dashboard</a>, "
+              "photo image analysis on the <a href='/admin/photos'>Photo analysis</a> page.</p>"
             + "</body></html>"
         )
 
