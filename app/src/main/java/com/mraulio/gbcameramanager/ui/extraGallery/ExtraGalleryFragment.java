@@ -198,8 +198,7 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                         }
                         Telemetry.record("extra_file_viewed", viewedPayload);
                         if (isGif(fileList.get(globalImageIndex))) {
-                            try {
-                                InputStream inputStream = new FileInputStream(fileList.get(globalImageIndex));
+                            try (InputStream inputStream = new FileInputStream(fileList.get(globalImageIndex))) {
 
                                 ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
 
@@ -210,14 +209,12 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                                 }
                                 byte[] byteArray = outputStream.toByteArray();
 
-                                inputStream.close();
                                 outputStream.close();
 
                                 GifDrawable gifDrawable = new GifDrawable(byteArray);
 
                                 imageView.setImageDrawable(gifDrawable);
 
-                                inputStream.close();
                             } catch (IOException e) {
                                 e.printStackTrace();
                             } catch (Exception e) {
@@ -843,8 +840,7 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
             final int[] width = {0};
             final int[] height = {0};
             if (isGif(file)) {
-                try {
-                    InputStream inputStream = new FileInputStream(file);
+                try (InputStream inputStream = new FileInputStream(file)) {
                     ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
 
                     byte[] buffer = new byte[1024];
@@ -854,7 +850,6 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                     }
                     byte[] byteArray = outputStream.toByteArray();
 
-                    inputStream.close();
                     outputStream.close();
 
                     GifDrawable gifDrawable = new GifDrawable(byteArray);
@@ -873,8 +868,6 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                     holder.imageView.setImageDrawable(gifDrawable);
                     holder.progressBar.setVisibility(GONE);
                     holder.imageView.setVisibility(VISIBLE);
-
-                    inputStream.close();
                 } catch (IOException e) {
                     e.printStackTrace();
                 } catch (Exception e) {
