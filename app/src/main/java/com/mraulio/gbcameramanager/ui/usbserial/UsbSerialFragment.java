@@ -1841,7 +1841,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 updateFirmwareUpdateButtonVisibility();
                 Toast.makeText(getContext(), R.string.firmware_update_failed, Toast.LENGTH_LONG).show();
             }
-        }.bindToLifecycle(UsbSerialFragment.this).execute();
+            // Deliberately NOT bound to the fragment lifecycle: cancelling this
+            // task mid-flash would interrupt the firmware write half-way through
+            // and brick the reader. The flash must run to completion once started;
+            // the callbacks above guard with isAdded() for any UI access.
+        }.execute();
     }
 
     private void ensureGbxConnection(PendingUsbAction actionOnPermission, Runnable onSuccess, Runnable onFailure) {
