@@ -116,6 +116,17 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
     }
 
     @Override
+    public void onDestroy() {
+        // Release the static reference so the destroyed fragment (and its
+        // activity, reachable through it) is not kept alive by the
+        // MainActivity FAB listener.
+        if (egf == this) {
+            egf = null;
+        }
+        super.onDestroy();
+    }
+
+    @Override
     public void onDestroyView() {
         if (imageAdapter != null) {
             imageAdapter.shutdownThumbExecutor();

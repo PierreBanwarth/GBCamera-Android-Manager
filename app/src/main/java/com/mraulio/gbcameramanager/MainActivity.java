@@ -755,7 +755,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                     StaticValues.fab.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View v) {
-                            egf.hideSelectionOptionsExtra(activity);
+                            if (egf != null) {
+                                egf.hideSelectionOptionsExtra(activity);
+                            }
                         }
                     });
                 }
