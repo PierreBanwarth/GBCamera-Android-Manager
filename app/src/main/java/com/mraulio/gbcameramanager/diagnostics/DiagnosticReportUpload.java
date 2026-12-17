@@ -20,16 +20,15 @@ import java.util.concurrent.Executors;
 public final class DiagnosticReportUpload {
 
     /**
-     * Base URL of the deployed collector. TODO(owner): set to the real URL
-     * once the server is deployed (see server/README.md). Shared with the
-     * telemetry upload worker.
+     * Base URL of the deployed collector (see server/README.md). Shared
+     * with the telemetry upload worker.
      */
     public static final String SERVER_BASE_URL = "https://gbcam.pierrebanwarth.com";
 
     /**
      * Ingestion bearer token shared with the collector (GBCAM_INGEST_TOKEN
-     * on the server). TODO(owner): generate and set both sides to the same
-     * random value before releasing. Shared with the telemetry upload worker.
+     * on the server). Public by design: the server absorbs abuse with its
+     * rate limits and size caps. Shared with the telemetry upload worker.
      */
     public static final String INGEST_TOKEN = "yq9LoVrYByazY_9s3G6NDP7ncDWiYDhVBl6VP5q_k-M";
 
