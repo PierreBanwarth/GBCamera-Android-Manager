@@ -190,6 +190,65 @@ def test_admin_requires_auth(client):
     assert response.status_code == 401
 
 
+def test_live_dashboard_requires_auth(client):
+    response = client.get("/admin/live")
+    assert response.status_code == 401
+    response = client.get("/admin/live", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 200
+    assert "Live telemetry" in response.text
+    assert "/admin/api/stream" in response.text
+
+
+def test_live_api_summary(client):
+    batch = {
+        "install_id": "0123456789abcdef",
+        "app_version": "1.8.1",
+        "events": [
+            {"ts_ms": 1797418747926, "name": "photo_captured", "payload": {"source": "reader"}},
+            {"ts_ms": 1797418750000, "name": "photo_captured", "payload": {"source": "phone_camera"}},
+        ],
+    }
+    assert client.post("/api/v1/events", json=batch, headers=auth_headers()).status_code == 201
+
+    response = client.get("/admin/api/summary")
+    assert response.status_code == 401
+    response = client.get("/admin/api/summary", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 200
+    summary = response.json()
+    assert summary["events_total"] == 2
+    assert summary["events_24h"] == 2
+    assert summary["installs"] == 1
+    assert len(summary["per_hour"]) == 24
+    assert summary["per_hour"][-1]["total"] == 2
+    assert summary["top_events"][0]["event_name"] == "photo_captured"
+
+
+def test_live_api_recent_events(client):
+    batch = {
+        "install_id": "0123456789abcdef",
+        "app_version": "1.8.1",
+        "events": [{"ts_ms": 1797418747926, "name": "reader_connected", "payload": {"pcb_version": 6}}],
+    }
+    assert client.post("/api/v1/events", json=batch, headers=auth_headers()).status_code == 201
+
+    response = client.get("/admin/api/events")
+    assert response.status_code == 401
+    response = client.get("/admin/api/events", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 200
+    events = response.json()["events"]
+    assert len(events) == 1
+    assert events[0]["event_name"] == "reader_connected"
+    # payload is parsed into a JSON object, not left as a string
+    assert events[0]["payload"] == {"pcb_version": 6}
+
+
+def test_live_stream_requires_auth(client):
+    response = client.get("/admin/api/stream")
+    assert response.status_code == 401
+    response = client.get("/admin/api/stream", auth=("admin", "wrong"))
+    assert response.status_code == 401
+
+
 def test_rate_limit(tmp_path):
     config = Config(
         ingest_token=TOKEN,

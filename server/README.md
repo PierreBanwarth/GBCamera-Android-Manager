@@ -10,6 +10,10 @@ area to browse what was received.
   telemetry phase; the endpoint is already live and validated).
 - `GET /admin/` — dashboard, report list/viewer/download, event list
   (HTTP Basic, user `admin`).
+- `GET /admin/live` — real-time dashboard: live event feed (Server-Sent
+  Events), hourly chart, top events, counters. Backed by
+  `/admin/api/summary`, `/admin/api/events` and the SSE stream
+  `/admin/api/stream` (heartbeat every 20 s; safe through Cloudflare).
 - `GET /healthz` — liveness probe.
 
 ## Getting your data out

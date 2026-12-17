@@ -137,6 +137,11 @@ ID is a random UUID, regenerable from Settings.
 - `GET /admin/export/events[?days=n]` — all events as JSON (bulk export).
 - `GET /admin/export/database` — consistent SQLite dump of everything
   (sqlite backup API, WAL-safe), download for offline analysis.
+- `GET /admin/live` — real-time dashboard (live feed via Server-Sent
+  Events, hourly chart, top events, counters). Backed by
+  `/admin/api/summary`, `/admin/api/events` (payload parsed to JSON) and
+  `/admin/api/stream` (SSE, 20 s heartbeat, reconnecting client). Ingest
+  publishes to all open streams immediately after storing.
 - `GET /healthz` — liveness.
 
 ## Open items

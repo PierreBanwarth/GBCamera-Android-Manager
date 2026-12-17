@@ -1,11 +1,13 @@
+import asyncio
 import hmac
 import json
 import os
 import tempfile
+import time
 from html import escape
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
 from starlette.background import BackgroundTask
 
 from .config import Config
@@ -21,6 +23,18 @@ def create_app(config: Config | None = None) -> FastAPI:
         )
     storage = Storage(config.data_dir)
     limiter = FixedWindowLimiter(config.rate_limit_per_hour)
+
+    # ---- Live stream broker (SSE) ------------------------------------------
+    # Subscribers are the asyncio queues of open /admin/api/stream responses.
+    # Every ingest publishes to them; slow consumers (overfull queue) simply
+    # miss messages and catch up on the next summary poll.
+    subscribers: set = set()
+
+    def publish(message: dict) -> None:
+        for queue in list(subscribers):
+            if queue.qsize() > 1000:
+                continue
+            queue.put_nowait(message)
 
     app = FastAPI(title="GBCamera Telemetry Collector", docs_url=None, redoc_url=None)
 
@@ -85,6 +99,16 @@ def create_app(config: Config | None = None) -> FastAPI:
         if not isinstance(report_version, int):
             raise HTTPException(status_code=400, detail="Missing or invalid report_version.")
         report_id = storage.store_report(report, client_ip(request))
+        publish(
+            {
+                "type": "report",
+                "id": report_id,
+                "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "app_version": (report.get("application") or {}).get("version"),
+                "android_model": (report.get("android") or {}).get("model"),
+                "reader_name": (report.get("reader_firmware") or {}).get("device_name"),
+            }
+        )
         return {"status": "stored", "id": report_id}
 
     @app.post("/api/v1/events", status_code=201, dependencies=[Depends(require_token), Depends(rate_limit)])
@@ -123,6 +147,23 @@ def create_app(config: Config | None = None) -> FastAPI:
             ):
                 raise HTTPException(status_code=400, detail="Event payload too large.")
         stored = storage.store_events(install_id, app_version, events, client_ip(request))
+        publish(
+            {
+                "type": "events",
+                "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "events": [
+                    {
+                        "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "install_id": install_id,
+                        "app_version": app_version,
+                        "ts_ms": event.get("ts_ms"),
+                        "name": event.get("name"),
+                        "payload": event.get("payload") or {},
+                    }
+                    for event in events
+                ],
+            }
+        )
         return {"status": "stored", "stored": stored}
 
     # ---- Admin (HTTP Basic) -------------------------------------------------
@@ -140,8 +181,181 @@ h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}
 code,pre{font-family:ui-monospace,monospace}
 pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
 </style></head><body>
-<nav><a href="/admin/">Dashboard</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a>
+<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
+"""
+
+    _LIVE_PAGE = """<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GBCamera Collector — Live</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:1rem;color:#222;background:#fafafa}
+nav{margin-bottom:1rem}nav a{margin-right:1rem}
+h1{font-size:1.4rem}
+.cards{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
+.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:.6rem 1rem;min-width:9rem}
+.card .num{font-size:1.5rem;font-weight:600}
+.card .lbl{font-size:.8rem;color:#666}
+.cols{display:flex;gap:1.5rem;align-items:flex-start;flex-wrap:wrap}
+.col-left{flex:1 1 22rem;min-width:22rem}
+.col-right{flex:1 1 26rem;min-width:22rem}
+h2{font-size:1.05rem;margin:.5rem 0}
+#status{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:#d9534f;margin-right:.4rem}
+#status.live{background:#28a745}
+#feed{list-style:none;margin:0;padding:0}
+#feed li{background:#fff;border:1px solid #ddd;border-radius:6px;padding:.45rem .6rem;margin-bottom:.4rem;font-size:.85rem}
+#feed .meta{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}
+#feed .t{color:#888;font-family:ui-monospace,monospace}
+#feed .name{font-weight:600;font-family:ui-monospace,monospace}
+#feed .app{color:#666;font-size:.75rem}
+#feed details{margin-top:.2rem}
+#feed pre{background:#f4f4f4;padding:.4rem;border-radius:4px;font-size:.75rem;overflow-x:auto}
+#chart{display:flex;align-items:flex-end;gap:2px;height:6rem;background:#fff;border:1px solid #ddd;border-radius:8px;padding:.5rem}
+#chart .bar{flex:1;background:#5b8def;border-radius:2px 2px 0 0;min-height:1px;position:relative}
+#chart .bar span{position:absolute;bottom:-1.3rem;left:50%;transform:translateX(-50%);font-size:.6rem;color:#888}
+.toprow{display:flex;align-items:center;gap:.5rem;margin:.25rem 0;font-size:.85rem}
+.toprow .bar{background:#5b8def;border-radius:3px;height:1rem;min-width:2px}
+.toprow .nm{font-family:ui-monospace,monospace;white-space:nowrap}
+.toprow .ct{color:#666}
+</style></head><body>
+<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a>
+<a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
+<h1>Live telemetry <span id="status"></span><small id="conn" style="font-size:.8rem;color:#888"></small></h1>
+<div class="cards">
+<div class="card"><div class="num" id="c-total">–</div><div class="lbl">Events (total)</div></div>
+<div class="card"><div class="num" id="c-24h">–</div><div class="lbl">Events (24 h)</div></div>
+<div class="card"><div class="num" id="c-7d">–</div><div class="lbl">Events (7 days)</div></div>
+<div class="card"><div class="num" id="c-installs">–</div><div class="lbl">Installs</div></div>
+<div class="card"><div class="num" id="c-reports">–</div><div class="lbl">Reports</div></div>
+</div>
+<div class="cols">
+<div class="col-left">
+<h2>Events per hour (UTC, last 24 h)</h2>
+<div id="chart"></div>
+<div style="height:1.4rem"></div>
+<h2>Top events (7 days)</h2>
+<div id="top"></div>
+</div>
+<div class="col-right">
+<h2>Live feed</h2>
+<ul id="feed"></ul>
+</div>
+</div>
+<script>
+const FEED_MAX = 200;
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function fmtTime(iso) {
+  const d = new Date(iso);
+  return isNaN(d) ? iso : d.toLocaleTimeString();
+}
+function setCard(id, value) { document.getElementById(id).textContent = value; }
+function renderSummary(s) {
+  setCard("c-total", s.events_total);
+  setCard("c-24h", s.events_24h);
+  setCard("c-7d", s.events_7d);
+  setCard("c-installs", s.installs);
+  setCard("c-reports", s.reports_total);
+  const chart = document.getElementById("chart");
+  chart.textContent = "";
+  const hours = s.per_hour || [];
+  const maxHour = Math.max(1, ...hours.map(h => h.total));
+  hours.forEach((h, i) => {
+    const bar = el("div", "bar");
+    bar.style.height = Math.round(100 * h.total / maxHour) + "%";
+    bar.title = h.hour + " — " + h.total + " events";
+    if (i % 6 === 0) bar.appendChild(el("span", null, h.hour.slice(11)));
+    chart.appendChild(bar);
+  });
+  const top = document.getElementById("top");
+  top.textContent = "";
+  const rows = s.top_events || [];
+  const maxTop = rows.length ? rows[0].total : 1;
+  rows.forEach(r => {
+    const row = el("div", "toprow");
+    row.appendChild(el("span", "nm", r.event_name));
+    const bar = el("span", "bar");
+    bar.style.width = Math.round(220 * r.total / maxTop) + "px";
+    row.appendChild(bar);
+    row.appendChild(el("span", "ct", r.total));
+    top.appendChild(row);
+  });
+  if (!rows.length) top.appendChild(el("p", null, "No events yet."));
+}
+async function loadSummary() {
+  try { renderSummary(await (await fetch("/admin/api/summary")).json()); }
+  catch (e) { /* next poll will retry */ }
+}
+function feedItem(evt) {
+  const li = el("li");
+  const meta = el("div", "meta");
+  meta.appendChild(el("span", "t", fmtTime(evt.received_at)));
+  const name = el("span", "name", evt.type === "report"
+    ? "report_uploaded" : (evt.name || evt.event_name || "?"));
+  name.style.color = evt.type === "report" ? "#b36b00" : "";
+  meta.appendChild(name);
+  if (evt.install_id) meta.appendChild(el("span", "app", evt.install_id.slice(0, 8) + "…"));
+  if (evt.app_version) meta.appendChild(el("span", "app", "v" + evt.app_version));
+  li.appendChild(meta);
+  const payload = evt.type === "report" ? {id: evt.id, android_model: evt.android_model, reader_name: evt.reader_name} : evt.payload;
+  if (payload && Object.keys(payload).length) {
+    const details = el("details");
+    details.appendChild(el("summary", null, "payload"));
+    const pre = el("pre");
+    pre.textContent = JSON.stringify(payload, null, 2);
+    details.appendChild(pre);
+    li.appendChild(details);
+  }
+  return li;
+}
+function prepend(item) {
+  const feed = document.getElementById("feed");
+  feed.insertBefore(item, feed.firstChild);
+  while (feed.children.length > FEED_MAX) feed.removeChild(feed.lastChild);
+}
+async function loadRecent() {
+  try {
+    const data = await (await fetch("/admin/api/events?limit=50")).json();
+    data.events.slice().reverse().forEach(e => prepend(feedItem(e)));
+  } catch (e) { /* ignore */ }
+}
+function setStatus(live, label) {
+  document.getElementById("status").className = live ? "live" : "";
+  document.getElementById("conn").textContent = label;
+}
+function connectStream() {
+  const source = new EventSource("/admin/api/stream");
+  source.onopen = () => setStatus(true, "live");
+  source.onerror = () => setStatus(false, "reconnecting…");
+  source.onmessage = (msg) => {
+    let data;
+    try { data = JSON.parse(msg.data); } catch (e) { return; }
+    if (data.type === "events") {
+      const events = data.events || [];
+      events.forEach(e => { e.received_at = e.received_at || data.received_at; prepend(feedItem(e)); });
+      const total = document.getElementById("c-total");
+      const h24 = document.getElementById("c-24h");
+      if (total.textContent !== "–") total.textContent = (+total.textContent || 0) + events.length;
+      if (h24.textContent !== "–") h24.textContent = (+h24.textContent || 0) + events.length;
+    } else if (data.type === "report") {
+      data.received_at = data.received_at || new Date().toISOString();
+      prepend(feedItem(data));
+      const rep = document.getElementById("c-reports");
+      if (rep.textContent !== "–") rep.textContent = (+rep.textContent || 0) + 1;
+    }
+  };
+}
+loadSummary();
+loadRecent();
+connectStream();
+setInterval(loadSummary, 15000);
+</script>
+</body></html>
 """
 
     @app.get("/admin/", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
@@ -238,6 +452,62 @@ pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
                else "<p>No events yet.</p>")
             + "</body></html>"
         )
+
+    # ---- Live dashboard (real-time reading of the metrics) -----------------
+
+    @app.get("/admin/api/summary", dependencies=[Depends(require_admin)])
+    def admin_api_summary():
+        return {
+            "events_total": storage.count_events(),
+            "events_7d": storage.count_events(since_days=7),
+            "events_24h": storage.count_events(since_days=1),
+            "installs": storage.count_installs(),
+            "reports_total": storage.count_reports(),
+            "top_events": storage.top_event_names(),
+            "per_hour": storage.events_per_hour(24),
+        }
+
+    @app.get("/admin/api/events", dependencies=[Depends(require_admin)])
+    def admin_api_events(limit: int = 100):
+        limit = max(1, min(limit, 500))
+        events = storage.list_events(limit=limit)
+        for event in events:
+            try:
+                event["payload"] = json.loads(event["payload"])
+            except (TypeError, json.JSONDecodeError):
+                pass
+        return {"events": events}
+
+    @app.get("/admin/api/stream", dependencies=[Depends(require_admin)])
+    async def admin_api_stream():
+        queue: asyncio.Queue = asyncio.Queue()
+        subscribers.add(queue)
+
+        async def stream():
+            try:
+                yield "retry: 5000\n\n"
+                yield ": connected\n\n"
+                while True:
+                    try:
+                        message = await asyncio.wait_for(queue.get(), timeout=20.0)
+                    except asyncio.TimeoutError:
+                        # Heartbeat: keeps proxies (Cloudflare Tunnel) from
+                        # closing the idle connection.
+                        yield ": ping\n\n"
+                        continue
+                    yield "data: " + json.dumps(message, ensure_ascii=False) + "\n\n"
+            finally:
+                subscribers.discard(queue)
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/admin/live", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
+    def admin_live():
+        return HTMLResponse(_LIVE_PAGE)
 
     # ---- Data export (bulk retrieval for offline analysis) ---------------
 

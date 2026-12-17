@@ -206,6 +206,29 @@ class Storage:
             destination.close()
             source.close()
 
+    def events_per_hour(self, since_hours: int = 24) -> list:
+        """Event counts per UTC hour over the trailing window, gaps at 0.
+
+        Used by the live dashboard's hourly chart; received_at is stored as
+        "YYYY-MM-DDTHH:MM:SSZ", so substr(...,1,13) is the hour bucket.
+        """
+        now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+        buckets = {}
+        for offset in range(since_hours - 1, -1, -1):
+            hour = now - timedelta(hours=offset)
+            buckets[hour.strftime("%Y-%m-%dT%H")] = 0
+        cutoff = (now - timedelta(hours=since_hours - 1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with self._connect() as connection:
+            rows = connection.execute(
+                "SELECT substr(received_at, 1, 13) AS hour, COUNT(*) AS total"
+                " FROM events WHERE received_at >= ? GROUP BY hour",
+                (cutoff,),
+            ).fetchall()
+        for row in rows:
+            if row["hour"] in buckets:
+                buckets[row["hour"]] = row["total"]
+        return [{"hour": hour, "total": total} for hour, total in buckets.items()]
+
     def list_events(self, name: str | None = None, limit: int = 200) -> list:
         with self._connect() as connection:
             if name:
