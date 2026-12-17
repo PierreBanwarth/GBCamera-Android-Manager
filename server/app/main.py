@@ -769,11 +769,19 @@ setInterval(loadSummary, 15000);
         days: int | None = Query(default=None, ge=0, le=100000),
     ):
         # Bounded: an unbounded days value Overflowed timedelta into a 500.
-        events = storage.export_events(since_days=days)
+        # Fetch one row past the cap so silent truncation is detectable.
+        export_cap = 50000
+        events = storage.export_events(since_days=days, limit=export_cap + 1)
+        truncated = len(events) > export_cap
+        if truncated:
+            events = events[:export_cap]
         return Response(
             content=json.dumps(events, ensure_ascii=False, indent=2),
             media_type="application/json",
-            headers={"Content-Disposition": 'attachment; filename="events.json"'},
+            headers={
+                "Content-Disposition": 'attachment; filename="events.json"',
+                "X-Truncated": "true" if truncated else "false",
+            },
         )
 
     @app.get("/admin/export/database", dependencies=[Depends(require_admin)])

@@ -181,6 +181,32 @@ def test_export_events(client):
     assert response.status_code == 422
 
 
+def test_export_events_reports_truncation(tmp_path):
+    # Past the 50k cap the export signals truncation in a header instead of
+    # silently dropping rows.
+    from app.storage import Storage
+
+    data_dir = tmp_path / "data"
+    storage = Storage(str(data_dir))
+    storage.store_events(
+        "0123456789abcdef",
+        "1.8.1",
+        [{"name": "bulk_event", "payload": {}} for _ in range(50001)],
+        "127.0.0.1",
+    )
+    config = Config(
+        ingest_token=TOKEN,
+        admin_password=ADMIN_PASSWORD,
+        data_dir=str(data_dir),
+        rate_limit_per_hour=1000,
+    )
+    client = TestClient(create_app(config))
+    response = client.get("/admin/export/events", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 200
+    assert response.headers["X-Truncated"] == "true"
+    assert len(response.json()) == 50000
+
+
 def test_export_database(client):
     response = client.post(
         "/api/v1/reports", json=sample_report(), headers=auth_headers()
