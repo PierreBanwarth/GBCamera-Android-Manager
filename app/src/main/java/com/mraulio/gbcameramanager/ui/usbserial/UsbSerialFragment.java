@@ -981,6 +981,23 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         });
         view.findViewById(R.id.btnGbxCartLivePalette).setOnClickListener(v -> showLivePalettePicker());
         view.findViewById(R.id.btnGbxCartLiveFlash).setOnClickListener(v -> {
+            if (simulatedPhoneCamera != null) {
+                // Simulated mode holds the camera open, so setTorchMode cannot be
+                // used: the torch is driven by the simulator's capture request.
+                if (!simulatedPhoneCamera.torchAvailable()) return;
+                boolean enabled = !simulatedPhoneCamera.isTorchActive();
+                simulatedPhoneCamera.setTorch(enabled);
+                updateLiveFlashButton(v, simulatedPhoneCamera.torchAvailable(),
+                        enabled);
+                livePreferences.values().edit().putBoolean("flash", enabled).apply();
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("enabled", enabled);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("torch_toggled", telemetryPayload);
+                return;
+            }
             if (phoneTorch == null) return;
             try {
                 v.setEnabled(false);
@@ -2686,20 +2703,35 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         carousel.setVisibility(View.VISIBLE);
     }
 
+    /** Applies the torch button's availability/state visuals (both camera paths). */
+    private void updateLiveFlashButton(View flash, boolean available, boolean enabled) {
+        flash.setEnabled(available);
+        flash.setAlpha(available ? 1f : 0.4f);
+        if (flash instanceof ImageButton) {
+            ((ImageButton) flash).setImageResource(
+                    enabled ? R.drawable.ic_live_flash_on : R.drawable.ic_live_flash_off);
+        }
+        flash.setContentDescription(getString(available
+                ? (enabled ? R.string.live_torch_on : R.string.live_torch_off)
+                : R.string.live_torch_unavailable));
+    }
+
     private void startPhoneTorch() {
         ImageButton flash = requireView().findViewById(R.id.btnGbxCartLiveFlash);
         flash.setEnabled(false);
         flash.setAlpha(0.4f);
         flash.setImageResource(R.drawable.ic_live_flash_off);
+        if (simulatedPhoneCamera != null) {
+            boolean available = simulatedPhoneCamera.torchAvailable();
+            boolean enabled = available && livePreferences.values().getBoolean("flash", false);
+            updateLiveFlashButton(flash, available, enabled);
+            if (enabled) simulatedPhoneCamera.setTorch(true);
+            return;
+        }
         try {
             phoneTorch = new PhoneTorch(requireContext(), (available, enabled) -> {
                 if (getView() == null) return;
-                flash.setEnabled(available);
-                flash.setAlpha(available ? 1f : 0.4f);
-                flash.setImageResource(enabled ? R.drawable.ic_live_flash_on : R.drawable.ic_live_flash_off);
-                flash.setContentDescription(getString(available
-                        ? (enabled ? R.string.live_torch_on : R.string.live_torch_off)
-                        : R.string.live_torch_unavailable));
+                updateLiveFlashButton(flash, available, enabled);
             });
             if (livePreferences.values().getBoolean("flash", false)) phoneTorch.setEnabled(true);
         } catch (CameraAccessException | IllegalStateException | SecurityException e) {

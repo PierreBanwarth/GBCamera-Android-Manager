@@ -92,6 +92,10 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
      * as they come.
      */
     private volatile int frameRotation;
+    /** Flash torch wanted on the open session; the request builders include it. */
+    private volatile boolean torchRequested;
+    /** Torch confirmed by a successful request; reset when the session stops. */
+    private volatile boolean torchActive;
 
     public PhoneCameraSimulator() {
         this(android.hardware.camera2.CameraMetadata.LENS_FACING_BACK);
@@ -154,6 +158,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                                                 CameraDevice.TEMPLATE_PREVIEW);
                                         builder.addTarget(imageReader.getSurface());
                                         applyFrameRateRange(builder, characteristics);
+                                        applyFlashMode(builder);
                                         captureSession.setRepeatingRequest(builder.build(), null, handlerRef);
                                         started = true;
                                     } catch (Exception error) {
@@ -189,6 +194,8 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         started = false;
         manualExposureFailed = false;
         phoneExposureUs = 0;
+        torchRequested = false;
+        torchActive = false;
         appContext = null;
         synchronized (lock) {
             lumaExposureUs = 0;
@@ -317,6 +324,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
             builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, targetUs * 1000L);
             builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedSensitivity());
+            applyFlashMode(builder);
             captureSession.setRepeatingRequest(builder.build(), null, exposureHandler);
             if (phoneExposureUs == 0) {
                 String message = "Manual sensor exposure active: " + targetUs
@@ -348,6 +356,64 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         return Math.max(range.getLower(), Math.min(range.getUpper(), MANUAL_SENSITIVITY));
     }
 
+    /** True when the selected lens has a flash unit to light the scene. */
+    public boolean torchAvailable() {
+        return !failed
+                && characteristics != null
+                && Boolean.TRUE.equals(characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
+    }
+
+    /** True after a torch request was accepted; the flash is on. */
+    public boolean isTorchActive() {
+        return torchActive;
+    }
+
+    /**
+     * Turns the flash torch on/off for the session this simulator holds open.
+     * CameraManager.setTorchMode cannot be used here: the camera device is
+     * already open, so the flash is driven through FLASH_MODE_TORCH on the
+     * repeating request instead (works with the manual exposure request too).
+     */
+    public void setTorch(boolean on) {
+        torchRequested = on && torchAvailable();
+        if (!torchRequested) torchActive = false;
+        android.os.Handler exposureHandler = handler;
+        CameraDevice device = camera;
+        CameraCaptureSession captureSession = session;
+        ImageReader reader = imageReader;
+        if (!torchRequested || exposureHandler == null || device == null
+                || captureSession == null || reader == null) return;
+        exposureHandler.post(() -> {
+            try {
+                CaptureRequest.Builder builder = device.createCaptureRequest(
+                        CameraDevice.TEMPLATE_PREVIEW);
+                builder.addTarget(reader.getSurface());
+                if (!manualExposureFailed && phoneExposureUs != 0) {
+                    builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
+                    builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
+                    builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, phoneExposureUs * 1000L);
+                    builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedSensitivity());
+                } else {
+                    applyFrameRateRange(builder, characteristics);
+                }
+                applyFlashMode(builder);
+                captureSession.setRepeatingRequest(builder.build(), null, exposureHandler);
+                torchActive = true;
+            } catch (Exception error) {
+                torchActive = false;
+                torchRequested = false;
+                DiagnosticSession.recordLog(TAG,
+                        "Torch request failed; flash stays off: " + error);
+            }
+        });
+    }
+
+    /** Includes the wanted flash state in every repeating request this class builds. */
+    private void applyFlashMode(CaptureRequest.Builder builder) {
+        builder.set(CaptureRequest.FLASH_MODE, torchRequested
+                ? CameraMetadata.FLASH_MODE_TORCH : CameraMetadata.FLASH_MODE_OFF);
+    }
+
     /**
      * Half period of the 50 Hz mains (the same 10 ms convention as the Game Boy
      * register flicker snap): a phone exposure that is a multiple of 10 ms integrates
@@ -375,6 +441,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             CaptureRequest.Builder builder = device.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
             builder.addTarget(reader.getSurface());
             applyFrameRateRange(builder, characteristics);
+            applyFlashMode(builder);
             captureSession.setRepeatingRequest(builder.build(), null, handler);
         } catch (Exception ignored) {
             // The session is failing anyway; the capture loop reports it separately.
