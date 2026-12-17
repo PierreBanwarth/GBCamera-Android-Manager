@@ -111,6 +111,7 @@ import com.mraulio.gbcameramanager.gameboycameralib.codecs.ImageCodec;
 import com.mraulio.gbcameramanager.gameboycameralib.constants.IndexedPalette;
 import com.mraulio.gbcameramanager.gameboycameralib.saveExtractor.SaveImageExtractor;
 import com.mraulio.gbcameramanager.gbxcart.CameraCompatibility;
+import com.mraulio.gbcameramanager.gbxcart.FrameAnalysis;
 import com.mraulio.gbcameramanager.gbxcart.GBxCartCommands;
 import com.mraulio.gbcameramanager.gbxcart.UsbSerialLink;
 import com.mraulio.gbcameramanager.gbxcart.GBFlashFirmwareUpdater;
@@ -1465,6 +1466,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                                 String paletteId = palette != null ? palette.id : null;
                                 telemetryPayload.put("palette", paletteId == null ? null
                                         : paletteId.length() > 60 ? paletteId.substring(0, 60) : paletteId);
+                                JSONObject imageAnalysis = FrameAnalysis.analyze(imageBytes,
+                                        simulatedPhoneCamera != null);
+                                if (imageAnalysis != null) telemetryPayload.put("image", imageAnalysis);
                             } catch (JSONException ignored) {
                             }
                             Telemetry.record("panorama_frame_captured", telemetryPayload);
@@ -2504,6 +2508,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         : paletteId.length() > 60 ? paletteId.substring(0, 60) : paletteId);
                 telemetryPayload.put("effect_mode", liveEffect.mode.name().toLowerCase(Locale.ROOT));
                 telemetryPayload.put("effect_strength", liveEffect.strength);
+                JSONObject imageAnalysis = FrameAnalysis.analyze(lastGbxCartLiveCameraFrame,
+                        simulatedPhoneCamera != null);
+                if (imageAnalysis != null) telemetryPayload.put("image", imageAnalysis);
             } catch (JSONException ignored) {
             }
             Telemetry.record("photo_captured", telemetryPayload);

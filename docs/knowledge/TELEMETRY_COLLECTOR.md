@@ -53,9 +53,33 @@ Original five (updated):
 |---|---|---|
 | `app_open` | `MainActivity.onCreate` (after consent) | manufacturer, model, android_api |
 | `reader_connected` | `GBxCartCommands` at both identification sites | vid, pid, protocol, firmware_version, signature, pcb_version, device_name, camera_profile, camera_issue?, power_control, probe_baud, active_baud, **simulated** (true when the "reader" is the phone-camera simulator) |
-| `photo_captured` | `UsbSerialFragment.captureGbxCartLiveCameraPhoto` (non-panorama branch) | source, mode, exposure_us, gain_index, voltage_mv, contrast_level, edge_op, dither_pattern, dither_high, auto, palette, effect_mode, effect_strength |
+| `photo_captured` | `UsbSerialFragment.captureGbxCartLiveCameraPhoto` (non-panorama branch) | source, mode, exposure_us, gain_index, voltage_mv, contrast_level, edge_op, dither_pattern, dither_high, auto, palette, effect_mode, effect_strength, image (frame analysis, see below) |
 | `live_camera_failed` | `UsbSerialFragment` (`onStopped` failure branch + simulated-start catch) | error (truncated 300), stage, reader firmware fields, source |
 | `crash` | `UncaughtExceptionHandler` | thread, exception class name |
+
+### Frame analysis payload (`image`)
+
+`FrameAnalysis.analyze` attaches content statistics of the captured frame to
+`photo_captured` and `panorama_frame_captured` — never the image itself,
+only distributions and small counters (~150 bytes):
+
+- `vals` — pixel count of each raw 2-bit sensor value [0..3]. Convention:
+  reader sensor 0 = white / 3 = black; the phone-camera simulator encodes
+  bright as 3 (see `LiveAutoExposure.toneBrightBin`).
+- `mean`, `std` — frame luminance mean and standard deviation, 0-255
+  (0 = black, 255 = bright, normalized across both sources).
+- `bands` — mean of 7 horizontal bands of 16 pixel rows, 0-255: uneven
+  lighting, exposure banding, mains flicker.
+- `h_trans`, `v_trans` — count of adjacent pixel pairs that differ
+  (horizontal/vertical): detail level and dithering activity.
+- `tiles_bright`, `tiles_dark` — 8x8 tiles saturated all-white / all-black
+  (thresholds of `LiveAutoExposure`).
+- `entropy` — normalized Shannon entropy of the value distribution,
+  0 = single tone, 1 = quarter of each (convention of
+  `LiveAutoExposure.toneEntropy`).
+
+Purpose: field data for tuning exposure, contrast, edge and dither defaults
+per lighting condition.
 
 New events by area (all payloads are the obvious fields: counts, ids,
 bools, enum strings; success/error fields where applicable):
