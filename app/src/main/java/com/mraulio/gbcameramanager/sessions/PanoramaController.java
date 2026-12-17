@@ -222,9 +222,13 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         } catch (JSONException ignored) {
         }
         Telemetry.record("panorama_frame_failed", telemetryPayload);
+        // The main thread can null the session while the worker runs; the
+        // id must be captured here like pause()/finish()/cancel() do.
+        String sessionId = session != null ? session.getSessionId() : null;
+        if (sessionId == null) return;
         execute(() -> {
             repository.markFrameFailed(frameId);
-            return loadUpdate(repository.getSession(session.getSessionId()));
+            return loadUpdate(repository.getSession(sessionId));
         }, update -> {
             session = update.session;
             captureRequesting = false;
@@ -236,7 +240,9 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
     public void onFrameSaved(String frameId) {
         if (!isPendingFrame(frameId)) return;
         acknowledgePendingCapture();
-        execute(() -> loadUpdate(repository.getSession(session.getSessionId())), update -> {
+        String sessionId = session != null ? session.getSessionId() : null;
+        if (sessionId == null) return;
+        execute(() -> loadUpdate(repository.getSession(sessionId)), update -> {
             session = update.session;
             captureRequesting = false;
             notifySession(update);
@@ -408,9 +414,11 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         }
         Telemetry.record("panorama_frame_failed", telemetryPayload);
         acknowledgePendingCapture();
+        String sessionId = session != null ? session.getSessionId() : null;
+        if (sessionId == null) return;
         execute(() -> {
             repository.markFrameFailed(frameId);
-            return loadUpdate(repository.getSession(session.getSessionId()));
+            return loadUpdate(repository.getSession(sessionId));
         }, update -> {
             session = update.session;
             captureRequesting = false;

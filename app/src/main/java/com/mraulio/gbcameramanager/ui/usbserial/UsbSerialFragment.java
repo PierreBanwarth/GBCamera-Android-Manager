@@ -3659,7 +3659,21 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
             @Override
             protected void onPostExecute(SaveImageAsyncTask saveTask) {
-                if (!isAdded() || saveTask == null) return;
+                if (!isAdded() || saveTask == null) {
+                    // Detached while preparing the frame: the panorama
+                    // capture must still be finalized, otherwise
+                    // panoramaPhotoSaving stays true and the controller
+                    // keeps a pending frame that blocks the shutter and
+                    // Finish forever.
+                    if (panoramaFrame != null) {
+                        panoramaPhotoSaving = false;
+                        if (panoramaController != null) {
+                            panoramaController.onFrameSaveFailed(panoramaFrame.getFrameId(),
+                                    "The app left the camera screen while saving");
+                        }
+                    }
+                    return;
+                }
                 if (panoramaFrame != null) {
                     saveTask.linkToPanoramaFrame(panoramaFrame.getFrameId(), captureTimestampNanos);
                 }
@@ -4272,7 +4286,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                             bitmaps.addAll(roll.bitmaps.subList(roll.lastSeenIndex + 1, roll.bitmaps.size()));
                         }
                     }
-                    GoogleDriveSyncManager.uploadExtraction(output.getContext(), files, images, bitmaps);
+                    // The fragment's view is gone (generation moved on):
+                    // keep the upload alive but hand the sync manager the
+                    // application context, not the dead activity.
+                    GoogleDriveSyncManager.uploadExtraction(
+                            output.getContext().getApplicationContext(), files, images, bitmaps);
                     return;
                 }
                 listActiveImages.clear();
@@ -4828,6 +4846,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         new AlertDialog.Builder(context)
                 .setTitle(R.string.live_source_picker_title)
                 .setItems(items.toArray(new String[0]), (dialog, which) -> {
+                    // The picker dialog belongs to the activity and can
+                    // outlive this fragment's view; both branches below
+                    // reach requireView(), which would crash.
+                    if (!isAdded() || getView() == null) {
+                        dialog.dismiss();
+                        return;
+                    }
                     if (which == phoneCameraIndex) {
                         DiagnosticSession.recordLog("USB", "Live source selected: phone camera (simulated)");
                         JSONObject telemetryPayload = new JSONObject();
@@ -5102,7 +5127,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             gbcImage.setName(index++ + "-" + " arduino");
             int height = (data.length() + 1) / 120;//To get the real height of the image
             ImageCodec imageCodec = new ImageCodec(160, height);
-            Bitmap image = imageCodec.decodeWithPalette(Utils.hashPalettes.get(gbcImage.getPaletteId()).getPaletteColorsInt(), gbcImage.getImageBytes(), false);
+            // The default palette may not be loaded yet (slow start, custom
+            // default from a previous session): fall back to "bw" instead
+            // of crashing the Decode button.
+            GbcPalette decodePalette = Utils.hashPalettes.get(gbcImage.getPaletteId());
+            if (decodePalette == null) decodePalette = Utils.hashPalettes.get("bw");
+            if (decodePalette == null) {
+                toast(getContext(), getString(R.string.error_image_not_ready));
+                continue;
+            }
+            Bitmap image = imageCodec.decodeWithPalette(decodePalette.getPaletteColorsInt(), gbcImage.getImageBytes(), false);
             finalListBitmaps.add(image);
             finalListImages.add(gbcImage);
         }
