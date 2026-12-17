@@ -1,0 +1,4 @@
+New: optional anonymous usage statistics (opt-in in Settings) to help improve the app, and debug reports can be sent to a diagnostic server from the report dialog.
+Live camera: fixed rare crashes (reader picker after leaving the screen, panorama capture stuck after backgrounding, Decode button before palettes finished loading).
+Gallery: many stability fixes — editing images after memory pressure no longer crashes, oversized collage exports are capped instead of running out of memory, multi-selection deletion is transactional and always targets the right photos, GIF/MP4 export failures now show an error instead of crashing.
+Fixed an activity memory leak in the crash handler.
