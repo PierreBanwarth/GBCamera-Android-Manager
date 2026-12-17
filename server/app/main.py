@@ -253,6 +253,9 @@ h2{font-size:1.05rem;margin:.5rem 0}
 .toprow .bar{background:#5b8def;border-radius:3px;height:1rem;min-width:2px}
 .toprow .nm{font-family:ui-monospace,monospace;white-space:nowrap}
 .toprow .ct{color:#666}
+.toprow{cursor:pointer}
+.toprow a{font-size:.75rem;margin-left:.4rem}
+#retention-note{color:#888;font-size:.75rem;margin:-.5rem 0 .5rem}
 #controls{display:flex;gap:.5rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
 #controls input{padding:.3rem .5rem;border:1px solid #ccc;border-radius:6px;font-size:.85rem}
 #controls select{padding:.3rem .4rem;border:1px solid #ccc;border-radius:6px;font-size:.85rem}
@@ -281,6 +284,7 @@ nav a{color:#8ab4f8}
 <div class="card"><div class="num" id="c-installs">–</div><div class="lbl">Installs</div></div>
 <div class="card"><div class="num" id="c-reports">–</div><div class="lbl">Reports</div></div>
 </div>
+<div id="retention-note"></div>
 <div class="cols">
 <div class="col-left">
 <h2>Events per hour (UTC, last 24 h)</h2>
@@ -359,14 +363,27 @@ function renderSummary(s) {
   const maxTop = rows.length ? rows[0].total : 1;
   rows.forEach(r => {
     const row = el("div", "toprow");
+    row.title = "Click to filter the hourly chart on this event";
+    row.addEventListener("click", () => {
+      select.value = r.event_name;
+      loadHourly();
+    });
     row.appendChild(el("span", "nm", r.event_name));
     const bar = el("span", "bar");
     bar.style.width = Math.round(220 * r.total / maxTop) + "px";
     row.appendChild(bar);
     row.appendChild(el("span", "ct", r.total));
+    const link = el("a", null, "list");
+    link.href = "/admin/events?name=" + encodeURIComponent(r.event_name);
+    link.title = "Open the filtered events page";
+    row.appendChild(link);
     top.appendChild(row);
   });
   if (!rows.length) top.appendChild(el("p", null, "No events yet."));
+  const note = [];
+  if (s.events_retention_days) note.push("events kept " + s.events_retention_days + " days");
+  if (s.report_retention_days) note.push("reports kept " + s.report_retention_days + " days");
+  document.getElementById("retention-note").textContent = note.join(" — ");
 }
 async function loadSummary() {
   try { renderSummary(await (await fetch("/admin/api/summary")).json()); }
@@ -571,6 +588,8 @@ setInterval(loadSummary, 15000);
             "reports_total": storage.count_reports(),
             "top_events": storage.top_event_names(),
             "per_hour": storage.events_per_hour(24),
+            "events_retention_days": config.events_retention_days,
+            "report_retention_days": config.report_retention_days,
         }
 
     @app.get("/admin/api/events", dependencies=[Depends(require_admin)])

@@ -221,6 +221,8 @@ def test_live_api_summary(client):
     assert len(summary["per_hour"]) == 24
     assert summary["per_hour"][-1]["total"] == 2
     assert summary["top_events"][0]["event_name"] == "photo_captured"
+    assert summary["events_retention_days"] == 0
+    assert summary["report_retention_days"] == 0
 
 
 def test_live_api_recent_events(client):

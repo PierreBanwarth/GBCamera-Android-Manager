@@ -45,6 +45,12 @@ Three ways, from most to least convenient:
 Backups beyond that (continuous replication to object storage, e.g.
 Litestream to S3/B2) can be added later.
 
+Updating the deployed collector: inside the container run
+`/opt/gbcamera-collector/server/deploy/update-collector.sh` — it pulls the
+repository, snapshots the current code to `server.bak` (rollback), copies
+the new `server/app`, installs requirements, restarts and checks
+`/healthz`.
+
 Storage: SQLite + report JSON files under `GBCAM_DATA_DIR` (default `data/`).
 Single process, in-memory rate limiting (default 60 POSTs per hour per IP).
 

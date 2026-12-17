@@ -339,12 +339,13 @@ dépôt, lui doit rester uniquement dans le conteneur.
 - Récupération des données : dans /admin/ → « Export events (JSON) » et
   « Export database (SQLite) », ou directement
   `/var/lib/gbcamera-collector/` dans le conteneur.
-- Mise à jour du serveur plus tard :
+- Mise à jour du serveur plus tard : dans le conteneur, lance
   ```bash
-  cd /tmp/gbcam && git pull
-  cp -r server/app /opt/gbcamera-collector/server/
-  systemctl restart gbcamera-collector
+  /opt/gbcamera-collector/server/deploy/update-collector.sh
   ```
+  (git pull + sauvegarde de rollback dans `server.bak` + copie du code +
+  redémarrage + contrôle /healthz ; en cas d'échec, restaurer
+  `server.bak/app` et redémarrer)
 - En cas de coupure longue de la connexion maison : rien à faire, les apps
   mettent les événements en file d'attente et WorkManager les envoie quand
   le serveur répond à nouveau.
