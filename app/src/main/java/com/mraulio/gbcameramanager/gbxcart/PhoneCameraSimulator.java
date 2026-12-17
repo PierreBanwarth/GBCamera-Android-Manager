@@ -507,7 +507,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     }
 
     /** True when the selected lens faces the user (mirrored view). */
-    private boolean isFrontFacing() {
+    public boolean isFrontFacing() {
         return lensFacing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT;
     }
 

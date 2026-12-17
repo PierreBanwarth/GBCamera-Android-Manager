@@ -967,7 +967,7 @@ setInterval(loadSummary, 15000);
         means, stds, entropies, brights, darks = [], [], [], [], []
         bands_sums, vals_sums = [], []
         sources, modes, palettes, contrasts, gains, exposures = {}, {}, {}, {}, {}, {}
-        phone_exposures = {}
+        phone_exposures, torch_states = {}, {}
         timestamps = []
         without_image = 0
         image_reasons = {}
@@ -1022,6 +1022,9 @@ setInterval(loadSummary, 15000);
             if payload.get("phone_exposure_us") is not None:
                 phone_exposures[str(payload["phone_exposure_us"])] = \
                     phone_exposures.get(str(payload["phone_exposure_us"]), 0) + 1
+            if payload.get("torch") is not None:
+                torch_states["on" if payload["torch"] else "off"] = \
+                    torch_states.get("on" if payload["torch"] else "off", 0) + 1
             timestamps.append(event["received_at"])
 
         def stats(values, bucket_count, lo, hi):
@@ -1052,6 +1055,7 @@ setInterval(loadSummary, 15000);
             "gain_indexes": gains,
             "exposure_us": exposures,
             "phone_exposure_us": phone_exposures,
+            "torch": torch_states,
             "mean": stats(means, 16, 0, 255),
             "std": stats(stds, 16, 0, 255),
             "entropy": stats(entropies, 10, 0, 2),
@@ -1232,6 +1236,7 @@ setInterval(loadSummary, 15000);
             + _settings_rows(data["palettes"], count, "Palette")
             + _settings_rows(data["exposure_us"], count, "Exposure (µs)")
             + _settings_rows(data["phone_exposure_us"], count, "Phone sensor exposure (µs)")
+            + _settings_rows(data["torch"], count, "Phone torch")
             + _settings_rows(data["sources"], count, "Source")
             + _settings_rows(data["contrast_levels"], count, "Contrast level")
             + "<p class='note'>" + tiles_note + "</p>"

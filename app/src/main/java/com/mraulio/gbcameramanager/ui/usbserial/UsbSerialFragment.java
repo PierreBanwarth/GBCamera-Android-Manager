@@ -993,6 +993,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 JSONObject telemetryPayload = new JSONObject();
                 try {
                     telemetryPayload.put("enabled", enabled);
+                    telemetryPayload.put("front", simulatedPhoneCamera.isFrontFacing());
                 } catch (JSONException ignored) {
                 }
                 Telemetry.record("torch_toggled", telemetryPayload);
@@ -2582,6 +2583,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     // ratio lands on each device model.
                     telemetryPayload.put("phone_exposure_us",
                             simulatedPhoneCamera.appliedExposureUs());
+                    // Torch state at capture time: torch-lit shots are much
+                    // brighter, which matters when reading the brightness stats.
+                    telemetryPayload.put("torch", simulatedPhoneCamera.isTorchActive());
                 }
                 telemetryPayload.put("gain_index", currentSettings.gainIndex);
                 telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
