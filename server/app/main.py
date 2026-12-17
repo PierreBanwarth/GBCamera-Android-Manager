@@ -709,6 +709,8 @@ setInterval(loadSummary, 15000);
             f"<td>{escape(str(row['app_version']))}</td>"
             f"<td>{escape(str(row['android_model'] or ''))}</td>"
             f"<td>{escape(str(row['reader_name'] or ''))}</td>"
+            f"<td><code title='{escape(str(row['install_id'] or ''))}'>"
+            f"{escape((row['install_id'] or '')[:8])}</code></td>"
             f"<td><a href='/admin/reports/{row['id']}'>view</a> "
             f"<a href='/admin/reports/{row['id']}/download'>download</a></td>"
             "</tr>"
@@ -717,7 +719,8 @@ setInterval(loadSummary, 15000);
         return HTMLResponse(
             _PAGE
             + "<h1>Diagnostic reports</h1>"
-            + (f"<table><tr><th>#</th><th>Received</th><th>App</th><th>Android</th><th>Reader</th><th></th></tr>{rows}</table>"
+            + (f"<table><tr><th>#</th><th>Received</th><th>App</th><th>Android</th>"
+               f"<th>Reader</th><th>Install</th><th></th></tr>{rows}</table>"
                if rows
                else "<p>No reports yet.</p>")
             + "</body></html>"
@@ -743,6 +746,7 @@ setInterval(loadSummary, 15000);
         firmware = report.get("reader_firmware") or {}
         reader = report.get("usb_reader") or {}
         cartridge = report.get("cartridge") or {}
+        install_id = report.get("install_id")
 
         def chip(label: str, value) -> str:
             state = "ok" if str(value) in ("connected", "active", "ready") else "warn"
@@ -756,6 +760,7 @@ setInterval(loadSummary, 15000);
             (android.get("api_level"), "API level"),
             (firmware.get("device_name") or reader.get("product"), "Reader"),
             (cartridge.get("title"), "Cartridge"),
+            (install_id[:8] if install_id else None, "Install"),
         ):
             if value is not None and value != "? ?":
                 parts.append(f"<div class='pcard'><div class='num'>{escape(str(value))}"

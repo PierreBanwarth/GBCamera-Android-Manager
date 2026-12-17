@@ -42,6 +42,7 @@ def sample_report():
         ],
         "crash_history": ["java.lang.IllegalStateException: boom at Foo.java:42"],
         "cartridge": {"title": "PHOTO!"},
+        "install_id": "01234567-89ab-cdef-0123-456789abcdef",
     }
 
 
@@ -68,6 +69,8 @@ def test_report_roundtrip_via_admin(client):
     listing = client.get("/admin/reports", auth=("admin", ADMIN_PASSWORD))
     assert listing.status_code == 200
     assert "GBxCart RW" in listing.text
+    assert "01234567" in listing.text  # install ID column (short form)
+    assert "samsung SM-A536B" in listing.text  # manufacturer + model
 
     view = client.get(f"/admin/reports/{report_id}", auth=("admin", ADMIN_PASSWORD))
     assert view.status_code == 200
@@ -81,12 +84,15 @@ def test_report_roundtrip_via_admin(client):
     assert "1A2B3C4D" in view.text
     assert "Crash history" in view.text
     assert escape("IllegalStateException: boom") in view.text
+    assert "01234567" in view.text  # install ID card
 
     download = client.get(
         f"/admin/reports/{report_id}/download", auth=("admin", ADMIN_PASSWORD)
     )
     assert download.status_code == 200
-    assert json.loads(download.text)["report_version"] == 6
+    downloaded = json.loads(download.text)
+    assert downloaded["report_version"] == 6
+    assert downloaded["install_id"] == "01234567-89ab-cdef-0123-456789abcdef"
 
 
 def test_corrupted_report_file_is_shown_not_500(client, tmp_path):

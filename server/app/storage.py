@@ -85,6 +85,11 @@ class Storage:
                 CREATE INDEX IF NOT EXISTS idx_events_received ON events(received_at);
                 """
             )
+            # Migration for databases created before reports carried the
+            # telemetry install ID (the link to the events side).
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(reports)")}
+            if "install_id" not in columns:
+                connection.execute("ALTER TABLE reports ADD COLUMN install_id TEXT")
 
     def store_report(self, report: dict, client_ip: str) -> int:
         received_at = _utc_now_iso()
@@ -109,20 +114,21 @@ class Storage:
                 INSERT INTO reports (
                     received_at, report_version, app_version, android_model,
                     android_version, reader_name, cartridge_title, sha256,
-                    file_name, ip_hash
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    file_name, ip_hash, install_id
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     received_at,
                     report.get("report_version"),
                     application.get("version"),
-                    android.get("manufacturer"),
+                    " ".join(part for part in (android.get("manufacturer"), android.get("model")) if part) or None,
                     android.get("version"),
                     firmware.get("device_name"),
                     cartridge.get("title"),
                     digest,
                     file_name,
                     _ip_hash(client_ip),
+                    report.get("install_id"),
                 ),
             )
             return int(cursor.lastrowid)
