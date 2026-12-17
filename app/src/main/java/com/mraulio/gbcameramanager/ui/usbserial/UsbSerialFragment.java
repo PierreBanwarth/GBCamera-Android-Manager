@@ -1855,6 +1855,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
         connectionAttemptInProgress = true;
         pendingUsbAction = actionOnPermission;
+        // Resolve localized strings and a detached-safe context on the main
+        // thread: the blocking probe below runs in the background and must not
+        // touch the fragment resources.
+        final ConnectionMessages messages = new ConnectionMessages();
+        messages.probingFormat = getString(R.string.usb_probing_port);
+        messages.rescueHint = getString(R.string.firmware_update_rescue_hint);
+        messages.joeyJrHint = getString(R.string.joeyjr_lk_firmware_hint);
+        messages.firmwareIdentificationFailed = getString(R.string.gbx_firmware_identification_failed);
+        messages.connectionErrorFormat = getString(R.string.live_camera_connection_error);
+        messages.appContext = requireContext().getApplicationContext();
         ui(() -> {
             tv.setText("");
             btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
@@ -1862,7 +1872,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         new AppTask<Void, Void, Boolean>() {
             @Override
             protected Boolean doInBackground(Void... params) {
-                return ensureGbxConnectionBlocking(actionOnPermission);
+                return ensureGbxConnectionBlocking(actionOnPermission, messages);
             }
 
             @Override
@@ -1889,7 +1899,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
-    private boolean ensureGbxConnectionBlocking(PendingUsbAction actionOnPermission) {
+    private static final class ConnectionMessages {
+        String probingFormat;
+        String rescueHint;
+        String joeyJrHint;
+        String firmwareIdentificationFailed;
+        String connectionErrorFormat;
+        Context appContext;
+    }
+
+    private boolean ensureGbxConnectionBlocking(PendingUsbAction actionOnPermission, ConnectionMessages messages) {
         try {
             connect();
             UsbDevice device = pendingPermissionDevice;
@@ -1922,7 +1941,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     port.setParameters(BAUDRATE, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
                     port.setDTR(true);
                     port.setRTS(true);
-                    String probeMessage = getString(R.string.usb_probing_port, index + 1, portsToProbe.size());
+                    String probeMessage = String.format(messages.probingFormat, index + 1, portsToProbe.size());
                     DiagnosticSession.recordLog("USB", probeMessage);
                     ui(() -> tv.append("\n" + probeMessage));
                     if (GBxCartCommands.readFirmwareInfo(UsbSerialLink.wrap(port))) {
@@ -1957,13 +1976,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 // a GBFlash stuck in bootloader mode never answers the app-mode query:
                 // point the user at the rescue button instead of a bare error
                 if (isFirmwareUpdateAvailable()) {
-                    ui(() -> tv.append("\n" + getString(R.string.firmware_update_rescue_hint)));
+                    ui(() -> tv.append("\n" + messages.rescueHint));
                 } else if (probedJoeyJrWithoutLkFirmware(portsToProbe)) {
                     // a Joey Jr on stock firmware answers neither QUERY_FW_INFO nor the
                     // LK handshake: tell the user what firmware it needs
-                    ui(() -> tv.append("\n" + getString(R.string.joeyjr_lk_firmware_hint)));
+                    ui(() -> tv.append("\n" + messages.joeyJrHint));
                 }
-                throw new IOException(getString(R.string.gbx_firmware_identification_failed));
+                throw new IOException(messages.firmwareIdentificationFailed);
             }
             if (actionOnPermission == PendingUsbAction.GBX_LIVE_CAMERA) {
                 String compatibilityIssue = GBxCartCommands.liveCameraCompatibilityIssue(UsbSerialLink.wrap(port));
@@ -1979,7 +1998,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     + GBxCartCommands.deviceName(UsbSerialLink.wrap(port)));
             String identifiedProtocolId = GBxCartCommands.deviceProtocolId(UsbSerialLink.wrap(port));
             if (identifiedProtocolId != null) {
-                requireContext().getSharedPreferences(PREFS_USB_READER, Context.MODE_PRIVATE)
+                messages.appContext.getSharedPreferences(PREFS_USB_READER, Context.MODE_PRIVATE)
                         .edit().putString(PREF_LAST_READER_PROTOCOL, identifiedProtocolId).apply();
             }
             pendingUsbAction = PendingUsbAction.NONE;
@@ -2007,7 +2026,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             if (actionOnPermission == PendingUsbAction.GBX_LIVE_CAMERA && !usbPermissionRequestInFlight) {
                 pendingUsbAction = PendingUsbAction.NONE;
                 String message = e.getMessage();
-                ui(() -> toast(requireContext(), getString(R.string.live_camera_connection_error, message)));
+                ui(() -> toast(messages.appContext, String.format(messages.connectionErrorFormat, message)));
             }
             return false;
         } catch (Exception e) {
