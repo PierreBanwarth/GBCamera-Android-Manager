@@ -782,7 +782,13 @@ setInterval(loadSummary, 15000);
             prefix="collector-export-", suffix=".sqlite3", delete=False
         )
         handle.close()
-        storage.backup_to(handle.name)
+        try:
+            storage.backup_to(handle.name)
+        except Exception:
+            # Never leave an orphan export file behind on failure.
+            if os.path.exists(handle.name):
+                os.unlink(handle.name)
+            raise
         return FileResponse(
             handle.name,
             media_type="application/x-sqlite3",
