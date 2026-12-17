@@ -21,6 +21,9 @@ public final class DiagnosticReport {
     /** Crash entries from the persistent error_log.txt, kept across app restarts. */
     public List<String> crash_history;
     public List<CameraFrame> camera_frames;
+    /** Per-lens sensor capabilities (exposure integration range) — the
+     * bounds that clamp the phone-side exposure and skew ratio estimates. */
+    public List<CameraCapabilities> camera_capabilities;
 
     public static final class Application {
         public String version;
@@ -107,5 +110,14 @@ public final class DiagnosticReport {
         public int configured_transfer_size;
         public List<Integer> transfer_command_sizes;
         public List<Integer> usb_read_chunk_sizes;
+    }
+
+    public static final class CameraCapabilities {
+        /** "back" or "front". */
+        public String lens;
+        /** Sensor integration bounds in microseconds, null when unreported. */
+        public Long exposure_min_us;
+        public Long exposure_max_us;
+        public Integer sensor_orientation;
     }
 }

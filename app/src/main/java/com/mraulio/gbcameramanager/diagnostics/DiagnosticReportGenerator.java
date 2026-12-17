@@ -82,6 +82,7 @@ public final class DiagnosticReportGenerator {
         report.application_logs = snapshot.logs;
         report.relevant_exceptions = snapshot.exceptions;
         report.crash_history = readCrashHistory();
+        report.camera_capabilities = readCameraCapabilities(context);
         report.camera_frames = new ArrayList<>(snapshot.cameraFrames.size());
         for (DiagnosticSession.CameraFrameSnapshot frame : snapshot.cameraFrames) {
             DiagnosticReport.CameraFrame reportFrame = new DiagnosticReport.CameraFrame();
@@ -157,6 +158,54 @@ public final class DiagnosticReportGenerator {
             if (!line.trim().isEmpty()) tail.add(DiagnosticSession.sanitize(line));
         }
         return tail.isEmpty() ? null : tail;
+    }
+
+    /**
+     * Per-lens sensor integration bounds, read straight from
+     * CameraCharacteristics (no camera open, no permission needed). The
+     * phone-side exposure is clamped to this range, which is what makes
+     * ratio estimates read low on devices with a narrow ceiling.
+     */
+    private static List<DiagnosticReport.CameraCapabilities> readCameraCapabilities(Context context) {
+        List<DiagnosticReport.CameraCapabilities> capabilities = new ArrayList<>();
+        try {
+            Object cameraService = context.getSystemService(Context.CAMERA_SERVICE);
+            if (!(cameraService instanceof android.hardware.camera2.CameraManager)) return capabilities;
+            android.hardware.camera2.CameraManager manager =
+                    (android.hardware.camera2.CameraManager) cameraService;
+            boolean seenBack = false, seenFront = false;
+            for (String id : manager.getCameraIdList()) {
+                android.hardware.camera2.CameraCharacteristics characteristics =
+                        manager.getCameraCharacteristics(id);
+                Integer facing = characteristics.get(
+                        android.hardware.camera2.CameraCharacteristics.LENS_FACING);
+                if (facing == null) continue;
+                String lens;
+                if (facing == android.hardware.camera2.CameraMetadata.LENS_FACING_BACK && !seenBack) {
+                    lens = "back";
+                    seenBack = true;
+                } else if (facing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT && !seenFront) {
+                    lens = "front";
+                    seenFront = true;
+                } else {
+                    continue; // extra modules of the same facing: noise
+                }
+                DiagnosticReport.CameraCapabilities cap = new DiagnosticReport.CameraCapabilities();
+                cap.lens = lens;
+                android.util.Range<Long> range = characteristics.get(
+                        android.hardware.camera2.CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE);
+                if (range != null) {
+                    cap.exposure_min_us = range.getLower() / 1000L;
+                    cap.exposure_max_us = range.getUpper() / 1000L;
+                }
+                cap.sensor_orientation = characteristics.get(
+                        android.hardware.camera2.CameraCharacteristics.SENSOR_ORIENTATION);
+                capabilities.add(cap);
+            }
+        } catch (Exception ignored) {
+            // Some HALs throw on characteristics; the report must not fail.
+        }
+        return capabilities;
     }
 
     private static List<DiagnosticReport.UsbDeviceInfo> connectedUsbDevices(Context context) {
