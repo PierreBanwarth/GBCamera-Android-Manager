@@ -639,12 +639,14 @@ def test_rate_limit_keys_on_forwarded_client_ip(tmp_path):
 
 
 def sample_photo_payload(mean, std, entropy=0.5, tiles_bright=10, tiles_dark=100,
-                         exposure_us=200000, palette="glmo", torch=False):
+                         exposure_us=200000, palette="glmo", torch=False, lens=None,
+                         phone_exposure_us=25000):
     return {
         "source": "phone_camera",
         "mode": "photo",
         "exposure_us": exposure_us,
-        "phone_exposure_us": 25000,
+        "phone_exposure_us": phone_exposure_us,
+        "lens": lens,
         "torch": torch,
         "gain_index": 18,
         "voltage_mv": 0,
@@ -712,6 +714,9 @@ def test_photo_stats_api(client):
     assert data["torch"] == {"off": 3}
     # 200000 µs GB exposure / 25000 µs integrated = ratio 8.0 per photo.
     assert data["sensor_ratios"] == {"0123456789abcdef": [8.0, 8.0, 8.0]}
+    assert data["sensor_ratios_by_lens"] == {
+        "0123456789abcdef": {"unknown": {"ratios": [8.0, 8.0, 8.0], "clamped": 0}}
+    }
 
 
 def test_photo_stats_api_empty(client):
@@ -795,3 +800,31 @@ def test_sensor_ratio_panel_hidden_below_threshold(client):
     page = client.get("/admin/photos", auth=("admin", ADMIN_PASSWORD))
     assert page.status_code == 200
     assert "Sensor ratio estimates" not in page.text
+
+
+def test_sensor_ratio_panel_splits_by_lens_and_flags_clamped(client):
+    report = sample_report()
+    report["install_id"] = "0123456789abcdef"
+    assert client.post("/api/v1/reports", json=report, headers=auth_headers()).status_code == 201
+    # 5 back-camera shots (one clamped at the 250 ms ceiling), 3 selfie shots.
+    post_photo_events(client, [
+        sample_photo_payload(mean=100, std=40, lens="back") for _ in range(4)
+    ] + [
+        sample_photo_payload(mean=100, std=40, lens="back",
+                             exposure_us=2_000_000, phone_exposure_us=250_000)
+    ] + [
+        sample_photo_payload(mean=100, std=40, lens="front") for _ in range(3)
+    ])
+
+    data = client.get("/admin/api/photos", auth=("admin", ADMIN_PASSWORD)).json()
+    by_lens = data["sensor_ratios_by_lens"]["0123456789abcdef"]
+    assert len(by_lens["back"]["ratios"]) == 5
+    assert by_lens["back"]["clamped"] == 1  # 2'000'000 / 250'000 = ratio 8, ceiling-pinned
+    assert len(by_lens["front"]["ratios"]) == 3
+
+    page = client.get("/admin/photos", auth=("admin", ADMIN_PASSWORD))
+    assert page.status_code == 200
+    assert "samsung SM-A536B — back camera" in page.text
+    assert "at the 250 ms ceiling" in page.text
+    # Selfie group has only 3 photos: below the 5-photo threshold, no row.
+    assert "— selfie" not in page.text

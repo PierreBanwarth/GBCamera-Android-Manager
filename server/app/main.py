@@ -1020,6 +1020,11 @@ setInterval(loadSummary, 15000);
         sources, modes, palettes, contrasts, gains, exposures = {}, {}, {}, {}, {}, {}
         phone_exposures, torch_states = {}, {}
         sensor_ratios: dict[str, list] = {}
+        # install_id -> lens ("back"/"front"/"unknown") -> ratio samples;
+        # the assumed ratio differs per lens (8.0 back vs 4.0 front), so
+        # estimates must not mix them. "clamped" counts samples pinned at
+        # the app's 250 ms phone-exposure ceiling, whose ratio underestimates.
+        sensor_ratios_by_lens: dict[str, dict] = {}
         timestamps = []
         without_image = 0
         image_reasons = {}
@@ -1087,9 +1092,15 @@ setInterval(loadSummary, 15000);
             exposure = payload.get("exposure_us")
             phone_exposure = payload.get("phone_exposure_us")
             if exposure and phone_exposure and event.get("install_id"):
-                sensor_ratios.setdefault(event["install_id"], []).append(
-                    round(exposure / phone_exposure, 3)
-                )
+                ratio = round(exposure / phone_exposure, 3)
+                sensor_ratios.setdefault(event["install_id"], []).append(ratio)
+                lens_key = payload.get("lens") if payload.get("lens") in ("back", "front") else "unknown"
+                group = (sensor_ratios_by_lens
+                         .setdefault(event["install_id"], {})
+                         .setdefault(lens_key, {"ratios": [], "clamped": 0}))
+                group["ratios"].append(ratio)
+                if phone_exposure >= 250000:
+                    group["clamped"] += 1
             if payload.get("torch") is not None:
                 torch_states["on" if payload["torch"] else "off"] = \
                     torch_states.get("on" if payload["torch"] else "off", 0) + 1
@@ -1125,6 +1136,7 @@ setInterval(loadSummary, 15000);
             "phone_exposure_us": phone_exposures,
             "torch": torch_states,
             "sensor_ratios": sensor_ratios,
+            "sensor_ratios_by_lens": sensor_ratios_by_lens,
             "mean": stats(means, 16, 0, 255),
             "std": stats(stds, 16, 0, 255),
             "mean_by_torch": {key: stats(values, 16, 0, 255)
@@ -1234,35 +1246,43 @@ setInterval(loadSummary, 15000);
         return "<table class='settings'>" + "".join(rows) + "</table>"
 
     def _sensor_ratio_panel(data: dict) -> str:
-        """Per-device-model sensor sensitivity ratio estimates, correlating
-        photo events (install_id + exposures) with diagnostic reports
-        (install_id + android_model). Shown once a model has enough photos
-        for the estimate to mean something."""
-        ratios_by_install = data.get("sensor_ratios") or {}
+        """Per-device-model sensor sensitivity ratio estimates, correlated
+        from photo events (install_id + exposures + lens) with diagnostic
+        reports (install_id + android_model). Shown once a model has enough
+        photos for the estimate to mean something."""
+        ratios_by_install = data.get("sensor_ratios_by_lens") or {}
         if not ratios_by_install:
             return ""
         models = storage.install_models()
-        by_model: dict[str, list] = {}
-        installs_by_model: dict[str, set] = {}
-        for install_id, ratios in ratios_by_install.items():
+        # (model, lens) -> merged ratio samples + installs + clamped count.
+        groups: dict[tuple[str, str], dict] = {}
+        for install_id, lenses in ratios_by_install.items():
             model = models.get(install_id) or "Unknown device"
-            by_model.setdefault(model, []).extend(ratios)
-            installs_by_model.setdefault(model, set()).add(install_id)
+            for lens_key, group in lenses.items():
+                key = (model, lens_key)
+                bucket = groups.setdefault(key, {"ratios": [], "installs": set(), "clamped": 0})
+                bucket["ratios"].extend(group["ratios"])
+                bucket["installs"].add(install_id)
+                bucket["clamped"] += group.get("clamped", 0)
         rows = []
-        for model, ratios in sorted(by_model.items()):
+        for (model, lens_key), bucket in sorted(groups.items()):
+            ratios = bucket["ratios"]
             if len(ratios) < 5:
                 continue
             ordered = sorted(ratios)
             median = ordered[len(ordered) // 2] if len(ordered) % 2 else \
                 round((ordered[len(ordered) // 2 - 1] + ordered[len(ordered) // 2]) / 2, 2)
+            clamped_note = (f" ({bucket['clamped']} at the 250 ms ceiling)"
+                            if bucket["clamped"] else "")
+            lens_label = {"back": " — back camera", "front": " — selfie"}.get(lens_key, "")
             rows.append(
                 "<tr>"
-                f"<td>{escape(str(model))}</td>"
-                f"<td>{len(installs_by_model[model])}</td>"
+                f"<td>{escape(str(model))}{lens_label}</td>"
+                f"<td>{len(bucket['installs'])}</td>"
                 f"<td>{len(ratios)}</td>"
                 f"<td><b>{median}</b></td>"
                 f"<td>{round(sum(ratios) / len(ratios), 2)}</td>"
-                f"<td>{ordered[0]} – {ordered[-1]}</td>"
+                f"<td>{ordered[0]} – {ordered[-1]}{clamped_note}</td>"
                 "</tr>"
             )
         if not rows:
@@ -1273,11 +1293,14 @@ setInterval(loadSummary, 15000);
             "<th>Median ratio</th><th>Average</th><th>Range</th></tr>"
             + "".join(rows) + "</table>"
             "<p class='note'>Ratio = Game Boy exposure requested ÷ phone "
-            "exposure actually integrated, per photo. The app assumes 8.0 "
-            "(rear camera) or 4.0 (selfie); a median below the assumed "
-            "value means the phone clamped its exposure ceiling and the "
-            "shot ran darker than the Game Boy setting. Shots on the "
-            "auto-exposure fallback (phone exposure 0) are excluded.</p>"
+            "exposure actually integrated, per photo and lens. The app "
+            "assumes 8.0 (back camera) or 4.0 (selfie); a median below the "
+            "assumed value means the phone clamped its exposure ceiling and "
+            "the shot ran darker than the Game Boy setting — samples pinned "
+            "at the 250 ms ceiling underestimate the true ratio. Shots on "
+            "the auto-exposure fallback (phone exposure 0) are excluded; "
+            "photos from app versions without the lens field are grouped "
+            "without a lens label.</p>"
             "</div>"
         )
 
