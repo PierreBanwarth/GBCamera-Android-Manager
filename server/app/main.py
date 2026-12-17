@@ -312,6 +312,7 @@ nav a{margin-right:1rem}
 h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}
 code,pre{font-family:ui-monospace,monospace}
 pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
+td pre{max-width:36rem;font-size:.8rem}
 @media (prefers-color-scheme: dark) {
 body{background:#141414;color:#e4e4e4}
 nav a{color:#8ab4f8}
@@ -662,19 +663,32 @@ setInterval(loadSummary, 15000);
     def admin_events(name: str | None = None):
         events = storage.list_events(name=name)
         filter_hint = escape(name) if name else ""
-        rows = "".join(
-            "<tr>"
-            f"<td>{escape(str(event['received_at']))}</td>"
-            f"<td>{escape(str(event['install_id'])[:8])}…</td>"
-            f"<td>{escape(str(event['app_version']))}</td>"
-            f"<td>{escape(str(event['event_name']))}</td>"
-            f"<td><code>{escape(str(event['payload'])[:200])}</code></td>"
-            "</tr>"
-            for event in events
+        rows = ""
+        for event in events:
+            # Full payload, pretty-printed on demand: the truncated 200-char
+            # slice made the image-analysis values (vals, mean, bands…)
+            # unreadable for debugging.
+            try:
+                payload_text = json.dumps(json.loads(event["payload"]), indent=2)
+            except (TypeError, json.JSONDecodeError):
+                payload_text = str(event["payload"])
+            rows += (
+                "<tr>"
+                f"<td>{escape(str(event['received_at']))}</td>"
+                f"<td>{escape(str(event['install_id'])[:8])}…</td>"
+                f"<td>{escape(str(event['app_version']))}</td>"
+                f"<td>{escape(str(event['event_name']))}</td>"
+                f"<td><details><summary>payload</summary><pre>{escape(payload_text)}</pre></details></td>"
+                "</tr>"
+            )
+        shown_note = (
+            f"<p>Showing the latest {len(events)} events.</p>"
+            if events else ""
         )
         return HTMLResponse(
             _PAGE
             + f"<h1>Events{(' — ' + filter_hint) if filter_hint else ''}</h1>"
+            + shown_note
             + (f"<table><tr><th>Received</th><th>Install</th><th>App</th><th>Event</th><th>Payload</th></tr>{rows}</table>"
                if rows
                else "<p>No events yet.</p>")

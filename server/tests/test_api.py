@@ -1,4 +1,5 @@
 import json
+from html import escape
 
 import pytest
 from fastapi.testclient import TestClient
@@ -307,6 +308,13 @@ def test_live_api_recent_events(client):
     assert events[0]["event_name"] == "reader_connected"
     # payload is parsed into a JSON object, not left as a string
     assert events[0]["payload"] == {"pcb_version": 6}
+
+    # The events page shows the full pretty-printed payload, expandable.
+    page = client.get("/admin/events", auth=("admin", ADMIN_PASSWORD))
+    assert page.status_code == 200
+    assert "Showing the latest 1 events" in page.text
+    assert "<details><summary>payload</summary>" in page.text
+    assert escape('"pcb_version": 6') in page.text
 
 
 def test_live_stream_requires_auth(client):
