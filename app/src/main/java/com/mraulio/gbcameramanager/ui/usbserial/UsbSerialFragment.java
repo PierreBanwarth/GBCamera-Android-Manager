@@ -804,33 +804,44 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 builder.setPositiveButton(getString(R.string.delete), new DialogInterface.OnClickListener() {
                     @Override
                     public void onClick(DialogInterface dialog, int which) {
-                        //Try to delete the file
-                        if (isRomExtracted) {
-                            if (deleteFolderRecursive(photoFolder)) {
-                                toast(getContext(), "PHOTO FOLDER DELETED");
-                                tv.setText(getString(R.string.deleted_sav) + photoFolder.getName());
-
-                            } else {
-                                toast(getContext(), "COULDNT DELETE PHOTO FOLDER");
+                        // The recursive folder walk can delete thousands of
+                        // files: keep it off the UI thread.
+                        new AppTask<Void, Void, Boolean>() {
+                            @Override
+                            protected Boolean doInBackground(Void... params) {
+                                return isRomExtracted ? deleteFolderRecursive(photoFolder) : latestFile.delete();
                             }
-                        } else {
-                            if (latestFile.delete()) {
-                                toast(getContext(), getString(R.string.toast_sav_deleted));
-                                tv.setText(getString(R.string.deleted_sav) + latestFile.getName());
 
-                            } else {
-                                toast(getContext(), getString(R.string.toast_couldnt_delete_sav));
+                            @Override
+                            protected void onPostExecute(Boolean deleted) {
+                                if (isRomExtracted) {
+                                    if (deleted) {
+                                        toast(getContext(), "PHOTO FOLDER DELETED");
+                                        tv.setText(getString(R.string.deleted_sav) + photoFolder.getName());
+
+                                    } else {
+                                        toast(getContext(), "COULDNT DELETE PHOTO FOLDER");
+                                    }
+                                } else {
+                                    if (deleted) {
+                                        toast(getContext(), getString(R.string.toast_sav_deleted));
+                                        tv.setText(getString(R.string.deleted_sav) + latestFile.getName());
+
+                                    } else {
+                                        toast(getContext(), getString(R.string.toast_couldnt_delete_sav));
+                                    }
+                                }
+                                btnAddImages.setVisibility(View.GONE);
+                                btnDelSav.setVisibility(View.GONE);
+                                layoutCb.setVisibility(View.GONE);
+                                listActiveBitmaps.clear();
+                                listActiveImages.clear();
+                                listDeletedBitmaps.clear();
+                                listDeletedImages.clear();
+                                listDeletedBitmapsRedStroke.clear();
+                                showImages(cbLastSeen, cbDeleted);
                             }
-                        }
-                        btnAddImages.setVisibility(View.GONE);
-                        btnDelSav.setVisibility(View.GONE);
-                        layoutCb.setVisibility(View.GONE);
-                        listActiveBitmaps.clear();
-                        listActiveImages.clear();
-                        listDeletedBitmaps.clear();
-                        listDeletedImages.clear();
-                        listDeletedBitmapsRedStroke.clear();
-                        showImages(cbLastSeen, cbDeleted);
+                        }.bindToLifecycle(UsbSerialFragment.this).execute();
                     }
                 });
                 builder.setNegativeButton(getString(R.string.cancel), new DialogInterface.OnClickListener() {
