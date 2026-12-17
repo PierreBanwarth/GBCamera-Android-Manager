@@ -43,6 +43,12 @@ def sample_report():
         "crash_history": ["java.lang.IllegalStateException: boom at Foo.java:42"],
         "cartridge": {"title": "PHOTO!"},
         "install_id": "01234567-89ab-cdef-0123-456789abcdef",
+        "camera_capabilities": [
+            {"lens": "back", "exposure_min_us": 1000, "exposure_max_us": 100000,
+             "sensor_orientation": 90},
+            {"lens": "front", "exposure_min_us": 2000, "exposure_max_us": 80000,
+             "sensor_orientation": 270},
+        ],
     }
 
 
@@ -80,6 +86,8 @@ def test_report_roundtrip_via_admin(client):
     assert "chip ok" in view.text  # "connected" / "active" statuses
     assert "Reader firmware" in view.text
     assert "USB reader" in view.text
+    assert "Camera capabilities" in view.text
+    assert "1000 – 100000 µs" in view.text  # back-lens exposure range
     assert "Camera frames" in view.text
     assert "1A2B3C4D" in view.text
     assert "Crash history" in view.text

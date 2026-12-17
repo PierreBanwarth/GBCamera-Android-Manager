@@ -791,6 +791,27 @@ setInterval(loadSummary, 15000);
             if rows:
                 parts.append(f"<h2>{title}</h2><table class='kv'>{rows}</table>")
 
+        # Per-lens sensor bounds (since app 1.9.1): the clamps that make
+        # ratio estimates read low on narrow-ceiling devices.
+        capabilities = report.get("camera_capabilities") or []
+        if capabilities:
+            cap_rows = "".join(
+                "<tr>"
+                f"<th>{escape(str(cap.get('lens')))}</th>"
+                f"<td>{cap.get('exposure_min_us') if cap.get('exposure_min_us') is not None else '–'}"
+                f" – {cap.get('exposure_max_us') if cap.get('exposure_max_us') is not None else '–'} µs"
+                f" · orientation {escape(str(cap.get('sensor_orientation')))}</td>"
+                "</tr>"
+                for cap in capabilities
+                if cap.get("lens") is not None
+            )
+            if cap_rows:
+                parts.append(
+                    "<h2>Camera capabilities</h2>"
+                    "<table class='kv'><tr><th>Lens</th><th>Exposure range</th></tr>"
+                    + cap_rows + "</table>"
+                )
+
         frames = report.get("camera_frames") or []
         if frames:
             frame_rows = "".join(
