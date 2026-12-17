@@ -24,7 +24,7 @@ public final class DiagnosticReportUpload {
      * once the server is deployed (see server/README.md). Shared with the
      * telemetry upload worker.
      */
-    public static final String SERVER_BASE_URL = "http://192.168.1.179:8000";
+    public static final String SERVER_BASE_URL = "https://gbcam.pierrebanwarth.com";
 
     /**
      * Ingestion bearer token shared with the collector (GBCAM_INGEST_TOKEN
