@@ -3860,12 +3860,30 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             if (!picoGbSerialActive || port == null || !port.isOpen()) {
                 return;
             }
-            try {
-                port.write("CLEAR\n".getBytes(), 1000);
-                tv.append("\n" + getString(R.string.pico_gb_serial_cleared));
-            } catch (Exception e) {
-                tv.append("\n" + getString(R.string.pico_gb_serial_clear_failed) + e.toString());
-            }
+            // The write can block for the whole 1 s timeout: keep it off the
+            // main thread and only touch the log view afterwards.
+            final String clearedMessage = getString(R.string.pico_gb_serial_cleared);
+            final String clearFailedPrefix = getString(R.string.pico_gb_serial_clear_failed);
+            new AppTask<Void, Void, String>() {
+                @Override
+                protected String doInBackground(Void... params) {
+                    try {
+                        port.write("CLEAR\n".getBytes(), 1000);
+                        return null;
+                    } catch (Exception e) {
+                        return e.toString();
+                    }
+                }
+
+                @Override
+                protected void onPostExecute(String error) {
+                    if (error == null) {
+                        tv.append("\n" + clearedMessage);
+                    } else {
+                        tv.append("\n" + clearFailedPrefix + error);
+                    }
+                }
+            }.bindToLifecycle(this).execute();
         }, 500);
     }
 
