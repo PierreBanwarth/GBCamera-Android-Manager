@@ -82,7 +82,7 @@ public class DiagnosticReportJsonSerializerTest {
         JsonObject json = JsonParser.parseString(new DiagnosticReportJsonSerializer().serialize(report)
                 ).getAsJsonObject();
 
-        assertEquals(6, json.get("report_version").getAsInt());
+        assertEquals(7, json.get("report_version").getAsInt());
         assertEquals("VID=0x1A86 PID=0x55D4 class=239 candidate=true permission=false",
                 json.getAsJsonArray("enumerated_usb_devices").get(0).getAsString());
         assertEquals("2026-12-05T12:00:00.000Z", json.get("generated_at").getAsString());
