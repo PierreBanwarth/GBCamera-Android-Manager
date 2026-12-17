@@ -290,11 +290,14 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         int targetUs = Math.max(MIN_PHONE_EXPOSURE_US,
                 Math.min(MAX_PHONE_EXPOSURE_US, Math.round(requestedUs / ratio)));
         targetUs = snapToMainsHalfPeriod(targetUs);
-        if (manualExposureFailed) return 0;
+        if (manualExposureFailed || !started) return 0;
+        // stop() tears the session down concurrently: capture the references
+        // once and bail out instead of issuing requests on a closing camera.
+        android.os.Handler exposureHandler = handler;
         CameraDevice device = camera;
         CameraCaptureSession captureSession = session;
         ImageReader reader = imageReader;
-        if (device == null || captureSession == null || reader == null) return 0;
+        if (device == null || captureSession == null || reader == null || exposureHandler == null) return 0;
         int applied = phoneExposureUs;
         if (applied != 0 && Math.abs(applied - targetUs) <= EXPOSURE_REAPPLY_TOLERANCE_US) return applied;
         try {
@@ -304,7 +307,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
             builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, targetUs * 1000L);
             builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedSensitivity());
-            captureSession.setRepeatingRequest(builder.build(), null, handler);
+            captureSession.setRepeatingRequest(builder.build(), null, exposureHandler);
             if (phoneExposureUs == 0) {
                 String message = "Manual sensor exposure active: " + targetUs
                         + " us at sensitivity " + builder.get(CaptureRequest.SENSOR_SENSITIVITY)
@@ -319,7 +322,10 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             String message = "Manual sensor control unavailable; falling back to phone auto exposure";
             DiagnosticSession.recordLog("SimCamera", message);
             Log.i(TAG, message);
-            restoreAutoRequest(device, captureSession, reader);
+            // Do not restore on a camera that stop() may have closed already.
+            if (started && handler != null) {
+                restoreAutoRequest(device, captureSession, reader);
+            }
             return 0;
         }
     }
