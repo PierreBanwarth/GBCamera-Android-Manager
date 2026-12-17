@@ -716,8 +716,9 @@ public class Utils {
         }
 
         SupportSQLiteDatabase database = StaticValues.db.getOpenHelper().getWritableDatabase();
-        Cursor cursor = database.query("PRAGMA wal_checkpoint(FULL)");
-        cursor.close();
+        try (Cursor cursor = database.query("PRAGMA wal_checkpoint(FULL)")) {
+            // Checkpoint result rows are intentionally ignored.
+        }
     }
 
     public static boolean showDbBackups(Context context, Activity activity) {
@@ -1458,6 +1459,10 @@ public class Utils {
     public static void restartApplication(Context context) {
         PackageManager packageManager = context.getPackageManager();
         Intent intent = packageManager.getLaunchIntentForPackage(context.getPackageName());
+        if (intent == null || intent.getComponent() == null) {
+            Log.e("Utils", "No launch intent for package " + context.getPackageName() + "; cannot restart");
+            return;
+        }
         ComponentName componentName = intent.getComponent();
         Intent mainIntent = Intent.makeRestartActivityTask(componentName);
         // Required for API 34 and later
