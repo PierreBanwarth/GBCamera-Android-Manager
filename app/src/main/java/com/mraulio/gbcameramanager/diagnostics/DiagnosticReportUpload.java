@@ -74,12 +74,35 @@ public final class DiagnosticReportUpload {
             }
             int code = connection.getResponseCode();
             if (code != HttpURLConnection.HTTP_CREATED && code != HttpURLConnection.HTTP_OK) {
-                throw new IOException("HTTP " + code);
+                String detail = readErrorDetail(connection);
+                throw new IOException(detail != null
+                        ? "HTTP " + code + " — " + detail : "HTTP " + code);
             }
         } finally {
             if (connection != null) {
                 connection.disconnect();
             }
+        }
+    }
+
+    /**
+     * Short human-readable detail from the collector's error response
+     * (FastAPI sends {@code {"detail": "..."}}), so the review dialog can
+     * show "HTTP 413 — Report exceeds the size limit." instead of a bare
+     * status code. Null when the body is absent or unreadable.
+     */
+    private static String readErrorDetail(HttpURLConnection connection) {
+        try (java.io.InputStream errorStream = connection.getErrorStream()) {
+            if (errorStream == null) return null;
+            byte[] buffer = new byte[1024];
+            int read = errorStream.read(buffer);
+            if (read <= 0) return null;
+            String body = new String(buffer, 0, read, StandardCharsets.UTF_8).trim();
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("\"detail\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
+            return matcher.find() ? matcher.group(1) : (body.isEmpty() ? null : body);
+        } catch (IOException ignored) {
+            return null;
         }
     }
 
