@@ -16,5 +16,8 @@ local.properties
 /.idea/deploymentTargetDropDown.xml
 # Local agent session artifacts
 /.vibe
+/.agents
+/.claude
+/skills-lock.json
 /bug_report
 /context
