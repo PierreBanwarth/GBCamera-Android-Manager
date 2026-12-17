@@ -240,10 +240,15 @@ def create_app(config: Config | None = None) -> FastAPI:
         stored = await asyncio.to_thread(
             storage.store_events, install_id, app_version, events, client_ip(request)
         )
+        # The SSE feed renders at most a couple hundred items; a full batch
+        # (500 events x 2 KB payloads) would queue ~1 MB per subscriber.
+        # Publish a capped list plus the true count for the dashboards.
+        capped_events = events[:50]
         publish(
             {
                 "type": "events",
                 "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "stored": stored,
                 "events": [
                     {
                         "received_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -253,7 +258,7 @@ def create_app(config: Config | None = None) -> FastAPI:
                         "name": event.get("name"),
                         "payload": event.get("payload") or {},
                     }
-                    for event in events
+                    for event in capped_events
                 ],
             }
         )
@@ -502,13 +507,15 @@ function connectStream() {
     try { data = JSON.parse(msg.data); } catch (e) { return; }
     if (data.type === "events") {
       const events = data.events || [];
+      // The published list is capped for SSE; "stored" carries the true count.
+      const count = data.stored || events.length;
       events.forEach(e => { e.received_at = e.received_at || data.received_at; });
-      if (paused) { missed += events.length; updateMissed(); }
+      if (paused) { missed += count; updateMissed(); }
       else events.forEach(e => { if (itemMatches(e)) prepend(feedItem(e)); });
       const total = document.getElementById("c-total");
       const h24 = document.getElementById("c-24h");
-      if (total.textContent !== "–") total.textContent = (+total.textContent || 0) + events.length;
-      if (h24.textContent !== "–") h24.textContent = (+h24.textContent || 0) + events.length;
+      if (total.textContent !== "–") total.textContent = (+total.textContent || 0) + count;
+      if (h24.textContent !== "–") h24.textContent = (+h24.textContent || 0) + count;
     } else if (data.type === "report") {
       data.received_at = data.received_at || new Date().toISOString();
       if (paused) { missed += 1; updateMissed(); }
