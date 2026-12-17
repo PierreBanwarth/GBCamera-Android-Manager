@@ -33,6 +33,14 @@ def sample_report():
         "application": {"version": "1.8.1"},
         "android": {"manufacturer": "samsung", "model": "SM-A536B", "version": "16", "api_level": 36},
         "reader_firmware": {"version": 16, "signature": "L", "device_name": "GBxCart RW"},
+        "usb_reader": {"product": "GBxCart", "vendor_id": "0x1234"},
+        "connection": {"usb_status": "connected", "serial_status": "active",
+                       "camera_status": "connected", "camera_stage": "take_photo"},
+        "camera_frames": [
+            {"capture_number": 1, "complete": True, "received_bytes": 2304,
+             "expected_bytes": 2304, "crc32": "1A2B3C4D", "exposure_microseconds": 220},
+        ],
+        "crash_history": ["java.lang.IllegalStateException: boom at Foo.java:42"],
         "cartridge": {"title": "PHOTO!"},
     }
 
@@ -64,6 +72,15 @@ def test_report_roundtrip_via_admin(client):
     view = client.get(f"/admin/reports/{report_id}", auth=("admin", ADMIN_PASSWORD))
     assert view.status_code == 200
     assert "PHOTO!" in view.text
+    # Structured rendering: cards, status chips, KV tables, frames, logs.
+    assert "SM-A536B" in view.text
+    assert "chip ok" in view.text  # "connected" / "active" statuses
+    assert "Reader firmware" in view.text
+    assert "USB reader" in view.text
+    assert "Camera frames" in view.text
+    assert "1A2B3C4D" in view.text
+    assert "Crash history" in view.text
+    assert escape("IllegalStateException: boom") in view.text
 
     download = client.get(
         f"/admin/reports/{report_id}/download", auth=("admin", ADMIN_PASSWORD)

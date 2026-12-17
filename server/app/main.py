@@ -334,6 +334,15 @@ td pre{max-width:36rem;font-size:.8rem}
 .sbar span{display:inline-block;background:#5b8def;height:.8rem;border-radius:3px}
 table.settings{margin:.2rem 0 .8rem}
 table.settings td,table.settings th{border:none;padding:.15rem .4rem .15rem 0;font-size:.85rem}
+table.kv td,table.kv th{border:none;padding:.15rem .4rem .15rem 0;font-size:.9rem}
+table.kv th{color:#666;white-space:nowrap;vertical-align:top}
+.chip{display:inline-block;background:#eee;border-radius:12px;padding:.15rem .7rem;margin-right:.4rem;font-size:.85rem}
+.chip.ok{background:#e6f4ea;color:#1e7e34}
+.chip.warn{background:#fdf1e2;color:#b0640a}
+ul.logs,ul.exceptions{list-style:none;padding:0;max-height:22rem;overflow-y:auto;margin:1rem 0}
+ul.logs li,ul.exceptions li{font-family:ui-monospace,monospace;font-size:.78rem;padding:.35rem .6rem;border-radius:4px;margin-bottom:.2rem;white-space:pre-wrap;word-break:break-word}
+ul.logs li{background:#f4f4f4}
+ul.exceptions li{background:#fdecea;color:#a12622}
 @media (prefers-color-scheme: dark) {
 body{background:#141414;color:#e4e4e4}
 nav a{color:#8ab4f8}
@@ -343,6 +352,12 @@ pre{background:#262626}
 .pcard .lbl,.range{color:#999}
 .note,.nodata{color:#999}
 .sbar{background:#3a3a3a}
+table.kv th{color:#999}
+.chip{background:#3a3a3a}
+.chip.ok{background:#14361f;color:#7ddb8f}
+.chip.warn{background:#3d2c10;color:#f0b45e}
+ul.logs li{background:#262626}
+ul.exceptions li{background:#3d1517;color:#f08c86}
 }
 </style>
 <script>
@@ -708,6 +723,85 @@ setInterval(loadSummary, 15000);
             + "</body></html>"
         )
 
+    def _kv_rows(section: dict) -> str:
+        return "".join(
+            f"<tr><th>{escape(str(key))}</th><td>{escape(str(value))}</td></tr>"
+            for key, value in section.items()
+            if value is not None
+        )
+
+    def _log_block(title: str, entries, css_class: str = "logs") -> str:
+        if not entries:
+            return ""
+        items = "".join(f"<li>{escape(str(entry))}</li>" for entry in entries)
+        return f"<h2>{escape(title)}</h2><ul class='{css_class}'>{items}</ul>"
+
+    def _render_report_body(report: dict) -> str:
+        application = report.get("application") or {}
+        android = report.get("android") or {}
+        connection = report.get("connection") or {}
+        firmware = report.get("reader_firmware") or {}
+        reader = report.get("usb_reader") or {}
+        cartridge = report.get("cartridge") or {}
+
+        def chip(label: str, value) -> str:
+            state = "ok" if str(value) in ("connected", "active", "ready") else "warn"
+            return (f"<span class='chip {state}'><b>{escape(label)}</b> "
+                    f"{escape(str(value))}</span>")
+
+        parts = ["<div class='pcards'>"]
+        for value, label in (
+            (application.get("version"), "App version"),
+            (f"{android.get('manufacturer', '?')} {android.get('model', '?')}", "Device"),
+            (android.get("api_level"), "API level"),
+            (firmware.get("device_name") or reader.get("product"), "Reader"),
+            (cartridge.get("title"), "Cartridge"),
+        ):
+            if value is not None and value != "? ?":
+                parts.append(f"<div class='pcard'><div class='num'>{escape(str(value))}"
+                             f"</div><div class='lbl'>{escape(label)}</div></div>")
+        parts.append("</div>")
+
+        chips = "".join(filter(None, (
+            chip("USB", connection.get("usb_status", "unknown")),
+            chip("Serial", connection.get("serial_status", "unknown")),
+            chip("Camera", connection.get("camera_status", "unknown")),
+            f"<span class='chip'><b>Stage</b> {escape(str(connection.get('camera_stage', 'unknown')))}</span>"
+            if connection.get("camera_stage") else "",
+        )))
+        parts.append(f"<p>{chips}</p>")
+
+        for title, section in (
+            ("Reader firmware", firmware),
+            ("USB reader", reader),
+        ):
+            rows = _kv_rows(section)
+            if rows:
+                parts.append(f"<h2>{title}</h2><table class='kv'>{rows}</table>")
+
+        frames = report.get("camera_frames") or []
+        if frames:
+            frame_rows = "".join(
+                "<tr>"
+                f"<td>{frame.get('capture_number')}</td>"
+                f"<td><span class='chip {'ok' if frame.get('complete') else 'warn'}'>"
+                f"{'complete' if frame.get('complete') else 'partial'}</span></td>"
+                f"<td>{frame.get('received_bytes')}/{frame.get('expected_bytes')}</td>"
+                f"<td><code>{escape(str(frame.get('crc32', '')))}</code></td>"
+                f"<td>{frame.get('exposure_microseconds')} µs</td>"
+                "</tr>"
+                for frame in frames
+            )
+            parts.append(
+                "<h2>Camera frames</h2><table><tr><th>#</th><th>State</th>"
+                f"<th>Bytes</th><th>CRC32</th><th>Exposure</th></tr>{frame_rows}</table>"
+            )
+
+        parts.append(_log_block("Relevant exceptions", report.get("relevant_exceptions"), "exceptions"))
+        parts.append(_log_block("Crash history (previous restarts)", report.get("crash_history"), "exceptions"))
+        parts.append(_log_block("Application logs", report.get("application_logs"), "logs"))
+        return "".join(parts)
+
     @app.get("/admin/reports/{report_id}", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
     def admin_report_view(report_id: int):
         file_path = storage.get_report_file(report_id)
@@ -716,8 +810,8 @@ setInterval(loadSummary, 15000);
         with open(file_path, encoding="utf-8") as handle:
             report_json = handle.read()
         try:
-            pretty = json.dumps(json.loads(report_json), ensure_ascii=False, indent=2)
-            body = f"<pre>{escape(pretty)}</pre>"
+            report = json.loads(report_json)
+            body = _render_report_body(report)
         except json.JSONDecodeError:
             # A truncated or corrupted report file must not 500 the admin:
             # show the raw content with a warning instead.
