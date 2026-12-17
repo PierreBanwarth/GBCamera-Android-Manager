@@ -188,3 +188,133 @@ Backlog vide. Aucune itération échouée. Tout est vert : builds app,
 - Décision : backlog vide au sens de la règle d'arrêt, aucune correction
   nécessaire. Boucle close après vérification.
 - Temps : ~10 min.
+
+# Journal — Boucle d'amélioration nocturne #3
+
+Début : 17/12/2026 au soir, après clôture vérifiée de la boucle #2.
+Backlog dérivé des mêmes objectifs (interpréter les données par appareil,
+fiabiliser la diffusion), construit à partir des données réelles du serveur.
+Mêmes règles que la boucle #2.
+
+## Itérations
+
+### Boucle #3, itération 1 — A1 : champ lens dans photo_captured
+- Constat : le ratio supposé diffère par objectif (8.0 dos / 4.0 selfie) mais
+  le payload ne dit pas quelle lentille a pris la photo — impossible côté
+  serveur de séparer les ratios selfie des ratios dos.
+- Correctif : champ "lens" (front/back) émis avec phone_exposure_us et
+  torch (source phone_camera uniquement).
+- Vérification : assembleDebug + testDebugUnitTest verts ; APK réinstallé
+  (Success).
+- Temps : ~10 min.
+
+### Boucle #3, itération 2 — A2 : plages d'exposition caméra dans le rapport
+- Constat : un ratio estimé plus bas que 8.0 peut venir d'un clampage (le
+  capteur refuse l'exposition demandée), mais le rapport ne dit pas quelles
+  bornes chaque modèle impose — impossible de distinguer "mauvais ratio"
+  de "plafond matériel".
+- Correctif : section camera_capabilities dans le rapport — par objectif
+  (back/front, premier module de chaque facing) : exposure_min_us,
+  exposure_max_us, sensor_orientation, lus depuis CameraCharacteristics
+  (sans ouvrir la caméra, sans permission, exceptions avalées pour les HAL
+  capricieux).
+- Vérification : assembleDebug + testDebugUnitTest verts ; APK réinstallé.
+- Temps : ~15 min.
+
+### Boucle #3, itération 3 — A3 : mécanisme de ratio par modèle (hook)
+- Constat : SensorCalibration est un outil debug (CSV adb), pas un mécanisme
+  runtime ; la seule façon d'appliquer un ratio mesuré était de changer la
+  constante globale pour tout le monde.
+- Correctif : MODEL_BACK_RATIO_OVERRIDES (Build.MODEL → ratio dos, selfie
+  = moitié, convention par défaut conservée) consulté par
+  sensitivityRatio(). Vide pour l'instant — se remplira depuis le panneau
+  « Sensor ratio estimates » quand les données 1.9.1+ arriveront.
+- Vérification : assembleDebug + testDebugUnitTest verts ; APK réinstallé.
+- Temps : ~15 min.
+
+### Boucle #3, itération 4 — A4 : plages d'exposition sur la page rapport
+- Constat : la section camera_capabilities arrivait dans le JSON download
+  mais pas dans le rendu HTML — illisible sans éditeur JSON.
+- Correctif : bloc « Camera capabilities » (lens, plage min–max µs,
+  orientation) dans _render_report_body, style kv cohérent avec les
+  autres sections, affiché seulement si présent.
+- Vérification : pytest 36 verts (nouvelle assertion rendu) ; déployé
+  CT 200, healthz ok.
+- Temps : ~10 min.
+
+### Boucle #3, itération 5 — A5 : panneau ratio par lentille + clampage annoté
+- Constat : le panneau fusionnait selfies et caméra arrière alors que le
+  ratio supposé diffère (4.0 vs 8.0), et ne distinguait pas un ratio bas
+  dû à un clampage matériel (plafond 250 ms de l'app) d'un vrai écart de
+  sensibilité.
+- Correctif : collecte sensor_ratios_by_lens (back/front/unknown, les
+  versions sans champ lens restent lisibles) + compteur "clamped" par
+  groupe ; panneau : une ligne par (modèle, lentille) au seuil ≥ 5 photos,
+  suffixe "(n at the 250 ms ceiling)" sur les groupes clampés.
+- Vérification : pytest 37 verts (nouveau test : split back/selfie,
+  clamped détecté, seuil par lentille) ; déployé CT 200, healthz ok.
+- Temps : ~20 min.
+
+### Boucle #3, itération 6 — B8 : badge « behind » sur /admin/installs
+- Constat : la page installs affichait un nombre de versions distinctes,
+  inutilisable pour repérer qui n'a pas encore la dernière release —
+  précieux pour relancer les utilisateurs Discord après une diffusion.
+- Correctif : list_installs renvoie latest_version (MAX par install) ;
+  la page affiche la version et un chip « behind » quand elle est
+  inférieure (clé numérique x.y.z) à la plus fraîche observée côté serveur.
+- Vérification : pytest 38 verts (badge compté à l'unité sur deux installs) ;
+  déployé CT 200, healthz ok ; 0 badge en ligne, correct (une seule
+  installation active, elle définit le référence).
+- Temps : ~15 min.
+
+### Boucle #3, itérations 7-8 — B6/B7 : vérifiés déjà robustes (aucun correctif)
+- B6 (permission caméra refusée) : pré-contrôle checkSelfPermission avant
+  launch, callback gardé (!isAdded/getView), toast + statut diagnostic +
+  télémétrie permission_denied + stopGbxCartLiveCamera propre ;
+  PhoneCameraSimulator route ses erreurs par drapeau failed. Un inconnu
+  qui refuse la permission au premier lancement n'a ni crash ni deadlock.
+- B7 (exceptions non capturées) : déjà en place —
+  Thread.setDefaultUncaughtExceptionHandler dans MainActivity (écrit
+  error_log.txt, repris dans crash_history du rapport, avec proposition de
+  partage au redémarrage). Rien à ajouter.
+- Décision : les deux items sautés comme déjà traités ; vérifiés par
+  lecture du code (UsbSerialFragment 384-400, 2975-2990 ;
+  MainActivity 246 ; UncaughtExceptionHandler.java).
+- Temps : ~10 min.
+
+### Boucle #3, itération 9 — C9 : observations FP4 dans DEVICE_COMPATIBILITY.md
+- Constat : le document ne consignait que les lecteurs USB ; les
+  observations terrain par modèle de téléphone (le second axe de
+  compatibilité) n'existaient nulle part.
+- Correctif : section « Phone model observations » — état Fairphone FP4
+  (sessions live propres, 17 photos phone_camera, torche OK, pas de
+  crash) + la liste de ce qui manque pour chaque modèle (ratio ≥ 5 photos
+  par lentille sur 1.9.1+, plages capteur, crash_history).
+- Vérification : commit 306b50f ; contenu aligné sur les données du
+  collecteur relevées en début de boucle.
+- Temps : ~5 min.
+
+## Résumé de la boucle #3
+
+1. App : champ lens (front/back) dans photo_captured — le serveur peut
+   enfin séparer les ratios selfie (4.0) des ratios dos (8.0).
+2. App : section camera_capabilities dans le rapport — plages
+   d'exposition min/max par lentille, la donnée qui distingue un
+   mauvais ratio d'un plafond matériel.
+3. App : hook MODEL_BACK_RATIO_OVERRIDES dans PhoneCameraSimulator —
+   quand les données justifieront un ratio par modèle, il suffira
+   d'ajouter une entrée dans la map.
+4. Serveur : bloc « Camera capabilities » sur la page rapport.
+5. Serveur : panneau ratio par (modèle, lentille), samples clampés au
+   plafond 250 ms annotés, seuil ≥ 5 photos par lentille.
+6. Serveur : badge « behind » sur /admin/installs — repérer qui relancer
+   vers la dernière release après une diffusion.
+7. B6/B7 vérifiés déjà robustes (permission caméra refusée, exceptions
+   non capturées) — aucun correctif, documenté.
+8. Docs : observations terrain Fairphone FP4 consignées.
+9. Tout vert : builds app, 38 tests serveur, service en ligne (healthz
+   ok via l'URL publique), APK réinstallé après chaque itération app.
+10. Les nouveautés app attendent un bump de version (1.9.2/42) + tag
+    pour partir dans la release Discord — décision laissée à Pierre.
+
+Backlog #3 vide. Aucune itération échouée. Poussé sur origin main.
