@@ -726,11 +726,15 @@ public class GalleryUtils {
                             Collections.reverse(gbcImagesList);
                         }
                     }
-                    galleryActivity.runOnUiThread(() -> {
-                        updateGridView();
-                        loadingDialog.dismissDialog();
+                    if (galleryActivity != null) {
+                        galleryActivity.runOnUiThread(() -> {
+                            updateGridView();
+                            loadingDialog.dismissDialog();
 
-                    });
+                        });
+                    } else {
+                        loadingDialog.dismissDialog();
+                    }
 
                 });
                 thread.start();

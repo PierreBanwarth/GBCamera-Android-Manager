@@ -21,12 +21,12 @@ import com.mraulio.gbcameramanager.utils.LoadingDialog;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
-import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 @UnstableApi
 public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
-    //        private int imageIndex;
     private List<Integer> listImagesIndexes;
     private Activity activity;
     LoadingDialog loadDialog;
@@ -39,41 +39,41 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
 
     @Override
     protected Void doInBackground(Void... voids) {
-        for (int imageIndex : listImagesIndexes) {
-            String hashCode = GalleryFragment.filteredGbcImages.get(imageIndex).getHashCode();
-            GbcImage gbcImage = GalleryFragment.filteredGbcImages.get(imageIndex);
-            ImageDao imageDao = StaticValues.db.imageDao();
-            ImageDataDao imageDataDao = StaticValues.db.imageDataDao();
-            ImageData imageData = imageDataDao.getImageDataByid(hashCode);
-            try {
-                imageDataDao.delete(imageData);
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-            imageDao.delete(gbcImage);
-            Utils.imageBitmapCache.remove(hashCode);
-            GalleryFragment.diskCache.remove(hashCode);
-            GbcImage.numImages--;
-        }
-        //Doing this after deleting the images
-        //IMPROVE THIS
-        Collections.sort(listImagesIndexes);
-        for (int index = listImagesIndexes.size(); index > 0; index--) {
-            final int imageIndex = listImagesIndexes.get(index - 1);
-            final String imageHash;
-            synchronized (GalleryFragment.filteredGbcImages) {
-                imageHash = GalleryFragment.filteredGbcImages.get(imageIndex).getHashCode();
-                GalleryFragment.filteredGbcImages.remove(imageIndex);
-            }
-            synchronized (gbcImagesList) {
-                for (int i = 0; i < gbcImagesList.size(); i++) {
-                    GbcImage gbcImage = gbcImagesList.get(i);
-                    if (gbcImage.getHashCode().equals(imageHash)) {
-                        gbcImagesList.remove(i);
-                    }
+        // Snapshot the targets by hash up front: the gallery list can be
+        // rebuilt while the confirmation dialog is open (background sync,
+        // live photo broadcast), and stale indexes would then delete the
+        // wrong images.
+        Set<String> hashes = new HashSet<>();
+        synchronized (GalleryFragment.filteredGbcImages) {
+            for (int imageIndex : listImagesIndexes) {
+                if (imageIndex >= 0 && imageIndex < GalleryFragment.filteredGbcImages.size()) {
+                    hashes.add(GalleryFragment.filteredGbcImages.get(imageIndex).getHashCode());
                 }
             }
-
+        }
+        if (hashes.isEmpty()) return null;
+        ImageDao imageDao = StaticValues.db.imageDao();
+        ImageDataDao imageDataDao = StaticValues.db.imageDataDao();
+        List<GbcImage> targets = imageDao.loadAllByIds(hashes.toArray(new String[0]));
+        // One transaction: a midway failure must not leave the database
+        // with half the batch deleted while the lists still show it.
+        StaticValues.db.runInTransaction(() -> {
+            for (GbcImage gbcImage : targets) {
+                String hashCode = gbcImage.getHashCode();
+                ImageData imageData = imageDataDao.getImageDataByid(hashCode);
+                if (imageData != null) imageDataDao.delete(imageData);
+                imageDao.delete(gbcImage);
+                Utils.imageBitmapCache.remove(hashCode);
+                GalleryFragment.diskCache.remove(hashCode);
+            }
+        });
+        GbcImage.numImages -= targets.size();
+        // Remove from the in-memory lists by hash, never by stale index.
+        synchronized (GalleryFragment.filteredGbcImages) {
+            GalleryFragment.filteredGbcImages.removeIf(gbcImage -> hashes.contains(gbcImage.getHashCode()));
+        }
+        synchronized (gbcImagesList) {
+            gbcImagesList.removeIf(gbcImage -> hashes.contains(gbcImage.getHashCode()));
         }
         return null;
     }
@@ -83,7 +83,11 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
         GalleryFragment.itemsPerPage = StaticValues.imagesPage;//Because it's changed when going to the last page on the updateGridView
         GalleryFragment.selectedImages.clear();
         GalleryFragment.selectionMode[0] = false;
-        GalleryFragment.tv.setText(GalleryFragment.tv.getContext().getString(R.string.total_images) + GbcImage.numImages);
+        // The view statics are released in onDestroyView; a delete
+        // finishing after that must not touch them.
+        if (GalleryFragment.tv != null) {
+            GalleryFragment.tv.setText(GalleryFragment.tv.getContext().getString(R.string.total_images) + GbcImage.numImages);
+        }
         //Resetting the lastSeenGalleryImage to 0 if any image is deleted
         lastSeenGalleryImage = 0;
 
@@ -95,7 +99,7 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
             GalleryFragment.editor.apply();
             GalleryFragment.lastPage = GalleryFragment.currentPage;
         }
-        StaticValues.fab.hide();
+        if (StaticValues.fab != null) StaticValues.fab.hide();
 
         retrieveTags(gbcImagesList);
         reloadTags();

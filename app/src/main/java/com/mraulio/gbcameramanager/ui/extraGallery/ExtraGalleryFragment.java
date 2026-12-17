@@ -81,10 +81,20 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 import pl.droidsonroids.gif.GifDrawable;
+import android.util.LruCache;
 
 @UnstableApi
 public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSaved {
-    HashMap<File, Bitmap> loadedFilesBitmap = new HashMap<>();
+    // Bounded thumbnail cache: an unbounded HashMap of decoded files (PNG
+    // exports can be ~9 MB each) filled up until OutOfMemoryError.
+    final LruCache<File, Bitmap> loadedFilesBitmap = new LruCache<File, Bitmap>(
+            Math.max(4 * 1024, Math.min(16 * 1024,
+                    (int) (Runtime.getRuntime().maxMemory() / 1024 / 16)))) {
+        @Override
+        protected int sizeOf(File key, Bitmap bitmap) {
+            return Math.max(1, bitmap.getByteCount() / 1024);
+        }
+    };
     public static ExtraGalleryFragment egf;
     List<File> fileList;
     private RecyclerView recyclerView;
@@ -837,6 +847,13 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                         width[0] = gifDrawable.getIntrinsicWidth();
                     }
                     showInfo(showInfoExtra, file, itemView, width[0], height[0], holder.tvImageType, holder.tvImageSize, selectedFilesIndexes, position, fileListTotal);
+                    // Recycled views keep their previous GIF running in
+                    // native memory; stop it before the new one takes over.
+                    android.graphics.drawable.Drawable previous = holder.imageView.getDrawable();
+                    if (previous instanceof GifDrawable) {
+                        ((GifDrawable) previous).stop();
+                        ((GifDrawable) previous).recycle();
+                    }
                     holder.imageView.setImageDrawable(gifDrawable);
                     holder.progressBar.setVisibility(GONE);
                     holder.imageView.setVisibility(VISIBLE);
@@ -856,8 +873,9 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                     @Override
                     public void run() {
                         final Bitmap[] bitmap = new Bitmap[1];
-                        if (loadedFilesBitmap.containsKey(file) && loadedFilesBitmap.get(file) != null) {
-                            bitmap[0] = loadedFilesBitmap.get(file);
+                        Bitmap cached = loadedFilesBitmap.get(file);
+                        if (cached != null) {
+                            bitmap[0] = cached;
                             if (showInfoExtra) {
                                 height[0] = isPaper(file) ? bitmap[0].getHeight() * 10 : bitmap[0].getHeight(); //For the paper images may not be exact, as the scaled size is casted to int
                                 width[0] = isPaper(file) ? bitmap[0].getWidth() * 10 : bitmap[0].getWidth();

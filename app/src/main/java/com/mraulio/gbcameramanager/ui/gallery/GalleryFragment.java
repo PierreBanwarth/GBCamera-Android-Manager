@@ -1164,7 +1164,18 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                 file = new File(Utils.IMAGES_FOLDER, "Collage_" + sdf.format(nowDate) + ".png");
                             }
                             try (FileOutputStream out = new FileOutputStream(file)) {
-                                Bitmap bitmap = Bitmap.createScaledBitmap(collagedImage[0], collagedImage[0].getWidth() * exportSize, collagedImage[0].getHeight() * exportSize, false);
+                                // Cap the export: a wide collage at export
+                                // size 10 could request ~1.8 GB of bitmap,
+                                // and OutOfMemoryError is not an IOException.
+                                int collageBaseWidth = collagedImage[0].getWidth();
+                                int collageBaseHeight = collagedImage[0].getHeight();
+                                int collageExportSize = exportSize;
+                                while (collageExportSize > 1
+                                        && (collageBaseWidth * collageExportSize > 8192
+                                        || collageBaseHeight * collageExportSize > 8192)) {
+                                    collageExportSize--;
+                                }
+                                Bitmap bitmap = Bitmap.createScaledBitmap(collagedImage[0], collageBaseWidth * collageExportSize, collageBaseHeight * collageExportSize, false);
                                 //Make square if checked in settings
                                 if (exportSquare) {
                                     bitmap = makeSquareImage(bitmap);
@@ -1185,7 +1196,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                 toast.show();
                                 mediaScanner(file, getContext());
                                 showNotification(getContext(), file);
-                            } catch (IOException e) {
+                            } catch (IOException | OutOfMemoryError e) {
+                                Toast.makeText(getContext(), getString(R.string.gallery_image_save_error), Toast.LENGTH_LONG).show();
                                 e.printStackTrace();
                             }
                         }
@@ -1542,7 +1554,11 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                         showNotification(animationContext, savedExportEntry);
                                         Utils.toast(animationContext, savedToast);
                                     });
-                                } catch (IOException e) {
+                                } catch (IOException | RuntimeException | OutOfMemoryError e) {
+                                    // MediaCodec failures (IllegalStateException) and
+                                    // a gallery rebuilt mid-export (index shifts)
+                                    // are not IOExceptions; without this the raw
+                                    // thread crashed the app and stranded the dialog.
                                     e.printStackTrace();
                                     JSONObject animFailPayload = new JSONObject();
                                     try {
@@ -1596,7 +1612,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                         animationDialog.show();
                                     }
                                 });
-                            } catch (IOException e) {
+                            } catch (IOException | RuntimeException | OutOfMemoryError e) {
                                 e.printStackTrace();
                                 animationActivity.runOnUiThread(() -> {
                                     if (animationActivity.isFinishing() || animationActivity.isDestroyed()) return;
@@ -2352,6 +2368,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         galleryGridContent = null;
         galleryViewerRoot = null;
         galleryFloatingControls = null;
+        // Release the view and activity statics: the late onPostExecute
+        // of a delete/save task would otherwise touch dead views and keep
+        // the destroyed activity reachable for the life of the process.
+        // Users of these statics null-check them.
+        tv = null;
+        gridView = null;
+        galleryActivity = null;
         super.onDestroyView();
     }
 
@@ -2686,6 +2709,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     }
 
     private Bitmap renderAnimationBitmap(int index, boolean cropFrames) throws IOException {
+        // The sequence was built when the dialog opened; a background
+        // gallery rebuild can shrink the list before the export reaches
+        // this frame. Out-of-range becomes a handled IOException.
+        if (index < 0 || index >= filteredGbcImages.size()) {
+            throw new IOException("Frame index out of range: the gallery changed during export");
+        }
         Bitmap sourceBitmap = loadAnimationSourceBitmap(index);
         Bitmap.Config config = sourceBitmap.getConfig() != null ? sourceBitmap.getConfig() : Bitmap.Config.ARGB_8888;
         Bitmap bitmap = sourceBitmap.copy(config, true);
