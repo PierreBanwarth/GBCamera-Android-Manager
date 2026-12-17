@@ -904,6 +904,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 extractHexImages(tv.getText().toString());
             } catch (NoSuchAlgorithmException e) {
                 e.printStackTrace();
+            } catch (RuntimeException e) {
+                // Truncated or malformed capture data (zero-height image,
+                // short PRINT line) must not crash the decode button.
+                e.printStackTrace();
+                tv.setText(getString(R.string.btn_add_error, e.toString()));
+                return;
             }
             CustomGridViewAdapterImage customGridViewAdapterImage = new CustomGridViewAdapterImage(getContext(), R.layout.row_items, finalListImages, finalListBitmaps, true, true, false, null);
             gridView.setAdapter(customGridViewAdapterImage);
