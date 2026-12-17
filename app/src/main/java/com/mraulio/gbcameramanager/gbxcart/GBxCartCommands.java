@@ -1703,6 +1703,14 @@ public class GBxCartCommands {
                                                         LiveCameraFirmwareState previous) {
         boolean wasInterrupted = Thread.interrupted();
         try {
+            if (deviceSessionForPort(port) == null) {
+                // The reader link died before the session was identified:
+                // every remaining restore would fail the same way and log
+                // the same two lines, so say it once and stop.
+                diagnostic(Log.WARN, "Camera",
+                        "Reader link is down; skipping the firmware variable restore", null);
+                return;
+            }
             restoreFirmwareVariable("AUTO_POWEROFF_TIME", previous.autoPowerOffTime, port, context);
             restoreFirmwareVariable("AUTO_POWEROFF_ENABLED", previous.autoPowerOffEnabled, port, context);
             restoreFirmwareVariable("DMG_WRITE_CS_PULSE", previous.writeCsPulse, port, context);
