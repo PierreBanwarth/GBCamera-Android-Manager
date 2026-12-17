@@ -244,7 +244,7 @@ public class FramesFragment extends Fragment {
         btnExportFramesJson.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View view) {
-                toast(getContext(), "Creating compatible json with web app");
+                toast(getContext(), getString(R.string.toast_frames_web_json));
                 // Telemetry: all frames exported to web-app compatible json
                 JSONObject framesExportedPayload = new JSONObject();
                 try {
@@ -288,7 +288,7 @@ public class FramesFragment extends Fragment {
         btnExportCurrentGroup.setOnLongClickListener(new View.OnLongClickListener() {
             @Override
             public boolean onLongClick(View view) {
-                toast(getContext(), "Creating compatible json group export with web app");
+                toast(getContext(), getString(R.string.toast_frames_web_json_group));
                 // Telemetry: current frame group exported to web-app compatible json
                 JSONObject framesExportedPayload = new JSONObject();
                 try {

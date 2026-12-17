@@ -264,6 +264,13 @@
     <string name="sure_delete_sav">Confirmer l\’effacement\u0020</string>
     <string name="toast_sav_deleted">SAV effacée.</string>
     <string name="toast_couldnt_delete_sav">Impossible d’effacer le fichier SAV.</string>
+    <string name="toast_photo_folder_deleted">Dossier photo supprimé.</string>
+    <string name="toast_photo_folder_delete_failed">Impossible de supprimer le dossier photo.</string>
+    <string name="toast_rom_detection_failed">Échec de la détection de la ROM : %1$s</string>
+    <string name="toast_connect_error">Erreur de connexion : %1$s</string>
+    <string name="toast_select_two_images">Sélectionne 2 images</string>
+    <string name="toast_frames_web_json">Création d’un JSON compatible avec l’app web…</string>
+    <string name="toast_frames_web_json_group">Création d’un JSON de groupe compatible avec l’app web…</string>
     <string name="deleted_sav">Effacés\u0020</string>
     <string name="tv_connected">//Connecté\n</string>
     <string name="error_arduino">Erreur communication avec Arduino\n.</string>

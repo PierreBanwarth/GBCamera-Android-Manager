@@ -327,6 +327,13 @@ App will close now.</string>
     <string name="sure_delete_sav">Are you sure to delete\u0020</string>
     <string name="toast_sav_deleted">SAV deleted.</string>
     <string name="toast_couldnt_delete_sav">Couldn\'t delete SAV.</string>
+    <string name="toast_photo_folder_deleted">Photo folder deleted.</string>
+    <string name="toast_photo_folder_delete_failed">Couldn\'t delete the photo folder.</string>
+    <string name="toast_rom_detection_failed">ROM detection failed: %1$s</string>
+    <string name="toast_connect_error">Error in connect: %1$s</string>
+    <string name="toast_select_two_images">Select 2 images</string>
+    <string name="toast_frames_web_json">Creating a web-app compatible JSON…</string>
+    <string name="toast_frames_web_json_group">Creating a web-app compatible JSON of the group…</string>
     <string name="deleted_sav">Deleted\u0020</string>
     <string name="tv_connected">//Connected\n</string>
     <string name="error_arduino">Error in Arduino\n.</string>

@@ -816,11 +816,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                             protected void onPostExecute(Boolean deleted) {
                                 if (isRomExtracted) {
                                     if (deleted) {
-                                        toast(getContext(), "PHOTO FOLDER DELETED");
+                                        toast(getContext(), getString(R.string.toast_photo_folder_deleted));
                                         tv.setText(getString(R.string.deleted_sav) + photoFolder.getName());
 
                                     } else {
-                                        toast(getContext(), "COULDNT DELETE PHOTO FOLDER");
+                                        toast(getContext(), getString(R.string.toast_photo_folder_delete_failed));
                                     }
                                 } else {
                                     if (deleted) {
@@ -2070,7 +2070,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 // shows on every auto-connect attempt and the diagnostics
                 // text plus the connection chip already cover it.
                 if (!(e instanceof NoReaderException)) {
-                    Toast.makeText(getContext(), "Error in connect." + e, Toast.LENGTH_SHORT).show();
+                    Toast.makeText(getContext(), getString(R.string.toast_connect_error, e.toString()), Toast.LENGTH_SHORT).show();
                 }
             });
             return false;
@@ -4515,7 +4515,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 DiagnosticSession.setCartridgeTitle(null);
                 DiagnosticSession.recordException("Cartridge title read", throwable);
                 tv.append("\nERROR: " + throwable);
-                toast(getContext(), "ROM detection failed: " + throwable.getMessage());
+                toast(getContext(), getString(R.string.toast_rom_detection_failed, throwable.getMessage()));
                 romName = "";
                 btnFullRom.setVisibility(View.GONE);
                 isPhotoSave = false;

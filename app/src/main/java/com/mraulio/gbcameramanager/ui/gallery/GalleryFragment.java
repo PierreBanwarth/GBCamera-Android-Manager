@@ -1802,7 +1802,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             case R.id.action_fusion:
                 if (selectionMode[0]) {
                     if (selectedImages.size() != 2) {
-                        Utils.toast(getContext(), "Select 2 images");
+                        Utils.toast(getContext(), getString(R.string.toast_select_two_images));
                     } else {
                         List<Integer> indexesToLoad = new ArrayList<>();
                         for (int i : selectedImages) {
