@@ -219,13 +219,13 @@ public class RgbUtils {
             }
 
             try {
-                List<HashMap<String, Bitmap>> groups = buildComposeGroups(sourceBitmaps, activeOrder, groupingHolder[0], mode, aebSteps);
+                List<HashMap<String, Bitmap>> groups = buildComposeGroups(context, sourceBitmaps, activeOrder, groupingHolder[0], mode, aebSteps);
                 if (MODE_AVERAGE_RGB.equals(mode)) {
                     pendingOutputs[0] = new ArrayList<>();
-                    pendingOutputs[0].add(composeAverageRgb(groups, addNeutralHolder[0], cropHolder[0]));
+                    pendingOutputs[0].add(composeAverageRgb(context, groups, addNeutralHolder[0], cropHolder[0]));
                     statusText.setText(context.getString(R.string.average_rgb_status, groups.size()));
                 } else {
-                    pendingOutputs[0] = composeRgbGroups(groups, addNeutralHolder[0], cropHolder[0]);
+                    pendingOutputs[0] = composeRgbGroups(context, groups, addNeutralHolder[0], cropHolder[0]);
                     statusText.setText(context.getString(R.string.rgb_batch_status, pendingOutputs[0].size()));
                 }
 
@@ -748,23 +748,23 @@ public class RgbUtils {
         return "";
     }
 
-    private static List<HashMap<String, Bitmap>> buildComposeGroups(List<Bitmap> sourceBitmaps, List<String> activeOrder, String groupingMode, String mode, int aebSteps) {
+    private static List<HashMap<String, Bitmap>> buildComposeGroups(Context context, List<Bitmap> sourceBitmaps, List<String> activeOrder, String groupingMode, String mode, int aebSteps) {
         if (!MODE_AVERAGE_RGB.equals(mode) || aebSteps <= 0) {
-            return buildRgbGroups(sourceBitmaps, activeOrder, groupingMode);
+            return buildRgbGroups(context, sourceBitmaps, activeOrder, groupingMode);
         }
 
         int imagesPerAebSet = activeOrder.size() * getAebExposureCount(aebSteps);
         List<HashMap<String, Bitmap>> groups = new ArrayList<>();
         for (int startIndex = 0; startIndex < sourceBitmaps.size(); startIndex += imagesPerAebSet) {
             List<Bitmap> chunk = new ArrayList<>(sourceBitmaps.subList(startIndex, startIndex + imagesPerAebSet));
-            groups.addAll(buildRgbGroups(chunk, activeOrder, groupingMode));
+            groups.addAll(buildRgbGroups(context, chunk, activeOrder, groupingMode));
         }
         return groups;
     }
 
-    private static List<HashMap<String, Bitmap>> buildRgbGroups(List<Bitmap> sourceBitmaps, List<String> activeOrder, String groupingMode) {
+    private static List<HashMap<String, Bitmap>> buildRgbGroups(Context context, List<Bitmap> sourceBitmaps, List<String> activeOrder, String groupingMode) {
         if (!hasMatchingDimensions(sourceBitmaps)) {
-            throw new IllegalArgumentException(StaticValues.fab.getContext().getString(R.string.sizes_exception));
+            throw new IllegalArgumentException(context.getString(R.string.sizes_exception));
         }
 
         int groupCount = sourceBitmaps.size() / activeOrder.size();
@@ -783,15 +783,15 @@ public class RgbUtils {
         return groups;
     }
 
-    private static List<Bitmap> composeRgbGroups(List<HashMap<String, Bitmap>> groups, boolean addNeutral, boolean crop) {
+    private static List<Bitmap> composeRgbGroups(Context context, List<HashMap<String, Bitmap>> groups, boolean addNeutral, boolean crop) {
         List<Bitmap> outputs = new ArrayList<>();
         for (HashMap<String, Bitmap> group : groups) {
-            outputs.add(composeRgbGroup(group, addNeutral, crop));
+            outputs.add(composeRgbGroup(context, group, addNeutral, crop));
         }
         return outputs;
     }
 
-    private static Bitmap composeAverageRgb(List<HashMap<String, Bitmap>> groups, boolean addNeutral, boolean crop) {
+    private static Bitmap composeAverageRgb(Context context, List<HashMap<String, Bitmap>> groups, boolean addNeutral, boolean crop) {
         List<Bitmap> averagedChannels = new ArrayList<>();
         List<String> channels = new ArrayList<>(Arrays.asList(CHANNEL_RED, CHANNEL_GREEN, CHANNEL_BLUE));
         if (addNeutral) {
@@ -803,17 +803,17 @@ public class RgbUtils {
             for (HashMap<String, Bitmap> group : groups) {
                 Bitmap channelBitmap = group.get(channel);
                 if (channelBitmap == null) {
-                    throw new IllegalArgumentException(StaticValues.fab.getContext().getString(R.string.rgb_batch_order_error));
+                    throw new IllegalArgumentException(context.getString(R.string.rgb_batch_order_error));
                 }
                 channelBitmaps.add(channelBitmap);
             }
-            averagedChannels.add(GalleryUtils.averageImages(channelBitmaps));
+            averagedChannels.add(GalleryUtils.averageImages(context, channelBitmaps));
         }
 
-        return composeRgbBitmaps(averagedChannels, addNeutral, crop);
+        return composeRgbBitmaps(context, averagedChannels, addNeutral, crop);
     }
 
-    private static Bitmap composeRgbGroup(HashMap<String, Bitmap> group, boolean addNeutral, boolean crop) {
+    private static Bitmap composeRgbGroup(Context context, HashMap<String, Bitmap> group, boolean addNeutral, boolean crop) {
         List<Bitmap> orderedBitmaps = new ArrayList<>();
         orderedBitmaps.add(group.get(CHANNEL_RED));
         orderedBitmaps.add(group.get(CHANNEL_GREEN));
@@ -822,12 +822,12 @@ public class RgbUtils {
             orderedBitmaps.add(group.get(CHANNEL_NEUTRAL));
         }
 
-        return composeRgbBitmaps(orderedBitmaps, addNeutral, crop);
+        return composeRgbBitmaps(context, orderedBitmaps, addNeutral, crop);
     }
 
-    private static Bitmap composeRgbBitmaps(List<Bitmap> bitmapsRGB, boolean addNeutral, boolean crop) {
+    private static Bitmap composeRgbBitmaps(Context context, List<Bitmap> bitmapsRGB, boolean addNeutral, boolean crop) {
         if (!hasMatchingDimensions(bitmapsRGB) || bitmapsRGB.size() < 3) {
-            throw new IllegalArgumentException(StaticValues.fab.getContext().getString(R.string.sizes_exception));
+            throw new IllegalArgumentException(context.getString(R.string.sizes_exception));
         }
         return composeRgbPixels(bitmapsRGB, addNeutral, crop, 1f, 1f, 1f);
     }

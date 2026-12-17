@@ -1421,7 +1421,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
                             }
                             try {
-                                Bitmap bitmap = averageImages(listBitmaps);
+                                Bitmap bitmap = averageImages(getContext(), listBitmaps);
                                 averaged[0] = bitmap;
                                 imageView.setImageBitmap(Bitmap.createScaledBitmap(bitmap, bitmap.getWidth() * 6, bitmap.getHeight() * 6, false));
 

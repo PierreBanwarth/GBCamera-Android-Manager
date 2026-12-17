@@ -1001,7 +1001,7 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
                         }
                     }
                     try {
-                        Bitmap averagedBitmap = averageImages(bitmapListToAverage);
+                        Bitmap averagedBitmap = averageImages(getContext(), bitmapListToAverage);
 
                         AlertDialog.Builder builder = new AlertDialog.Builder(getContext());
                         LayoutInflater inflater = LayoutInflater.from(getContext());

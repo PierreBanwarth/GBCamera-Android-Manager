@@ -224,11 +224,11 @@ public class GalleryUtils {
         //Only announce success when every image was actually saved
         if (savedCount == gbcImages.size()) {
             if (options.exportPng) {
-                toast(StaticValues.fab.getContext(), StaticValues.fab.getContext().getString(R.string.toast_saved) + " x" + options.exportSize);
+                toast(context, context.getString(R.string.toast_saved) + " x" + options.exportSize);
             } else
-                toast(StaticValues.fab.getContext(), StaticValues.fab.getContext().getString(R.string.toast_saved_txt));
+                toast(context, context.getString(R.string.toast_saved_txt));
         } else {
-            toast(StaticValues.fab.getContext(), StaticValues.fab.getContext().getString(R.string.gallery_image_save_error));
+            toast(context, context.getString(R.string.gallery_image_save_error));
         }
     }
 
@@ -495,12 +495,13 @@ public class GalleryUtils {
     /**
      * Average HDR method
      *
+     * @param context Context used for localized error messages
      * @param bitmaps List of bitmaps for the average
      * @return returns the averaged image
      */
-    public static Bitmap averageImages(List<Bitmap> bitmaps) {
+    public static Bitmap averageImages(Context context, List<Bitmap> bitmaps) {
         if (bitmaps == null || bitmaps.isEmpty()) {
-            throw new IllegalArgumentException((StaticValues.fab.getContext().getString(R.string.no_selected)));
+            throw new IllegalArgumentException((context.getString(R.string.no_selected)));
         }
 
         // Make sure all images have the same dimensions
@@ -508,7 +509,7 @@ public class GalleryUtils {
         int height = bitmaps.get(0).getHeight();
         for (Bitmap bitmap : bitmaps) {
             if (bitmap.getWidth() != width || bitmap.getHeight() != height) {
-                throw new IllegalArgumentException(StaticValues.fab.getContext().getString(R.string.sizes_exception));
+                throw new IllegalArgumentException(context.getString(R.string.sizes_exception));
             }
         }
 
