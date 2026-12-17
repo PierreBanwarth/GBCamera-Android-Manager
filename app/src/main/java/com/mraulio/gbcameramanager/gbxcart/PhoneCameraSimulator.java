@@ -289,6 +289,16 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         // compensated digitally by the encoder's brightness factor (residual only).
         int targetUs = Math.max(MIN_PHONE_EXPOSURE_US,
                 Math.min(MAX_PHONE_EXPOSURE_US, Math.round(requestedUs / ratio)));
+        // Sensors report the integration range they actually accept (in ns);
+        // requesting beyond it throws and would disable manual exposure for the
+        // whole session, so the target is clamped to the device range first.
+        android.util.Range<Long> exposureRange = characteristics != null
+                ? characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE) : null;
+        if (exposureRange != null) {
+            long minUs = exposureRange.getLower() / 1000L;
+            long maxUs = exposureRange.getUpper() / 1000L;
+            targetUs = (int) Math.max(minUs, Math.min(maxUs, targetUs));
+        }
         targetUs = snapToMainsHalfPeriod(targetUs);
         if (manualExposureFailed || !started) return 0;
         // stop() tears the session down concurrently: capture the references
