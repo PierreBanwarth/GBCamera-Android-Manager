@@ -1897,7 +1897,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                                 try {
                                                     image = frameChange(gbcImage, gbcImage.getFrameId(), gbcImage.isInvertPalette(), gbcImage.isInvertFramePalette(), gbcImage.isLockFrame(), false);
                                                 } catch (IOException e) {
-                                                    throw new RuntimeException(e);
+                                                    Log.e("Gallery", "Fusion frame change failed", e);
+                                                    toast(getContext(), getContext().getString(R.string.gallery_image_save_error));
+                                                    return;
                                                 }
                                                 image = rotateBitmap(image, gbcImage);
                                                 bwBitmapsFun.add(image);
@@ -1953,9 +1955,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                                                 }
 
                                             } catch (IOException e) {
-                                                throw new RuntimeException(e);
+                                                Log.e("Gallery", "Fusion save failed", e);
+                                                toast(getContext(), getContext().getString(R.string.gallery_image_save_error));
+                                                return;
                                             } catch (NoSuchAlgorithmException e) {
-                                                throw new RuntimeException(e);
+                                                Log.e("Gallery", "Fusion hashing failed", e);
+                                                toast(getContext(), getContext().getString(R.string.gallery_image_save_error));
+                                                return;
                                             }
                                         }
 
