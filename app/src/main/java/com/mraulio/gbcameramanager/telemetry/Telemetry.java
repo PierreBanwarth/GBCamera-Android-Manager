@@ -99,6 +99,18 @@ public final class Telemetry {
         return queue(context).size();
     }
 
+    /**
+     * Requests an opportunistic flush of the pending queue; WorkManager runs
+     * it as soon as an unmetered network is available. Called when the app
+     * goes to the background so light usage does not wait for the flush
+     * threshold or the daily periodic flush. No-op when telemetry is off.
+     */
+    public static void requestFlush(Context context) {
+        if (TelemetryPrefs.isEnabled(context)) {
+            TelemetryScheduler.requestFlush(context.getApplicationContext());
+        }
+    }
+
     /** Generates a fresh anonymous install ID. */
     public static void resetInstallId(Context context) {
         if (TelemetryPrefs.isEnabled(context)) {

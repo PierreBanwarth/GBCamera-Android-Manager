@@ -10,10 +10,14 @@ area to browse what was received.
   telemetry phase; the endpoint is already live and validated).
 - `GET /admin/` — dashboard, report list/viewer/download, event list
   (HTTP Basic, user `admin`).
+- `GET /admin/installs` — per-install summary: first/last seen, event count,
+  app versions.
 - `GET /admin/live` — real-time dashboard: live event feed (Server-Sent
-  Events), hourly chart, top events, counters. Backed by
-  `/admin/api/summary`, `/admin/api/events` and the SSE stream
-  `/admin/api/stream` (heartbeat every 20 s; safe through Cloudflare).
+  Events), hourly chart (optionally filtered to one event name), top
+  events, counters. Feed has a pause button and a name filter; dark mode
+  follows the system. Backed by `/admin/api/summary`, `/admin/api/hourly`,
+  `/admin/api/events` and the SSE stream `/admin/api/stream`
+  (heartbeat every 20 s; safe through Cloudflare).
 - `GET /healthz` — liveness probe.
 
 ## Getting your data out
@@ -62,6 +66,8 @@ Single process, in-memory rate limiting (default 60 POSTs per hour per IP).
 | `GBCAM_ADMIN_PASSWORD` | Admin password; empty disables `/admin/` entirely | `""` |
 | `GBCAM_DATA_DIR` | SQLite + report files directory | `data` |
 | `GBCAM_RATE_LIMIT_PER_HOUR` | POSTs per hour per IP | `60` |
+| `GBCAM_EVENTS_RETENTION_DAYS` | Delete events older than this; `0` = keep forever | `0` |
+| `GBCAM_REPORT_RETENTION_DAYS` | Delete reports (rows + files) older than this; `0` = keep forever | `0` |
 | `PORT` | Listen port (set by Render/Fly) | `8000` |
 
 ## Run locally

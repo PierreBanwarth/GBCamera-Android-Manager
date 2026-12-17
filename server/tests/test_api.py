@@ -249,6 +249,105 @@ def test_live_stream_requires_auth(client):
     assert response.status_code == 401
 
 
+def test_admin_installs(client):
+    batch = {
+        "install_id": "0123456789abcdef",
+        "app_version": "1.8.1",
+        "events": [{"ts_ms": 1797418747926, "name": "app_open", "payload": {}}],
+    }
+    assert client.post("/api/v1/events", json=batch, headers=auth_headers()).status_code == 201
+
+    response = client.get("/admin/installs")
+    assert response.status_code == 401
+    response = client.get("/admin/installs", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 200
+    assert "01234567" in response.text
+    assert "Last seen" in response.text
+
+
+def test_hourly_per_event(client):
+    batch = {
+        "install_id": "0123456789abcdef",
+        "app_version": "1.8.1",
+        "events": [
+            {"ts_ms": 1797418747926, "name": "photo_captured", "payload": {}},
+            {"ts_ms": 1797418750000, "name": "photo_captured", "payload": {}},
+            {"ts_ms": 1797418750000, "name": "app_open", "payload": {}},
+        ],
+    }
+    assert client.post("/api/v1/events", json=batch, headers=auth_headers()).status_code == 201
+
+    response = client.get("/admin/api/hourly", auth=("admin", ADMIN_PASSWORD))
+    assert response.status_code == 200
+    assert sum(h["total"] for h in response.json()["per_hour"]) == 3
+
+    response = client.get(
+        "/admin/api/hourly", params={"name": "photo_captured"}, auth=("admin", ADMIN_PASSWORD)
+    )
+    assert response.status_code == 200
+    assert sum(h["total"] for h in response.json()["per_hour"]) == 2
+
+
+def test_prune_events_and_reports(tmp_path):
+    from app.storage import Storage
+
+    storage = Storage(str(tmp_path / "data"))
+    storage.store_events("0123456789abcdef", "1.8.1", [{"name": "app_open", "payload": {}}], "ip")
+    # Backdate the stored event beyond the retention window
+    import sqlite3
+
+    connection = sqlite3.connect(storage.db_path)
+    connection.execute("UPDATE events SET received_at = '2020-01-01T00:00:00Z'")
+    connection.commit()
+    connection.close()
+
+    assert storage.prune_events(0) == 0  # 0 = disabled
+    assert storage.prune_events(30) == 1
+    assert storage.count_events() == 0
+
+    report_id = storage.store_report(sample_report(), "ip")
+    connection = sqlite3.connect(storage.db_path)
+    connection.execute("UPDATE reports SET received_at = '2020-01-01T00:00:00Z'")
+    connection.commit()
+    connection.close()
+    assert storage.prune_reports(30) == 1
+    assert storage.count_reports() == 0
+    import os
+
+    assert not os.listdir(storage.reports_dir)
+    assert report_id  # the id was consumed; nothing else to assert
+
+
+def test_retention_config_from_env(monkeypatch):
+    from app.config import Config
+
+    monkeypatch.setenv("GBCAM_EVENTS_RETENTION_DAYS", "365")
+    monkeypatch.setenv("GBCAM_REPORT_RETENTION_DAYS", "90")
+    monkeypatch.setenv("GBCAM_RATE_LIMIT_PER_HOUR", "not-a-number")
+    config = Config.from_env()
+    assert config.events_retention_days == 365
+    assert config.report_retention_days == 90
+    assert config.rate_limit_per_hour == 60  # invalid value falls back to the default
+
+
+def test_retention_lifespan_prunes_on_startup(tmp_path):
+    config = Config(
+        ingest_token=TOKEN,
+        admin_password=ADMIN_PASSWORD,
+        data_dir=str(tmp_path / "data"),
+        events_retention_days=30,
+    )
+    with TestClient(create_app(config)) as client:
+        batch = {
+            "install_id": "0123456789abcdef",
+            "app_version": "1.8.1",
+            "events": [{"ts_ms": 1797418747926, "name": "app_open", "payload": {}}],
+        }
+        assert client.post("/api/v1/events", json=batch, headers=auth_headers()).status_code == 201
+    # Prune did not touch fresh data: still exactly one event.
+    assert client.get("/admin/api/summary", auth=("admin", ADMIN_PASSWORD)).json()["events_total"] == 1
+
+
 def test_rate_limit(tmp_path):
     config = Config(
         ingest_token=TOKEN,

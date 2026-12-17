@@ -686,6 +686,15 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
     }
 
     @Override
+    protected void onStop() {
+        // Flush the telemetry queue as soon as the app leaves the screen, so
+        // light usage does not wait for the 20-event threshold or the daily
+        // periodic flush (WorkManager still waits for an unmetered network).
+        Telemetry.requestFlush(this);
+        super.onStop();
+    }
+
+    @Override
     protected void onDestroy() {
         if (mLoadDialog != null) mLoadDialog.dismissDialog();
         try {

@@ -142,6 +142,15 @@ ID is a random UUID, regenerable from Settings.
   `/admin/api/summary`, `/admin/api/events` (payload parsed to JSON) and
   `/admin/api/stream` (SSE, 20 s heartbeat, reconnecting client). Ingest
   publishes to all open streams immediately after storing.
+- `GET /admin/installs` — per-install summary (first/last seen, events,
+  app versions).
+- Retention: `GBCAM_EVENTS_RETENTION_DAYS` / `GBCAM_REPORT_RETENTION_DAYS`
+  (default 0 = keep forever) prune at startup then daily via a lifespan
+  background task; the live dashboard's hourly chart takes an optional
+  `?name=` filter, the feed has pause + name filter + automatic dark mode.
+- App: the queue also flushes when the app goes to the background
+  (`MainActivity.onStop` → `Telemetry.requestFlush`), so light usage does
+  not wait for the 20-event threshold or the daily periodic flush.
 - `GET /healthz` — liveness.
 
 ## Open items

@@ -4,6 +4,7 @@ import json
 import os
 import tempfile
 import time
+from contextlib import asynccontextmanager
 from html import escape
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -36,7 +37,41 @@ def create_app(config: Config | None = None) -> FastAPI:
                 continue
             queue.put_nowait(message)
 
-    app = FastAPI(title="GBCamera Telemetry Collector", docs_url=None, redoc_url=None)
+    @asynccontextmanager
+    async def retention_lifespan(_app: FastAPI):
+        """Prune old events/reports at startup, then once a day (0 = keep forever)."""
+        if not (config.events_retention_days or config.report_retention_days):
+            yield
+            return
+
+        async def retention_loop() -> None:
+            while True:
+                def prune_once() -> None:
+                    events_pruned = storage.prune_events(config.events_retention_days)
+                    reports_pruned = storage.prune_reports(config.report_retention_days)
+                    if events_pruned or reports_pruned:
+                        publish(
+                            {
+                                "type": "pruned",
+                                "events": events_pruned,
+                                "reports": reports_pruned,
+                            }
+                        )
+                await asyncio.to_thread(prune_once)
+                await asyncio.sleep(24 * 3600)
+
+        task = asyncio.create_task(retention_loop())
+        try:
+            yield
+        finally:
+            task.cancel()
+
+    app = FastAPI(
+        title="GBCamera Telemetry Collector",
+        docs_url=None,
+        redoc_url=None,
+        lifespan=retention_lifespan,
+    )
 
     def require_token(request: Request) -> None:
         header = request.headers.get("authorization", "")
@@ -181,7 +216,7 @@ h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}
 code,pre{font-family:ui-monospace,monospace}
 pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
 </style></head><body>
-<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a>
+<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
 """
 
@@ -218,8 +253,25 @@ h2{font-size:1.05rem;margin:.5rem 0}
 .toprow .bar{background:#5b8def;border-radius:3px;height:1rem;min-width:2px}
 .toprow .nm{font-family:ui-monospace,monospace;white-space:nowrap}
 .toprow .ct{color:#666}
+#controls{display:flex;gap:.5rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
+#controls input{padding:.3rem .5rem;border:1px solid #ccc;border-radius:6px;font-size:.85rem}
+#controls select{padding:.3rem .4rem;border:1px solid #ccc;border-radius:6px;font-size:.85rem}
+#controls button{padding:.3rem .8rem;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:.85rem;cursor:pointer}
+#controls button.paused{background:#f0ad4e;border-color:#eea236}
+#missed{color:#888;font-size:.8rem}
+@media (prefers-color-scheme: dark) {
+body{background:#141414;color:#e4e4e4}
+nav a{color:#8ab4f8}
+.card,#feed li,#chart{background:#1e1e1e;border-color:#3a3a3a}
+.card .lbl{color:#999}
+#feed pre{background:#262626}
+#feed .t{color:#888}
+.toprow .ct,#feed .app{color:#aaa}
+#controls input,#controls select,#controls button{background:#1e1e1e;color:#e4e4e4;border-color:#3a3a3a}
+#chart .bar,.toprow .bar{background:#4a7bd4}
+}
 </style></head><body>
-<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a>
+<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
 <h1>Live telemetry <span id="status"></span><small id="conn" style="font-size:.8rem;color:#888"></small></h1>
 <div class="cards">
@@ -232,6 +284,7 @@ h2{font-size:1.05rem;margin:.5rem 0}
 <div class="cols">
 <div class="col-left">
 <h2>Events per hour (UTC, last 24 h)</h2>
+<select id="hourly-name"><option value="">(all events)</option></select>
 <div id="chart"></div>
 <div style="height:1.4rem"></div>
 <h2>Top events (7 days)</h2>
@@ -239,11 +292,18 @@ h2{font-size:1.05rem;margin:.5rem 0}
 </div>
 <div class="col-right">
 <h2>Live feed</h2>
+<div id="controls">
+<button id="pause">Pause</button>
+<span id="missed"></span>
+<input id="filter" type="text" placeholder="Filter by event name…" size="22">
+</div>
 <ul id="feed"></ul>
 </div>
 </div>
 <script>
 const FEED_MAX = 200;
+let paused = false;
+let missed = 0;
 function el(tag, cls, text) {
   const node = document.createElement(tag);
   if (cls) node.className = cls;
@@ -255,15 +315,12 @@ function fmtTime(iso) {
   return isNaN(d) ? iso : d.toLocaleTimeString();
 }
 function setCard(id, value) { document.getElementById(id).textContent = value; }
-function renderSummary(s) {
-  setCard("c-total", s.events_total);
-  setCard("c-24h", s.events_24h);
-  setCard("c-7d", s.events_7d);
-  setCard("c-installs", s.installs);
-  setCard("c-reports", s.reports_total);
+function eventFilter() {
+  return document.getElementById("filter").value.trim().toLowerCase();
+}
+function renderChart(hours) {
   const chart = document.getElementById("chart");
   chart.textContent = "";
-  const hours = s.per_hour || [];
   const maxHour = Math.max(1, ...hours.map(h => h.total));
   hours.forEach((h, i) => {
     const bar = el("div", "bar");
@@ -272,6 +329,30 @@ function renderSummary(s) {
     if (i % 6 === 0) bar.appendChild(el("span", null, h.hour.slice(11)));
     chart.appendChild(bar);
   });
+}
+async function loadHourly() {
+  const name = document.getElementById("hourly-name").value;
+  try {
+    const url = name ? "/admin/api/hourly?name=" + encodeURIComponent(name) : "/admin/api/hourly";
+    const data = await (await fetch(url)).json();
+    renderChart(data.per_hour);
+  } catch (e) { /* next poll will retry */ }
+}
+function renderSummary(s) {
+  setCard("c-total", s.events_total);
+  setCard("c-24h", s.events_24h);
+  setCard("c-7d", s.events_7d);
+  setCard("c-installs", s.installs);
+  setCard("c-reports", s.reports_total);
+  const select = document.getElementById("hourly-name");
+  const current = select.value;
+  const known = new Set(Array.from(select.options).map(o => o.value));
+  (s.top_events || []).forEach(r => {
+    if (!known.has(r.event_name)) {
+      select.appendChild(el("option", null, r.event_name)).value = r.event_name;
+    }
+  });
+  select.value = current;
   const top = document.getElementById("top");
   top.textContent = "";
   const rows = s.top_events || [];
@@ -313,6 +394,15 @@ function feedItem(evt) {
   }
   return li;
 }
+function itemMatches(evt) {
+  const filter = eventFilter();
+  if (!filter) return true;
+  const name = evt.type === "report" ? "report_uploaded" : (evt.name || evt.event_name || "");
+  return name.toLowerCase().includes(filter);
+}
+function updateMissed() {
+  document.getElementById("missed").textContent = missed ? missed + " new while paused" : "";
+}
 function prepend(item) {
   const feed = document.getElementById("feed");
   feed.insertBefore(item, feed.firstChild);
@@ -321,7 +411,7 @@ function prepend(item) {
 async function loadRecent() {
   try {
     const data = await (await fetch("/admin/api/events?limit=50")).json();
-    data.events.slice().reverse().forEach(e => prepend(feedItem(e)));
+    data.events.slice().reverse().forEach(e => { if (itemMatches(e)) prepend(feedItem(e)); });
   } catch (e) { /* ignore */ }
 }
 function setStatus(live, label) {
@@ -337,20 +427,36 @@ function connectStream() {
     try { data = JSON.parse(msg.data); } catch (e) { return; }
     if (data.type === "events") {
       const events = data.events || [];
-      events.forEach(e => { e.received_at = e.received_at || data.received_at; prepend(feedItem(e)); });
+      events.forEach(e => { e.received_at = e.received_at || data.received_at; });
+      if (paused) { missed += events.length; updateMissed(); }
+      else events.forEach(e => { if (itemMatches(e)) prepend(feedItem(e)); });
       const total = document.getElementById("c-total");
       const h24 = document.getElementById("c-24h");
       if (total.textContent !== "–") total.textContent = (+total.textContent || 0) + events.length;
       if (h24.textContent !== "–") h24.textContent = (+h24.textContent || 0) + events.length;
     } else if (data.type === "report") {
       data.received_at = data.received_at || new Date().toISOString();
-      prepend(feedItem(data));
+      if (paused) { missed += 1; updateMissed(); }
+      else if (itemMatches(data)) prepend(feedItem(data));
       const rep = document.getElementById("c-reports");
       if (rep.textContent !== "–") rep.textContent = (+rep.textContent || 0) + 1;
     }
   };
 }
+document.getElementById("pause").addEventListener("click", () => {
+  paused = !paused;
+  const button = document.getElementById("pause");
+  button.textContent = paused ? "Resume" : "Pause";
+  button.className = paused ? "paused" : "";
+  if (!paused && missed) {
+    loadRecent();
+    missed = 0;
+    updateMissed();
+  }
+});
+document.getElementById("hourly-name").addEventListener("change", loadHourly);
 loadSummary();
+loadHourly();
 loadRecent();
 connectStream();
 setInterval(loadSummary, 15000);
@@ -503,6 +609,35 @@ setInterval(loadSummary, 15000);
             stream(),
             media_type="text/event-stream",
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @app.get("/admin/api/hourly", dependencies=[Depends(require_admin)])
+    def admin_api_hourly(name: str | None = None):
+        return {"per_hour": storage.events_per_hour(24, name=name)}
+
+    @app.get("/admin/installs", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
+    def admin_installs():
+        installs = storage.list_installs()
+        rows = "".join(
+            "<tr>"
+            f"<td><code>{escape(str(install['install_id'])[:8])}…</code></td>"
+            f"<td>{escape(str(install['first_seen']))}</td>"
+            f"<td>{escape(str(install['last_seen']))}</td>"
+            f"<td>{install['events']}</td>"
+            f"<td>{install['versions']}</td>"
+            "</tr>"
+            for install in installs
+        )
+        return HTMLResponse(
+            _PAGE
+            + "<h1>Installs</h1>"
+            + (
+                "<table><tr><th>Install</th><th>First seen</th><th>Last seen</th>"
+                f"<th>Events</th><th>App versions</th></tr>{rows}</table>"
+                if rows
+                else "<p>No events yet.</p>"
+            )
+            + "</body></html>"
         )
 
     @app.get("/admin/live", response_class=HTMLResponse, dependencies=[Depends(require_admin)])

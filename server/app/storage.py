@@ -206,7 +206,56 @@ class Storage:
             destination.close()
             source.close()
 
-    def events_per_hour(self, since_hours: int = 24) -> list:
+    def prune_events(self, retention_days: int) -> int:
+        """Delete events older than the retention window; returns rows removed."""
+        if retention_days <= 0:
+            return 0
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        with self._lock, self._connect() as connection:
+            cursor = connection.execute("DELETE FROM events WHERE received_at < ?", (cutoff,))
+            return cursor.rowcount
+
+    def prune_reports(self, retention_days: int) -> int:
+        """Delete reports (rows + JSON files) older than the window; returns rows removed."""
+        if retention_days <= 0:
+            return 0
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
+        with self._lock, self._connect() as connection:
+            rows = connection.execute(
+                "SELECT id, file_name FROM reports WHERE received_at < ?", (cutoff,)
+            ).fetchall()
+            for row in rows:
+                path = os.path.join(self.reports_dir, row["file_name"])
+                if os.path.isfile(path):
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
+            connection.execute("DELETE FROM reports WHERE received_at < ?", (cutoff,))
+        return len(rows)
+
+    def list_installs(self, limit: int = 200) -> list:
+        """Per-install summary for the admin page, most recently active first."""
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT install_id,
+                       COUNT(*) AS events,
+                       MIN(received_at) AS first_seen,
+                       MAX(received_at) AS last_seen,
+                       COUNT(DISTINCT app_version) AS versions
+                FROM events GROUP BY install_id
+                ORDER BY last_seen DESC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+            return [dict(row) for row in rows]
+
+    def events_per_hour(self, since_hours: int = 24, name: str | None = None) -> list:
         """Event counts per UTC hour over the trailing window, gaps at 0.
 
         Used by the live dashboard's hourly chart; received_at is stored as
@@ -219,11 +268,18 @@ class Storage:
             buckets[hour.strftime("%Y-%m-%dT%H")] = 0
         cutoff = (now - timedelta(hours=since_hours - 1)).strftime("%Y-%m-%dT%H:%M:%SZ")
         with self._connect() as connection:
-            rows = connection.execute(
-                "SELECT substr(received_at, 1, 13) AS hour, COUNT(*) AS total"
-                " FROM events WHERE received_at >= ? GROUP BY hour",
-                (cutoff,),
-            ).fetchall()
+            if name:
+                rows = connection.execute(
+                    "SELECT substr(received_at, 1, 13) AS hour, COUNT(*) AS total"
+                    " FROM events WHERE received_at >= ? AND event_name = ? GROUP BY hour",
+                    (cutoff, name),
+                ).fetchall()
+            else:
+                rows = connection.execute(
+                    "SELECT substr(received_at, 1, 13) AS hour, COUNT(*) AS total"
+                    " FROM events WHERE received_at >= ? GROUP BY hour",
+                    (cutoff,),
+                ).fetchall()
         for row in rows:
             if row["hour"] in buckets:
                 buckets[row["hour"]] = row["total"]
