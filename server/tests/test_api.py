@@ -440,6 +440,23 @@ def test_admin_installs(client):
     assert "Last seen" in response.text
 
 
+def test_admin_installs_flags_behind_latest_version(client):
+    for install_id, version in (("0123456789abcdef", "1.9.1"),
+                                ("ffffffffffffffff", "1.9.0")):
+        batch = {
+            "install_id": install_id,
+            "app_version": version,
+            "events": [{"ts_ms": 1797418747926, "name": "app_open", "payload": {}}],
+        }
+        assert client.post("/api/v1/events", json=batch, headers=auth_headers()).status_code == 201
+
+    page = client.get("/admin/installs", auth=("admin", ADMIN_PASSWORD))
+    assert page.status_code == 200
+    assert "Latest app version" in page.text
+    # Exactly one install lags behind the freshest version observed.
+    assert page.text.count("behind") == 1
+
+
 def test_hourly_per_event(client):
     batch = {
         "install_id": "0123456789abcdef",

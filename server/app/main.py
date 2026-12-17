@@ -1415,16 +1415,35 @@ setInterval(loadSummary, 15000);
             + "</body></html>"
         )
 
+    def _version_key(version: str | None) -> tuple:
+        """Numeric key for dotted versions ("1.9.1" -> (1, 9, 1)); unknown
+        or malformed values sort below everything real."""
+        try:
+            return tuple(int(part) for part in str(version).split("."))
+        except (ValueError, TypeError):
+            return (-1,)
+
     @app.get("/admin/installs", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
     def admin_installs():
         installs = storage.list_installs()
+        # The freshest app version observed on any install: installs below
+        # it are the users to nudge towards the latest release.
+        newest = max((_version_key(i.get("latest_version")) for i in installs),
+                     default=(-1,))
+        def _version_cell(install) -> str:
+            version = install.get("latest_version")
+            if version is None:
+                return "–"
+            behind = _version_key(version) < newest
+            chip = (f" <span class='chip warn'>behind</span>" if behind else "")
+            return f"{escape(str(version))}{chip}"
         rows = "".join(
             "<tr>"
             f"<td><code>{escape(str(install['install_id'])[:8])}…</code></td>"
             f"<td>{_time_cell(install['first_seen'])}</td>"
             f"<td>{_time_cell(install['last_seen'])}</td>"
             f"<td>{install['events']}</td>"
-            f"<td>{install['versions']}</td>"
+            f"<td>{_version_cell(install)}</td>"
             "</tr>"
             for install in installs
         )
@@ -1433,7 +1452,7 @@ setInterval(loadSummary, 15000);
             + "<h1>Installs</h1>"
             + (
                 "<table><tr><th>Install</th><th>First seen</th><th>Last seen</th>"
-                f"<th>Events</th><th>App versions</th></tr>{rows}</table>"
+                f"<th>Events</th><th>Latest app version</th></tr>{rows}</table>"
                 if rows
                 else "<p>No events yet.</p>"
             )

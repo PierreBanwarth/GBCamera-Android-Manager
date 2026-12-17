@@ -292,7 +292,8 @@ class Storage:
                        COUNT(*) AS events,
                        MIN(received_at) AS first_seen,
                        MAX(received_at) AS last_seen,
-                       COUNT(DISTINCT app_version) AS versions
+                       COUNT(DISTINCT app_version) AS versions,
+                       MAX(app_version) AS latest_version
                 FROM events GROUP BY install_id
                 ORDER BY last_seen DESC LIMIT ?
                 """,
