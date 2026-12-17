@@ -2574,6 +2574,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 JSONObject imageAnalysis = FrameAnalysis.analyze(lastGbxCartLiveCameraFrame,
                         simulatedPhoneCamera != null);
                 if (imageAnalysis != null) telemetryPayload.put("image", imageAnalysis);
+                else telemetryPayload.put("image_reason", lastGbxCartLiveCameraFrame == null
+                        ? "no_frame" : "bad_frame_size");
             } catch (JSONException ignored) {
             }
             Telemetry.record("photo_captured", telemetryPayload);
