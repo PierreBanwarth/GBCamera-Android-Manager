@@ -79,6 +79,21 @@ def create_app(config: Config | None = None) -> FastAPI:
         lifespan=retention_lifespan,
     )
 
+    @app.middleware("http")
+    async def admin_security_headers(request: Request, call_next):
+        """Admin pages are self-contained HTML (inline style and script,
+        same-origin fetch and SSE), so the CSP can stay closed to every
+        other origin."""
+        response = await call_next(request)
+        if request.url.path == "/admin" or request.url.path.startswith("/admin/"):
+            response.headers["X-Content-Type-Options"] = "nosniff"
+            response.headers["X-Frame-Options"] = "DENY"
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; style-src 'unsafe-inline'; "
+                "script-src 'unsafe-inline'; connect-src 'self'"
+            )
+        return response
+
     def require_token(request: Request) -> None:
         header = request.headers.get("authorization", "")
         expected = "Bearer " + config.ingest_token
