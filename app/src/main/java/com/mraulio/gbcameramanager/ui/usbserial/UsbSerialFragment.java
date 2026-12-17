@@ -1847,10 +1847,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private void ensureGbxConnection(PendingUsbAction actionOnPermission, Runnable onSuccess, Runnable onFailure) {
         if (firmwareUpdateInProgress) {
             Log.w("UsbSerial", "Firmware update in progress; ignoring " + actionOnPermission);
+            ui(onFailure);
             return;
         }
         if (connectionAttemptInProgress) {
             Log.w("UsbSerial", "A reader connection attempt is already running; ignoring " + actionOnPermission);
+            ui(onFailure);
             return;
         }
         connectionAttemptInProgress = true;
