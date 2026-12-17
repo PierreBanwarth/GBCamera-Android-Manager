@@ -62,6 +62,16 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
      * Same calibration caveat as {@link GbCameraFrameEncoder#SENSOR_SENSITIVITY_RATIO}.
      */
     private static final float FRONT_CAMERA_SENSITIVITY_RATIO = 4f;
+    /**
+     * Per-device-model back-camera ratio overrides, keyed by {@code Build.MODEL}.
+     * The collector's "Sensor ratio estimates" panel (admin photo page) shows
+     * the measured ratio per model; models whose median drifts from the
+     * default get an entry here and every capture follows it without a
+     * settings migration. The front camera always gets half the back value,
+     * mirroring the default convention. Empty until field data justifies it.
+     */
+    private static final java.util.Map<String, Float> MODEL_BACK_RATIO_OVERRIDES =
+            java.util.Collections.emptyMap();
     /** Re-arm the manual request when the wanted exposure moved by more than this. */
     private static final int EXPOSURE_REAPPLY_TOLERANCE_US = 50;
 
@@ -272,8 +282,14 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                 capturedExposureUs, ratio);
     }
 
-    /** The sensor sensitivity ratio assumed for the selected lens facing. */
+    /** The sensor sensitivity ratio assumed for the selected lens facing,
+     * honouring the per-model override when one exists. */
     private float sensitivityRatio() {
+        Float override = MODEL_BACK_RATIO_OVERRIDES.get(android.os.Build.MODEL);
+        if (override != null) {
+            boolean front = lensFacing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT;
+            return front ? override / 2f : override;
+        }
         return lensFacing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT
                 ? FRONT_CAMERA_SENSITIVITY_RATIO
                 : GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO;
