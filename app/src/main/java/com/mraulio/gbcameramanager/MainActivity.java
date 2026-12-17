@@ -240,8 +240,10 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
         manager = (UsbManager) getSystemService(Context.USB_SERVICE);
 
-        //Unhandled Exception Manager
-        Thread.setDefaultUncaughtExceptionHandler(new UncaughtExceptionHandler(this));
+        //Unhandled Exception Manager. The application context outlives every
+        //activity; keeping the activity here would leak its whole view tree
+        //for the life of the process.
+        Thread.setDefaultUncaughtExceptionHandler(new UncaughtExceptionHandler(getApplicationContext()));
 
         //Full application log capture, shareable from Settings after a session.
         AppFileLogger.start(this);
