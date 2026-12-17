@@ -446,6 +446,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         }
 
         loadDialog.showDialog();
+        // Capture before the background task: the static is nulled in
+        // onDestroyView, which can run while the load is in flight.
+        final LoadingDialog dialog = loadDialog;
         new AppTask<Void, Void, Bitmap>() {
             @Override
             protected Bitmap doInBackground(Void... params) {
@@ -454,7 +457,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
             @Override
             protected void onPostExecute(Bitmap bitmap) {
-                loadDialog.dismissDialog();
+                dialog.dismissDialog();
                 if (!isAdded() || getView() == null || bitmap == null) return;
                 int currentIndex = filteredGbcImages.indexOf(image);
                 if (currentIndex >= 0) showGalleryPhoto(currentIndex, onEditorDismissed);
@@ -462,7 +465,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
 
             @Override
             protected void onError(Throwable error) {
-                loadDialog.dismissDialog();
+                dialog.dismissDialog();
                 Log.e("GalleryFragment", "Could not load photo for editor", error);
             }
         }.execute();
@@ -2384,6 +2387,20 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         tv = null;
         gridView = null;
         galleryActivity = null;
+        // Same leak class as above: dialogs and adapters created with the
+        // activity context would keep it reachable through these statics.
+        // They are all re-created in onCreateView.
+        loadDialog = null;
+        if (deleteDialog != null) {
+            try {
+                deleteDialog.dismiss();
+            } catch (RuntimeException ignored) {
+                // The window may already be gone.
+            }
+            deleteDialog = null;
+        }
+        tvResponseBytes = null;
+        customGridViewAdapterImage = null;
         super.onDestroyView();
     }
 
