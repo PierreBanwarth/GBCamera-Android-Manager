@@ -308,6 +308,11 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         }
         targetUs = snapToMainsHalfPeriod(targetUs);
         if (manualExposureFailed || !started) return 0;
+        // While the torch burns the session runs an AE-ON request (see
+        // setTorch); re-applying the manual request here would switch AE off
+        // mid-torch and stall the stream on some HALs. The exposure value is
+        // kept so the encoder still reports it for the digital mapping.
+        if (torchActive) return phoneExposureUs;
         // stop() tears the session down concurrently: capture the references
         // once and bail out instead of issuing requests on a closing camera.
         android.os.Handler exposureHandler = handler;
@@ -389,14 +394,24 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
         CameraDevice device = camera;
         CameraCaptureSession captureSession = session;
         ImageReader reader = imageReader;
-        if (!torchRequested || exposureHandler == null || device == null
+        if (exposureHandler == null || device == null
                 || captureSession == null || reader == null) return;
+        // A request is submitted for BOTH states: turning the torch off by
+        // skipping the request would leave the last TORCH request repeating
+        // and the lamp physically on.
         exposureHandler.post(() -> {
             try {
                 CaptureRequest.Builder builder = device.createCaptureRequest(
                         CameraDevice.TEMPLATE_PREVIEW);
                 builder.addTarget(reader.getSurface());
-                if (!manualExposureFailed && phoneExposureUs != 0) {
+                if (torchRequested) {
+                    // While the torch burns the session runs auto exposure,
+                    // like every camera app does: several HALs stall the
+                    // stream when AE is OFF and the flash fires continuously.
+                    // The encoder falls back to the digital brightness mapping
+                    // (lumaExposureUs keeps the last manual value).
+                    applyFrameRateRange(builder, characteristics);
+                } else if (!manualExposureFailed && phoneExposureUs != 0) {
                     builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
                     builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
                     builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, phoneExposureUs * 1000L);
@@ -406,12 +421,15 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                 }
                 applyFlashMode(builder);
                 captureSession.setRepeatingRequest(builder.build(), null, exposureHandler);
-                torchActive = true;
+                torchActive = torchRequested;
+                Log.i(TAG, "Torch " + (torchRequested ? "on" : "off")
+                        + "; flash mode applied to the capture request");
             } catch (Exception error) {
                 torchActive = false;
                 torchRequested = false;
                 DiagnosticSession.recordLog(TAG,
                         "Torch request failed; flash stays off: " + error);
+                Log.w(TAG, "Torch request failed; flash stays off", error);
             }
         });
     }
