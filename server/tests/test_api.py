@@ -246,6 +246,15 @@ def test_admin_requires_auth(client):
     assert response.status_code == 401
 
 
+def test_admin_pages_follow_the_system_color_scheme(client):
+    # The static admin pages must ship the same dark scheme as the live page,
+    # otherwise navigating between them flashes a bright page.
+    for path in ("/admin/", "/admin/reports", "/admin/events", "/admin/installs"):
+        response = client.get(path, auth=("admin", ADMIN_PASSWORD))
+        assert response.status_code == 200
+        assert "prefers-color-scheme: dark" in response.text
+
+
 def test_live_dashboard_requires_auth(client):
     response = client.get("/admin/live")
     assert response.status_code == 401

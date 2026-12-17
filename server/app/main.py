@@ -312,6 +312,12 @@ nav a{margin-right:1rem}
 h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}
 code,pre{font-family:ui-monospace,monospace}
 pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
+@media (prefers-color-scheme: dark) {
+body{background:#141414;color:#e4e4e4}
+nav a{color:#8ab4f8}
+td,th{border-color:#3a3a3a}
+pre{background:#262626}
+}
 </style></head><body>
 <nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
