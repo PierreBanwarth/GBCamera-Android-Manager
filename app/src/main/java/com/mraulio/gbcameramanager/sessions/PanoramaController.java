@@ -182,6 +182,20 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         String sessionId = session.getSessionId();
         long requestedAtNanos = SystemClock.elapsedRealtimeNanos();
         execute(() -> repository.requestFrame(sessionId, reading, requestedAtNanos), frame -> {
+            // The session can be cancelled, paused or finished on the main
+            // thread while the request runs on the worker; arming the
+            // camera into a dead session would save a frame the user
+            // meant to discard.
+            if (session == null || !PanoramaSession.STATE_READY.equals(session.getState())) {
+                captureRequesting = false;
+                String failedFrameId = frame.getFrameId();
+                execute(() -> {
+                    repository.markFrameFailed(failedFrameId);
+                    return (Void) null;
+                }, ignored -> {
+                });
+                return;
+            }
             pendingFrame = frame;
             pendingCameraTask = cameraTask;
             if (!cameraTask.requestNextCapture(frame.getFrameId())) {
@@ -225,7 +239,12 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         // The main thread can null the session while the worker runs; the
         // id must be captured here like pause()/finish()/cancel() do.
         String sessionId = session != null ? session.getSessionId() : null;
-        if (sessionId == null) return;
+        if (sessionId == null) {
+            // Without this the shutter would stay disabled forever: the
+            // flag is only cleared in the completion that never runs.
+            captureRequesting = false;
+            return;
+        }
         execute(() -> {
             repository.markFrameFailed(frameId);
             return loadUpdate(repository.getSession(sessionId));
@@ -241,7 +260,10 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         if (!isPendingFrame(frameId)) return;
         acknowledgePendingCapture();
         String sessionId = session != null ? session.getSessionId() : null;
-        if (sessionId == null) return;
+        if (sessionId == null) {
+            captureRequesting = false;
+            return;
+        }
         execute(() -> loadUpdate(repository.getSession(sessionId)), update -> {
             session = update.session;
             captureRequesting = false;
@@ -259,7 +281,11 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         orientationTracker.stop();
         calibrationPending = false;
         calibrationPersisting = false;
-        if (session == null || isTerminal(session.getState())
+        // Pausing mid-capture would leave a frame armed against a session
+        // that no longer accepts it; the capture resolves on its own and
+        // the next pause (or finish) takes over.
+        if (session == null || pendingFrame != null || captureRequesting
+                || isTerminal(session.getState())
                 || PanoramaSession.STATE_PAUSED.equals(session.getState())) return;
         String sessionId = session.getSessionId();
         execute(() -> {
@@ -344,6 +370,7 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
     @Override
     public void onSourceChanged(OrientationTracker.Source updatedSource) {
         mainHandler.post(() -> {
+            if (closed) return;
             source = updatedSource;
             notifyOrientation(latestReading);
         });
@@ -352,6 +379,7 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
     @Override
     public void onReading(OrientationTracker.Reading reading) {
         mainHandler.post(() -> {
+            if (closed) return;
             latestReading = reading;
             notifyOrientation(reading);
             if (calibrationPending && !calibrationPersisting && reading.calibrated && !reading.calibrating) {
@@ -415,7 +443,10 @@ public final class PanoramaController implements AutoCloseable, OrientationTrack
         Telemetry.record("panorama_frame_failed", telemetryPayload);
         acknowledgePendingCapture();
         String sessionId = session != null ? session.getSessionId() : null;
-        if (sessionId == null) return;
+        if (sessionId == null) {
+            captureRequesting = false;
+            return;
+        }
         execute(() -> {
             repository.markFrameFailed(frameId);
             return loadUpdate(repository.getSession(sessionId));

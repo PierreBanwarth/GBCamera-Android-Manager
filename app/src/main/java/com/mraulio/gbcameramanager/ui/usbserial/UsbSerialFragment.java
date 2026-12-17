@@ -3269,6 +3269,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         fallbackPermissionRequestedDevice = null;
         if (pendingUsbAction == PendingUsbAction.GBX_LIVE_CAMERA) pendingUsbAction = PendingUsbAction.NONE;
         gbxCartLiveCameraRecording = null;
+        // The onFinished listener matches against the recording instance,
+        // which is null from here on, so the flag would otherwise stay
+        // true until the next camera start resets it.
+        gbxCartRecordingActive = false;
         stopPhoneTorch();
         if (gbxCartLiveCameraTask != null) {
             gbxCartLiveCameraTask.cancel(true);
