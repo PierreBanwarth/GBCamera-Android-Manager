@@ -645,3 +645,24 @@ def test_photo_stats_api_empty(client):
     assert data["mean"] == {"count": 0, "avg": None, "p5": None, "p50": None,
                             "p95": None, "hist": []}
     assert data["bands_avg"] == []
+
+
+def test_photo_analysis_page(client):
+    post_photo_events(client, [
+        sample_photo_payload(mean=100, std=40, entropy=0.3),
+        sample_photo_payload(mean=200, std=80, entropy=0.9, palette="bw"),
+    ])
+    response = client.get("/admin/photos")
+    assert response.status_code == 401
+    page = client.get("/admin/photos", auth=("admin", ADMIN_PASSWORD))
+    assert page.status_code == 200
+    assert "Photo analysis" in page.text
+    assert "Photos analyzed</div>" in page.text
+    assert "<svg" in page.text
+    assert "Brightness distribution" in page.text
+    assert "Average brightness by band" in page.text
+    assert "Pixel value mix" in page.text
+    assert "Most used capture settings" in page.text
+    assert "glmo" in page.text
+    # The nav offers the page everywhere.
+    assert '<a href="/admin/photos">Photos</a>' in page.text

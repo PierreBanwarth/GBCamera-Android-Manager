@@ -320,11 +320,29 @@ h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}
 code,pre{font-family:ui-monospace,monospace}
 pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
 td pre{max-width:36rem;font-size:.8rem}
+.pcards{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
+.pcard{background:#fff;border:1px solid #ddd;border-radius:8px;padding:.6rem 1rem;min-width:9rem}
+.pcard .num{font-size:1.5rem;font-weight:600}
+.pcard .lbl{font-size:.8rem;color:#666}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(21rem,1fr));gap:1rem;margin:1rem 0}
+.panel{background:#fff;border:1px solid #ddd;border-radius:10px;padding:.8rem 1rem}
+.panel h2{font-size:1rem;margin:.2rem 0 .6rem}
+.note{color:#888;font-size:.78rem;margin:.4rem 0 0}
+.nodata{color:#888}
+.range{color:#666}
+.sbar{display:inline-block;background:#eee;border-radius:3px;height:.8rem;min-width:8rem;vertical-align:middle}
+.sbar span{display:inline-block;background:#5b8def;height:.8rem;border-radius:3px}
+table.settings{margin:.2rem 0 .8rem}
+table.settings td,table.settings th{border:none;padding:.15rem .4rem .15rem 0;font-size:.85rem}
 @media (prefers-color-scheme: dark) {
 body{background:#141414;color:#e4e4e4}
 nav a{color:#8ab4f8}
 td,th{border-color:#3a3a3a}
 pre{background:#262626}
+.pcard,.panel{background:#1e1e1e;border-color:#3a3a3a}
+.pcard .lbl,.range{color:#999}
+.note,.nodata{color:#999}
+.sbar{background:#3a3a3a}
 }
 </style>
 <script>
@@ -338,7 +356,7 @@ document.addEventListener("DOMContentLoaded", function () {
 });
 </script>
 </head><body>
-<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
+<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/photos">Photos</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
 """
 
@@ -396,7 +414,7 @@ nav a{color:#8ab4f8}
 #chart .bar,.toprow .bar{background:#4a7bd4}
 }
 </style></head><body>
-<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
+<nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/photos">Photos</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
 <h1>Live telemetry <span id="status"></span><small id="conn" style="font-size:.8rem;color:#888"></small></h1>
 <div class="cards">
@@ -812,8 +830,7 @@ setInterval(loadSummary, 15000);
         index = min(len(sorted_values) - 1, int(round(fraction * (len(sorted_values) - 1))))
         return sorted_values[index]
 
-    @app.get("/admin/api/photos", dependencies=[Depends(require_admin)])
-    def admin_api_photos(limit: int = 500):
+    def _photo_stats(limit: int) -> dict:
         """Aggregate the image-analysis payloads of photo_captured events so
         the photo dashboard can show distributions, not one photo at a time."""
         events = storage.list_events(name="photo_captured", limit=max(1, min(limit, 1000)))
@@ -900,6 +917,171 @@ setInterval(loadSummary, 15000);
                 round(100 * s / sum(vals_sums), 1) for s in vals_sums
             ] if vals_sums and photo_count else [],
         }
+
+    @app.get("/admin/api/photos", dependencies=[Depends(require_admin)])
+    def admin_api_photos(limit: int = 500):
+        return _photo_stats(limit)
+
+    # ---- Photo analysis page (server-rendered SVG charts) ---------------
+
+    def _svg_histogram(hist, lo_label: str, hi_label: str, unit: str = "") -> str:
+        if not hist or not any(hist):
+            return "<p class='nodata'>No data yet.</p>"
+        width, height, top = 340, 132, 16
+        bucket_count = len(hist)
+        bucket_width = (width - 2) / bucket_count
+        max_value = max(hist)
+        parts = []
+        for i, value in enumerate(hist):
+            bar_height = round((height - top) * value / max_value)
+            x = 1 + i * bucket_width
+            y = height - bar_height
+            parts.append(
+                f"<rect x='{x:.1f}' y='{y}' width='{bucket_width - 1:.1f}' "
+                f"height='{bar_height}' fill='#5b8def' rx='1'/>"
+            )
+            if value:
+                parts.append(
+                    f"<text x='{x + bucket_width / 2:.0f}' y='{y - 3}' font-size='9' "
+                    f"text-anchor='middle' fill='#888'>{value}</text>"
+                )
+        parts.append(f"<text x='1' y='{height + 11}' font-size='9' fill='#888'>{lo_label}</text>")
+        parts.append(f"<text x='{width}' y='{height + 11}' font-size='9' fill='#888' text-anchor='end'>{hi_label}{unit}</text>")
+        return (
+            f"<svg viewBox='0 0 {width} {height + 14}' width='100%' role='img'>"
+            + "".join(parts) + "</svg>"
+        )
+
+    def _svg_bands(bands: list) -> str:
+        if not bands:
+            return "<p class='nodata'>No data yet.</p>"
+        row_height, gap, label_w, chart_w = 22, 5, 44, 250
+        width = label_w + chart_w + 46
+        height = len(bands) * (row_height + gap)
+        parts = []
+        for i, band in enumerate(bands):
+            bar_width = round(chart_w * band / 255)
+            y = i * (row_height + gap)
+            parts.append(
+                f"<text x='{label_w - 8}' y='{y + row_height - 7}' font-size='10' "
+                f"text-anchor='end' fill='#888'>band {i}</text>"
+                f"<rect x='{label_w}' y='{y}' width='{chart_w}' height='{row_height}' fill='#eee' rx='2'/>"
+                f"<rect x='{label_w}' y='{y}' width='{bar_width}' height='{row_height}' fill='#5b8def' rx='2'/>"
+                f"<text x='{label_w + chart_w + 6}' y='{y + row_height - 7}' font-size='10' fill='#888'>{band}</text>"
+            )
+        return (
+            f"<svg viewBox='0 0 {width} {height}' width='100%' role='img'>"
+            + "".join(parts) + "</svg>"
+        )
+
+    def _svg_vals_mix(vals_pct: list) -> str:
+        if not vals_pct:
+            return "<p class='nodata'>No data yet.</p>"
+        grays = ["#3d3d3d", "#6f6f6f", "#a3a3a3", "#d6d6d6"]
+        width, height = 340, 34
+        parts, x = [], 0
+        for i, pct in enumerate(vals_pct):
+            segment = round(width * pct / 100)
+            parts.append(
+                f"<rect x='{x}' y='6' width='{max(segment, 1)}' height='22' fill='{grays[i % 4]}'/>"
+            )
+            if pct >= 6:
+                parts.append(
+                    f"<text x='{x + segment / 2:.0f}' y='21' font-size='10' "
+                    f"text-anchor='middle' fill='{'#fff' if i < 2 else '#333'}'>{pct}%</text>"
+                )
+            x += segment
+        parts.append(
+            f"<text x='0' y='{height - 1}' font-size='9' fill='#888'>value 0 (darkest)</text>"
+            f"<text x='{width}' y='{height - 1}' font-size='9' fill='#888' text-anchor='end'>value 3 (brightest)</text>"
+        )
+        return f"<svg viewBox='0 0 {width} {height}' width='100%' role='img'>" + "".join(parts) + "</svg>"
+
+    def _settings_rows(counter: dict, total: int, label: str) -> str:
+        if not counter:
+            return ""
+        rows = [
+            f"<tr><th>{escape(label)}</th><th>Share</th></tr>"
+        ]
+        for key, count in sorted(counter.items(), key=lambda item: -item[1])[:8]:
+            pct = round(100 * count / total) if total else 0
+            bar = (
+                f"<span class='sbar'><span style='width:{pct}%'></span></span> {count}"
+            )
+            rows.append(f"<tr><td><code>{escape(str(key))}</code></td><td>{bar}</td></tr>")
+        return "<table class='settings'>" + "".join(rows) + "</table>"
+
+    @app.get("/admin/photos", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
+    def admin_photos():
+        data = _photo_stats(500)
+        count = data["count"]
+        mean, std, entropy = data["mean"], data["std"], data["entropy"]
+
+        def stat_card(value, label):
+            shown = "–" if value is None else value
+            return f"<div class='pcard'><div class='num'>{shown}</div><div class='lbl'>{escape(label)}</div></div>"
+
+        if count:
+            summary = (
+                f"<p class='range'>Analyzing the latest {count} photo"
+                f"{'s' if count > 1 else ''}"
+                + (f", from <time class='ts' datetime='{data['first']}'>{escape(data['first'])}</time>"
+                   f" to <time class='ts' datetime='{data['last']}'>{escape(data['last'])}</time>."
+                   if data["first"] else ".")
+            )
+        else:
+            summary = "<p class='range'>No photos captured yet — take a photo with the live camera to feed this page.</p>"
+
+        tiles_note = (
+            "Bright and dark tiles count the 16×14 areas that are fully "
+            "clipped (max brightness / fully dark)."
+        )
+        return HTMLResponse(
+            _PAGE
+            + "<h1>Photo analysis</h1>"
+            + summary
+            + "<div class='pcards'>"
+            + stat_card(count, "Photos analyzed")
+            + stat_card(mean.get("avg"), "Mean brightness (0–255)")
+            + stat_card(std.get("avg"), "Contrast — std (0–255)")
+            + stat_card(entropy.get("avg"), "Entropy (0–2)")
+            + stat_card(data["tiles_bright"].get("avg"), "Bright tiles avg (of 224)")
+            + stat_card(data["tiles_dark"].get("avg"), "Dark tiles avg (of 224)")
+            + "</div>"
+            + "<div class='pgrid'>"
+            + "<div class='panel'><h2>Brightness distribution (mean)</h2>"
+            + _svg_histogram(mean["hist"], "0", "255")
+            + (f"<p class='note'>avg {mean['avg']} · p50 {mean['p50']} · p5 {mean['p5']} · p95 {mean['p95']}</p>"
+               if count else "")
+            + "</div>"
+            + "<div class='panel'><h2>Contrast distribution (std)</h2>"
+            + _svg_histogram(std["hist"], "0", "255")
+            + (f"<p class='note'>avg {std['avg']} · p50 {std['p50']} · p95 {std['p95']}</p>"
+               if count else "")
+            + "</div>"
+            + "<div class='panel'><h2>Entropy distribution</h2>"
+            + _svg_histogram(entropy["hist"], "0.0", "2.0")
+            + (f"<p class='note'>avg {entropy['avg']} · p50 {entropy['p50']} (detail richness)</p>"
+               if count else "")
+            + "</div>"
+            + "<div class='panel'><h2>Average brightness by band (top → bottom)</h2>"
+            + _svg_bands(data["bands_avg"])
+            + "<p class='note'>Each band averages two pixel rows of tiles; the profile reveals dark skies or bright floors across shots.</p>"
+            + "</div>"
+            + "<div class='panel'><h2>Pixel value mix</h2>"
+            + _svg_vals_mix(data["vals_avg_pct"])
+            + "<p class='note'>Share of the four Game Boy Camera sensor values across all analyzed photos.</p>"
+            + "</div>"
+            + "<div class='panel'><h2>Most used capture settings</h2>"
+            + _settings_rows(data["palettes"], count, "Palette")
+            + _settings_rows(data["exposure_us"], count, "Exposure (µs)")
+            + _settings_rows(data["sources"], count, "Source")
+            + _settings_rows(data["contrast_levels"], count, "Contrast level")
+            + "<p class='note'>" + tiles_note + "</p>"
+            + "</div>"
+            + "</div>"
+            + "</body></html>"
+        )
 
     @app.get("/admin/installs", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
     def admin_installs():
