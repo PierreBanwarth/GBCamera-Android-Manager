@@ -1689,6 +1689,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 break;
             case READ_PICNREC:
                 if (ensurePicNRecConnection(PendingUsbAction.READ_PICNREC)) {
+                    // The Start/End fields may still hold invalid text: validate
+                    // before parsing, like the button handler does, or garbage
+                    // plus a permission grant crashes inside onReceive.
+                    String rangeError = getPicNRecRangeError();
+                    if (!rangeError.isEmpty()) {
+                        tv.setText(getString(R.string.picnrec_range_invalid) + rangeError);
+                        break;
+                    }
                     new PicNRecCommands.ReadPicNRecAsyncTask(UsbSerialLink.wrap(port), getContext(), tv, parsePicNRecNumber(etPicNRecStart), parsePicNRecNumber(etPicNRecEnd)).bindToLifecycle(UsbSerialFragment.this).execute();
                 }
                 break;
