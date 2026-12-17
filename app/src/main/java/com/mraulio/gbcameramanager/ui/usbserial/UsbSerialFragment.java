@@ -2583,6 +2583,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     // ratio lands on each device model.
                     telemetryPayload.put("phone_exposure_us",
                             simulatedPhoneCamera.appliedExposureUs());
+                    // Which lens took the shot: the assumed ratio differs
+                    // (8.0 back vs 4.0 front), so the server must not mix
+                    // selfie shots into a back-camera ratio estimate.
+                    telemetryPayload.put("lens",
+                            simulatedPhoneCamera.isFrontFacing() ? "front" : "back");
                     // Torch state at capture time: torch-lit shots are much
                     // brighter, which matters when reading the brightness stats.
                     telemetryPayload.put("torch", simulatedPhoneCamera.isTorchActive());
