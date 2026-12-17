@@ -340,6 +340,14 @@ public class RgbUtils {
                     e.printStackTrace();
                 }
             }
+            // Any image that failed to decode above leaves a null entry in
+            // imageBytesHash, which would NPE in the thumb listeners below.
+            for (GbcImage gbcImage : gbcImages) {
+                if (!imageBytesHash.containsKey(gbcImage.getHashCode())) {
+                    Utils.toast(context, context.getString(R.string.gallery_image_save_error));
+                    return;
+                }
+            }
         }
         gridAdapter = new GridAdapterRGB(rgbnBitmaps);
         recyclerView.setAdapter(gridAdapter);
