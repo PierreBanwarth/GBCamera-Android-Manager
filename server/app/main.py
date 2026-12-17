@@ -592,7 +592,14 @@ function setStatus(live, label) {
 }
 function connectStream() {
   const source = new EventSource("/admin/api/stream");
-  source.onopen = () => setStatus(true, "live");
+  source.onopen = () => {
+    setStatus(true, "live");
+    // A redeploy (or any outage) drops the stream: the browser retries on
+    // its own, but events published while offline were missed — re-sync
+    // the counters and chart from the server on every (re)connection.
+    loadSummary();
+    loadHourly();
+  };
   source.onerror = () => setStatus(false, "reconnecting…");
   source.onmessage = (msg) => {
     let data;
