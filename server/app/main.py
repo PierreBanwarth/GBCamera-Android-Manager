@@ -46,18 +46,24 @@ def create_app(config: Config | None = None) -> FastAPI:
 
         async def retention_loop() -> None:
             while True:
-                def prune_once() -> None:
+                # The prune runs in a worker thread, but publish() must stay
+                # on the event loop: asyncio.Queue.put_nowait is not
+                # thread-safe, so a cross-thread call can leave a subscriber
+                # without its wakeup.
+                def prune_once() -> tuple[int, int]:
                     events_pruned = storage.prune_events(config.events_retention_days)
                     reports_pruned = storage.prune_reports(config.report_retention_days)
-                    if events_pruned or reports_pruned:
-                        publish(
-                            {
-                                "type": "pruned",
-                                "events": events_pruned,
-                                "reports": reports_pruned,
-                            }
-                        )
-                await asyncio.to_thread(prune_once)
+                    return events_pruned, reports_pruned
+
+                events_pruned, reports_pruned = await asyncio.to_thread(prune_once)
+                if events_pruned or reports_pruned:
+                    publish(
+                        {
+                            "type": "pruned",
+                            "events": events_pruned,
+                            "reports": reports_pruned,
+                        }
+                    )
                 await asyncio.sleep(24 * 3600)
 
         task = asyncio.create_task(retention_loop())
