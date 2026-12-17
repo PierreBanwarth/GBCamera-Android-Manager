@@ -845,9 +845,13 @@ setInterval(loadSummary, 15000);
         )
 
     @app.get("/admin/events", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
-    def admin_events(name: str | None = None):
-        events = storage.list_events(name=name)
+    def admin_events(name: str | None = None, install: str | None = None):
+        events = storage.list_events(name=name, install_id=install)
         filter_hint = escape(name) if name else ""
+        install_hint = escape(install) if install else ""
+        # Device model per install, from the diagnostic reports — lets you
+        # follow one Discord user's install across its events.
+        models = storage.install_models() if events else {}
         rows = ""
         for event in events:
             # Full payload, pretty-printed on demand: the truncated 200-char
@@ -857,10 +861,15 @@ setInterval(loadSummary, 15000);
                 payload_text = json.dumps(json.loads(event["payload"]), indent=2)
             except (TypeError, json.JSONDecodeError):
                 payload_text = str(event["payload"])
+            short_install = str(event["install_id"])[:8]
+            model = models.get(event["install_id"])
             rows += (
                 "<tr>"
                 f"<td>{_time_cell(event['received_at'])}</td>"
-                f"<td>{escape(str(event['install_id'])[:8])}…</td>"
+                f"<td><a href='/admin/events?install={escape(str(event['install_id']))}' "
+                f"title='{escape(str(event['install_id']))}'>{escape(short_install)}…</a>"
+                + (f"<br><small>{escape(str(model))}</small>" if model else "")
+                + "</td>"
                 f"<td>{escape(str(event['app_version']))}</td>"
                 f"<td>{escape(str(event['event_name']))}</td>"
                 f"<td><details><summary>payload</summary><pre>{escape(payload_text)}</pre></details></td>"
@@ -870,15 +879,22 @@ setInterval(loadSummary, 15000);
             f"<p>Showing the latest {len(events)} events.</p>"
             if events else ""
         )
-        # The ?name= filter works server-side; expose it in the page.
+        # The ?name= and ?install= filters work server-side; expose them.
         filter_form = (
             "<form method='get' action='/admin/events' style='margin:.4rem 0 1rem'>"
-            f"<input type='text' name='name' value='{filter_hint}' placeholder='Filter by event name…' size='22'> "
+            f"<input type='text' name='name' value='{filter_hint}' placeholder='Event name…' size='18'> "
+            f"<input type='text' name='install' value='{install_hint}' placeholder='Install ID…' size='24'> "
             "<button type='submit'>Filter</button> "
             "</form>"
         )
+        active_filters = []
         if filter_hint:
-            filter_form += "<p>Filtered on <code>" + filter_hint + "</code> — <a href='/admin/events'>clear</a></p>"
+            active_filters.append(f"<code>{filter_hint}</code>")
+        if install_hint:
+            active_filters.append(f"<code>{install_hint}</code>")
+        if active_filters:
+            filter_form += ("<p>Filtered on " + " + ".join(active_filters)
+                            + " — <a href='/admin/events'>clear</a></p>")
         return HTMLResponse(
             _PAGE
             + f"<h1>Events{(' — ' + filter_hint) if filter_hint else ''}</h1>"

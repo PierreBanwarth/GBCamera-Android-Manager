@@ -159,6 +159,35 @@ def test_events_roundtrip(client):
     assert "Distinct installs" in dashboard.text
 
 
+def test_events_filter_by_install_shows_model(client):
+    # Install <-> model correlation comes from a diagnostic report.
+    report = sample_report()
+    report["install_id"] = "0123456789abcdef"
+    assert client.post("/api/v1/reports", json=report, headers=auth_headers()).status_code == 201
+
+    for install_id in ("0123456789abcdef", "ffffffffffffffff"):
+        batch = {
+            "install_id": install_id,
+            "app_version": "1.8.1",
+            "events": [{"ts_ms": 1797418747926, "name": "reader_connected", "payload": {}}],
+        }
+        assert client.post("/api/v1/events", json=batch, headers=auth_headers()).status_code == 201
+
+    # No filter: both installs, model shown under the correlated one.
+    page = client.get("/admin/events", auth=("admin", ADMIN_PASSWORD))
+    assert page.status_code == 200
+    assert "samsung SM-A536B" in page.text
+    assert "Install ID" in page.text  # filter input present
+
+    filtered = client.get(
+        "/admin/events", params={"install": "0123456789abcdef"}, auth=("admin", ADMIN_PASSWORD)
+    )
+    assert filtered.status_code == 200
+    assert "samsung SM-A536B" in filtered.text
+    # The other install's events are gone from the filtered view.
+    assert "ffffffff" not in filtered.text
+
+
 def test_events_validation(client):
     response = client.post("/api/v1/events", json={"install_id": "x" * 5}, headers=auth_headers())
     assert response.status_code == 400

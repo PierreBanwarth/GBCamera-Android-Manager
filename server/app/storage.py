@@ -330,15 +330,20 @@ class Storage:
                 buckets[row["hour"]] = row["total"]
         return [{"hour": hour, "total": total} for hour, total in buckets.items()]
 
-    def list_events(self, name: str | None = None, limit: int = 200) -> list:
+    def list_events(self, name: str | None = None, limit: int = 200,
+                    install_id: str | None = None) -> list:
         with self._session() as connection:
+            clauses, params = [], []
             if name:
-                rows = connection.execute(
-                    "SELECT * FROM events WHERE event_name = ? ORDER BY id DESC LIMIT ?",
-                    (name, limit),
-                ).fetchall()
-            else:
-                rows = connection.execute(
-                    "SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,)
-                ).fetchall()
+                clauses.append("event_name = ?")
+                params.append(name)
+            if install_id:
+                clauses.append("install_id = ?")
+                params.append(install_id)
+            where = f"WHERE {' AND '.join(clauses)} " if clauses else ""
+            params.append(limit)
+            rows = connection.execute(
+                f"SELECT * FROM events {where}ORDER BY id DESC LIMIT ?",
+                params,
+            ).fetchall()
             return [dict(row) for row in rows]
