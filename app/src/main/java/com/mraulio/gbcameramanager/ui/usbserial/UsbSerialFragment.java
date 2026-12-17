@@ -4655,16 +4655,31 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             toast.show();
         }
         //I create the new directory if it doesn't exists
-        try (FileOutputStream outputStream = new FileOutputStream(file); OutputStreamWriter outputStreamWriter = new OutputStreamWriter(outputStream);) {
+        final String savedMessage = getString(R.string.saved_to_file);
+        final String errorPrefix = getString(R.string.error_file);
+        new AppTask<Void, Void, String>() {
+            @Override
+            protected String doInBackground(Void... params) {
+                try (FileOutputStream outputStream = new FileOutputStream(file);
+                     OutputStreamWriter outputStreamWriter = new OutputStreamWriter(outputStream)) {
+                    outputStreamWriter.write(texto);
+                    return null;
+                } catch (Exception e) {
+                    return e.toString();
+                }
+            }
 
-            outputStreamWriter.write(texto);
-            Toast toast = Toast.makeText(getContext(), getString(R.string.saved_to_file), Toast.LENGTH_SHORT);
-            toast.show();
-
-        } catch (Exception e) {
-            Toast toast = Toast.makeText(getContext(), getString(R.string.error_file) + e.toString(), Toast.LENGTH_SHORT);
-            toast.show();
-        }
+            @Override
+            protected void onPostExecute(String error) {
+                if (error == null) {
+                    Toast toast = Toast.makeText(getContext(), savedMessage, Toast.LENGTH_SHORT);
+                    toast.show();
+                } else {
+                    Toast toast = Toast.makeText(getContext(), errorPrefix + error, Toast.LENGTH_SHORT);
+                    toast.show();
+                }
+            }
+        }.bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     private UsbConnectionState detectUsbConnectionState() {
