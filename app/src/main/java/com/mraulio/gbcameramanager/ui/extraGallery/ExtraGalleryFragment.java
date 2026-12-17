@@ -53,8 +53,11 @@ import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryUtils;
 import com.mraulio.gbcameramanager.ui.gallery.RgbUtils;
+import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
+
+import android.util.Log;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -107,6 +110,7 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
     public static LinkedHashSet<Integer> selectedFilesIndex = new LinkedHashSet<>();
     private int page = 0, lastPage, globalImageIndex;
     private int itemsPage = imagesPage;
+    private boolean rgbComposeInProgress = false;
     ImageAdapter imageAdapter;
 
     @Override
@@ -546,25 +550,52 @@ public class ExtraGalleryFragment extends Fragment implements RgbUtils.OnRgbSave
     }
 
     private void launchRgbComposition(String mode) {
-        List<Bitmap> bitmapList = new ArrayList<>();
-        for (int index : selectedFilesIndex) {
-            Bitmap bitmap = getBitmapFromFile(fileList.get(index));
-            if (bitmap != null) {
-                bitmapList.add(bitmap);
+        if (rgbComposeInProgress) return;  // A compose is already loading.
+        rgbComposeInProgress = true;
+        final List<Integer> indexes = new ArrayList<>(selectedFilesIndex);
+        final String sizesError = getString(R.string.sizes_exception);
+        new AppTask<Void, Void, List<Bitmap>>() {
+            @Override
+            protected List<Bitmap> doInBackground(Void... params) {
+                // Full-resolution decodes of a large selection belong off the UI thread.
+                List<Bitmap> bitmapList = new ArrayList<>();
+                for (int index : indexes) {
+                    Bitmap bitmap = getBitmapFromFile(fileList.get(index));
+                    if (bitmap != null) {
+                        bitmapList.add(bitmap);
+                    }
+                }
+                return bitmapList;
             }
-        }
 
-        if (!RgbUtils.hasMatchingDimensions(bitmapList)) {
-            Utils.toast(getContext(), getString(R.string.sizes_exception));
-            return;
-        }
+            @Override
+            protected void onPostExecute(List<Bitmap> bitmapList) {
+                rgbComposeInProgress = false;
+                if (!isAdded() || bitmapList == null) return;
+                if (!RgbUtils.hasMatchingDimensions(bitmapList)) {
+                    Utils.toast(getContext(), sizesError);
+                    return;
+                }
 
-        if (RgbUtils.MODE_RGB.equals(mode) && RgbUtils.shouldUseLegacyRgbDialog(bitmapList.size())) {
-            RgbUtils rgbUtils = new RgbUtils(getContext(), bitmapList, true, null);
-            rgbUtils.showRgbDialog(this);
-        } else {
-            RgbUtils.showBatchComposeDialog(getContext(), bitmapList, true, mode, this);
-        }
+                if (RgbUtils.MODE_RGB.equals(mode) && RgbUtils.shouldUseLegacyRgbDialog(bitmapList.size())) {
+                    RgbUtils rgbUtils = new RgbUtils(getContext(), bitmapList, true, null);
+                    rgbUtils.showRgbDialog(ExtraGalleryFragment.this);
+                } else {
+                    RgbUtils.showBatchComposeDialog(getContext(), bitmapList, true, mode, ExtraGalleryFragment.this);
+                }
+            }
+
+            @Override
+            protected void onCancelled(List<Bitmap> bitmapList) {
+                rgbComposeInProgress = false;
+            }
+
+            @Override
+            protected void onError(Throwable throwable) {
+                rgbComposeInProgress = false;
+                Log.e("ExtraGallery", "RGB composition load failed", throwable);
+            }
+        }.bindToLifecycle(this).execute();
     }
 
     @Override
