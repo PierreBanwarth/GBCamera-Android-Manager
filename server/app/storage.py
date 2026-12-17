@@ -53,7 +53,7 @@ class Storage:
             connection.close()
 
     def _init_db(self) -> None:
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             connection.executescript(
                 """
                 CREATE TABLE IF NOT EXISTS reports (
@@ -87,7 +87,10 @@ class Storage:
         received_at = _utc_now_iso()
         file_name = f"{received_at.replace(':', '').replace('-', '')}_{uuid.uuid4().hex[:8]}.json"
         file_path = os.path.join(self.reports_dir, file_name)
-        serialized = json.dumps(report, ensure_ascii=False, indent=2)
+        # ensure_ascii keeps the stored file pure ASCII: a report carrying a
+        # lone surrogate (json.loads accepts them) would otherwise raise
+        # UnicodeEncodeError mid-write, leaving an orphan file and a 500.
+        serialized = json.dumps(report, ensure_ascii=True, indent=2)
         with open(file_path, "w", encoding="utf-8") as handle:
             handle.write(serialized)
         digest = hashlib.sha256(serialized.encode("utf-8")).hexdigest()
@@ -97,7 +100,7 @@ class Storage:
         cartridge = report.get("cartridge") or {}
         application = report.get("application") or {}
 
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             cursor = connection.execute(
                 """
                 INSERT INTO reports (
@@ -134,7 +137,7 @@ class Storage:
             )
             for event in events
         ]
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             connection.executemany(
                 "INSERT INTO events (received_at, install_id, app_version, event_ts_ms, event_name, payload)"
                 " VALUES (?, ?, ?, ?, ?, ?)",
@@ -229,7 +232,7 @@ class Storage:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             cursor = connection.execute("DELETE FROM events WHERE received_at < ?", (cutoff,))
             return cursor.rowcount
 
@@ -240,7 +243,7 @@ class Storage:
         cutoff = (datetime.now(timezone.utc) - timedelta(days=retention_days)).strftime(
             "%Y-%m-%dT%H:%M:%SZ"
         )
-        with self._lock, self._connect() as connection:
+        with self._lock, self._session() as connection:
             rows = connection.execute(
                 "SELECT id, file_name FROM reports WHERE received_at < ?", (cutoff,)
             ).fetchall()
