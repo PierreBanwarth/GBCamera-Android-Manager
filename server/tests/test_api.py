@@ -673,6 +673,8 @@ def test_photo_stats_api(client):
     assert data["exposure_us"] == {"200000": 3}
     assert data["phone_exposure_us"] == {"25000": 3}
     assert data["torch"] == {"off": 3}
+    # 200000 µs GB exposure / 25000 µs integrated = ratio 8.0 per photo.
+    assert data["sensor_ratios"] == {"0123456789abcdef": [8.0, 8.0, 8.0]}
 
 
 def test_photo_stats_api_empty(client):
@@ -705,3 +707,30 @@ def test_photo_analysis_page(client):
     assert "glmo" in page.text
     # The nav offers the page everywhere.
     assert '<a href="/admin/photos">Photos</a>' in page.text
+    # Two photos is below the 5-photo threshold: no ratio estimate panel.
+    assert "Sensor ratio estimates" not in page.text
+
+
+def test_sensor_ratio_panel_needs_model_and_five_photos(client):
+    # The install -> model correlation comes from diagnostic reports.
+    report = sample_report()
+    report["install_id"] = "0123456789abcdef"  # same install as the events below
+    response = client.post("/api/v1/reports", json=report, headers=auth_headers())
+    assert response.status_code == 201
+    post_photo_events(client, [sample_photo_payload(mean=100, std=40) for _ in range(5)])
+
+    data = client.get("/admin/api/photos", auth=("admin", ADMIN_PASSWORD)).json()
+    assert data["sensor_ratios"] == {"0123456789abcdef": [8.0] * 5}
+
+    page = client.get("/admin/photos", auth=("admin", ADMIN_PASSWORD))
+    assert page.status_code == 200
+    assert "Sensor ratio estimates" in page.text
+    assert "samsung SM-A536B" in page.text  # model from the report
+    assert "Median ratio" in page.text
+
+
+def test_sensor_ratio_panel_hidden_below_threshold(client):
+    post_photo_events(client, [sample_photo_payload(mean=100, std=40) for _ in range(4)])
+    page = client.get("/admin/photos", auth=("admin", ADMIN_PASSWORD))
+    assert page.status_code == 200
+    assert "Sensor ratio estimates" not in page.text

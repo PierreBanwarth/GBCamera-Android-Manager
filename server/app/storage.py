@@ -164,6 +164,20 @@ class Storage:
             ).fetchall()
             return [dict(row) for row in rows]
 
+    def install_models(self) -> dict:
+        """Latest known device model per telemetry install ID. Diagnostic
+        reports carry both fields (since the app embeds its install ID),
+        which is the only install <-> model correlation available."""
+        with self._session() as connection:
+            rows = connection.execute(
+                "SELECT install_id, android_model FROM reports "
+                "WHERE install_id IS NOT NULL ORDER BY id"
+            ).fetchall()
+        models: dict[str, str | None] = {}
+        for row in rows:  # ordered by id: the last row wins (latest report)
+            models[row["install_id"]] = row["android_model"]
+        return models
+
     def get_report_file(self, report_id: int):
         with self._session() as connection:
             row = connection.execute(

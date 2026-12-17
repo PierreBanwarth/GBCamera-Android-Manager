@@ -973,6 +973,7 @@ setInterval(loadSummary, 15000);
         bands_sums, vals_sums = [], []
         sources, modes, palettes, contrasts, gains, exposures = {}, {}, {}, {}, {}, {}
         phone_exposures, torch_states = {}, {}
+        sensor_ratios: dict[str, list] = {}
         timestamps = []
         without_image = 0
         image_reasons = {}
@@ -1027,6 +1028,16 @@ setInterval(loadSummary, 15000);
             if payload.get("phone_exposure_us") is not None:
                 phone_exposures[str(payload["phone_exposure_us"])] = \
                     phone_exposures.get(str(payload["phone_exposure_us"]), 0) + 1
+            # Sensor sensitivity ratio the phone ended up applying:
+            # GB exposure requested / phone exposure actually integrated.
+            # phone_exposure_us == 0 means the auto-exposure fallback was
+            # in place, so no ratio can be derived from that shot.
+            exposure = payload.get("exposure_us")
+            phone_exposure = payload.get("phone_exposure_us")
+            if exposure and phone_exposure and event.get("install_id"):
+                sensor_ratios.setdefault(event["install_id"], []).append(
+                    round(exposure / phone_exposure, 3)
+                )
             if payload.get("torch") is not None:
                 torch_states["on" if payload["torch"] else "off"] = \
                     torch_states.get("on" if payload["torch"] else "off", 0) + 1
@@ -1061,6 +1072,7 @@ setInterval(loadSummary, 15000);
             "exposure_us": exposures,
             "phone_exposure_us": phone_exposures,
             "torch": torch_states,
+            "sensor_ratios": sensor_ratios,
             "mean": stats(means, 16, 0, 255),
             "std": stats(stds, 16, 0, 255),
             "entropy": stats(entropies, 10, 0, 2),
@@ -1165,6 +1177,54 @@ setInterval(loadSummary, 15000);
             rows.append(f"<tr><td><code>{escape(str(key))}</code></td><td>{bar}</td></tr>")
         return "<table class='settings'>" + "".join(rows) + "</table>"
 
+    def _sensor_ratio_panel(data: dict) -> str:
+        """Per-device-model sensor sensitivity ratio estimates, correlating
+        photo events (install_id + exposures) with diagnostic reports
+        (install_id + android_model). Shown once a model has enough photos
+        for the estimate to mean something."""
+        ratios_by_install = data.get("sensor_ratios") or {}
+        if not ratios_by_install:
+            return ""
+        models = storage.install_models()
+        by_model: dict[str, list] = {}
+        installs_by_model: dict[str, set] = {}
+        for install_id, ratios in ratios_by_install.items():
+            model = models.get(install_id) or "Unknown device"
+            by_model.setdefault(model, []).extend(ratios)
+            installs_by_model.setdefault(model, set()).add(install_id)
+        rows = []
+        for model, ratios in sorted(by_model.items()):
+            if len(ratios) < 5:
+                continue
+            ordered = sorted(ratios)
+            median = ordered[len(ordered) // 2] if len(ordered) % 2 else \
+                round((ordered[len(ordered) // 2 - 1] + ordered[len(ordered) // 2]) / 2, 2)
+            rows.append(
+                "<tr>"
+                f"<td>{escape(str(model))}</td>"
+                f"<td>{len(installs_by_model[model])}</td>"
+                f"<td>{len(ratios)}</td>"
+                f"<td><b>{median}</b></td>"
+                f"<td>{round(sum(ratios) / len(ratios), 2)}</td>"
+                f"<td>{ordered[0]} – {ordered[-1]}</td>"
+                "</tr>"
+            )
+        if not rows:
+            return ""
+        return (
+            "<div class='panel'><h2>Sensor ratio estimates</h2>"
+            "<table><tr><th>Device model</th><th>Installs</th><th>Photos</th>"
+            "<th>Median ratio</th><th>Average</th><th>Range</th></tr>"
+            + "".join(rows) + "</table>"
+            "<p class='note'>Ratio = Game Boy exposure requested ÷ phone "
+            "exposure actually integrated, per photo. The app assumes 8.0 "
+            "(rear camera) or 4.0 (selfie); a median below the assumed "
+            "value means the phone clamped its exposure ceiling and the "
+            "shot ran darker than the Game Boy setting. Shots on the "
+            "auto-exposure fallback (phone exposure 0) are excluded.</p>"
+            "</div>"
+        )
+
     @app.get("/admin/photos", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
     def admin_photos():
         data = _photo_stats(500)
@@ -1213,6 +1273,7 @@ setInterval(loadSummary, 15000);
             + stat_card(data["tiles_dark"].get("avg"), "Dark tiles avg (of 224)")
             + "</div>"
             + without_note
+            + _sensor_ratio_panel(data)
             + "<div class='pgrid'>"
             + "<div class='panel'><h2>Brightness distribution (mean)</h2>"
             + _svg_histogram(mean["hist"], "0", "255")
