@@ -136,7 +136,10 @@ class Storage:
                 app_version,
                 event.get("ts_ms") or int(time.time() * 1000),
                 event.get("name"),
-                json.dumps(event.get("payload") or {}, ensure_ascii=False),
+                # ensure_ascii keeps the bound value pure ASCII: a lone
+                # surrogate (json.loads accepts them) would raise
+                # UnicodeEncodeError at the SQLite bind and roll the batch back.
+                json.dumps(event.get("payload") or {}, ensure_ascii=True),
             )
             for event in events
         ]

@@ -140,6 +140,21 @@ def test_events_validation(client):
     response = client.post("/api/v1/events", json=batch, headers=auth_headers())
     assert response.status_code == 400
 
+    # Lone surrogates in raw-bound strings must be rejected, not 500. The body
+    # is pre-serialized (ensure_ascii) because the test client cannot encode a
+    # raw surrogate itself.
+    surrogate_id = {"install_id": "01234567\ud800", "app_version": "1.8.1",
+                     "events": [{"name": "ok"}]}
+    response = client.post("/api/v1/events", data=json.dumps(surrogate_id),
+                           headers=auth_headers())
+    assert response.status_code == 400
+
+    # In payloads they are stored as ASCII escapes instead of crashing the bind.
+    batch["events"] = [{"name": "ok", "payload": {"x": "\ud800"}}]
+    response = client.post("/api/v1/events", data=json.dumps(batch),
+                           headers=auth_headers())
+    assert response.status_code == 201
+
 
 def test_export_events(client):
     batch = {

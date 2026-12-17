@@ -228,6 +228,13 @@ def create_app(config: Config | None = None) -> FastAPI:
         app_version = batch.get("app_version")
         if not isinstance(app_version, str) or len(app_version) > 32:
             raise HTTPException(status_code=400, detail="Missing or invalid app_version.")
+        # Strings bound raw to SQLite must be encodable: a lone surrogate
+        # (json.loads accepts it) raises UnicodeEncodeError at the bind.
+        for field_value, field_name in ((install_id, "install_id"), (app_version, "app_version")):
+            try:
+                field_value.encode("utf-8")
+            except UnicodeEncodeError:
+                raise HTTPException(status_code=400, detail=f"Invalid {field_name}.")
         events = batch.get("events")
         if not isinstance(events, list) or not 1 <= len(events) <= config.max_events_per_batch:
             raise HTTPException(
@@ -240,6 +247,10 @@ def create_app(config: Config | None = None) -> FastAPI:
             name = event.get("name")
             if not isinstance(name, str) or not 1 <= len(name) <= config.max_event_name_length:
                 raise HTTPException(status_code=400, detail="Each event needs a name.")
+            try:
+                name.encode("utf-8")
+            except UnicodeEncodeError:
+                raise HTTPException(status_code=400, detail="Invalid event name.")
             ts_ms = event.get("ts_ms")
             if ts_ms is not None and not isinstance(ts_ms, int):
                 # A non-int (dict, list, str) would reach the SQLite bind and 500.
