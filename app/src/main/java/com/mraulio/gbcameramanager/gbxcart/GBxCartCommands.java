@@ -1434,11 +1434,17 @@ public class GBxCartCommands {
                 }
             }
         } finally {
-            if (!setFwVariable("ADDRESS", 0, port, context)) {
-                diagnostic(Log.WARN, "Camera", "Could not reset camera SRAM address after write", null);
-            }
-            if (!setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)) {
-                diagnostic(Log.WARN, "Camera", "Could not reset camera SRAM write mode", null);
+            // When the reader link died mid-write, both resets below would only
+            // repeat the identification error already reported by the failure
+            // path; no return statement here — it would swallow the in-flight
+            // exception — so the resets are skipped via the flag instead.
+            if (deviceSessionForPort(port) != null) {
+                if (!setFwVariable("ADDRESS", 0, port, context)) {
+                    diagnostic(Log.WARN, "Camera", "Could not reset camera SRAM address after write", null);
+                }
+                if (!setFwVariable("DMG_WRITE_CS_PULSE", 0, port, context)) {
+                    diagnostic(Log.WARN, "Camera", "Could not reset camera SRAM write mode", null);
+                }
             }
         }
     }
@@ -1526,8 +1532,12 @@ public class GBxCartCommands {
                 diagnostic(Log.WARN, "Camera", "SRAM read failed on attempt " + attempt
                         + "; retrying the complete window from its start", error);
             } finally {
-                if (!setFwVariable("DMG_READ_CS_PULSE", 0, port, context)) {
-                    diagnostic(Log.WARN, "Camera", "Could not reset camera SRAM read mode", null);
+                // Same dead-link guard as the write window: skipping the reset
+                // here must not swallow the in-flight exception either.
+                if (deviceSessionForPort(port) != null) {
+                    if (!setFwVariable("DMG_READ_CS_PULSE", 0, port, context)) {
+                        diagnostic(Log.WARN, "Camera", "Could not reset camera SRAM read mode", null);
+                    }
                 }
             }
         }
