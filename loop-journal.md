@@ -173,3 +173,18 @@ Début : 17/12/2026, après la 1.9.1 (versionCode 41).
 
 Backlog vide. Aucune itération échouée. Tout est vert : builds app,
 36 tests serveur, service en ligne (healthz ok, admin 401 attendu).
+
+### Itération 11 — Relance du prompt boucle #2 : passe de contrôle (aucun écart)
+- Constat : le prompt de la boucle #2 a été reposte ; le backlog était déjà
+  traité (itérations 1-10). Passe de contrôle complète plutôt qu'un rejeu.
+- Vérifications : dépôt propre et poussé (1791baa) ; aucun drift de
+  déploiement (md5 identiques local / CT 200 pour main.py et storage.py) ;
+  service actif, healthz ok ; DB migrée (colonne install_id présente).
+- Données réelles : 17 photos, toutes de l'install f8839706 (Fairphone FP4,
+  actif ce soir en v1.9.0) ; les événements v1.9.0 n'émettent pas encore
+  phone_exposure_us/torch (champs 1.9.1+) et l'unique rapport existant
+  précède A1 — les panneaux ratio et la corrélation install↔modèle
+  s'alimenteront dès la première utilisation de la 1.9.1.
+- Décision : backlog vide au sens de la règle d'arrêt, aucune correction
+  nécessaire. Boucle close après vérification.
+- Temps : ~10 min.
