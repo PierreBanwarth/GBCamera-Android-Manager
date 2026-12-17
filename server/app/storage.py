@@ -35,6 +35,9 @@ class Storage:
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self.db_path, timeout=30)
         connection.row_factory = sqlite3.Row
+        # WAL keeps the many admin reads (dashboard polling, SSE) from
+        # blocking on ingestion writes and vice versa.
+        connection.execute("PRAGMA journal_mode=WAL")
         return connection
 
     @contextmanager
