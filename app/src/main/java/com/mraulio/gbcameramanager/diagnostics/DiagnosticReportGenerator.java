@@ -7,9 +7,12 @@ import android.hardware.usb.UsbManager;
 import android.os.Build;
 
 import com.mraulio.gbcameramanager.BuildConfig;
+import com.mraulio.gbcameramanager.utils.Utils;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
+import java.io.FileReader;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
@@ -77,6 +80,7 @@ public final class DiagnosticReportGenerator {
         report.connection.camera_stage = snapshot.cameraStage;
         report.application_logs = snapshot.logs;
         report.relevant_exceptions = snapshot.exceptions;
+        report.crash_history = readCrashHistory();
         report.camera_frames = new ArrayList<>(snapshot.cameraFrames.size());
         for (DiagnosticSession.CameraFrameSnapshot frame : snapshot.cameraFrames) {
             DiagnosticReport.CameraFrame reportFrame = new DiagnosticReport.CameraFrame();
@@ -126,6 +130,32 @@ public final class DiagnosticReportGenerator {
             throw e;
         }
         return new GeneratedReport(report, reportFile, json);
+    }
+
+    /**
+     * Tail of the persistent crash log written by UncaughtExceptionHandler.
+     * Unlike the in-memory exception ring, it survives app restarts, so a
+     * report sent after a crash still shows the crash that came before.
+     */
+    private static List<String> readCrashHistory() {
+        File crashLog = new File(Utils.MAIN_FOLDER, "error_log.txt");
+        if (!crashLog.isFile()) return null;
+        List<String> lines = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(new FileReader(crashLog))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                lines.add(line);
+                if (lines.size() > 400) lines.remove(0);
+            }
+        } catch (IOException error) {
+            return null;
+        }
+        int from = Math.max(0, lines.size() - 40);
+        List<String> tail = new ArrayList<>();
+        for (String line : lines.subList(from, lines.size())) {
+            if (!line.trim().isEmpty()) tail.add(DiagnosticSession.sanitize(line));
+        }
+        return tail.isEmpty() ? null : tail;
     }
 
     private static List<DiagnosticReport.UsbDeviceInfo> connectedUsbDevices(Context context) {

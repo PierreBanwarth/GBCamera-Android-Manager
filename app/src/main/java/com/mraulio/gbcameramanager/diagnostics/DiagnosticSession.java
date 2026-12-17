@@ -169,7 +169,8 @@ public final class DiagnosticSession {
         while (target.size() > maxEntries) target.removeFirst();
     }
 
-    private static String sanitize(String value) {
+    /** Sanitizes log text: strips newlines and secrets before it enters a report. */
+    public static String sanitize(String value) {
         String sanitized = value == null ? "" : value.replace('\r', ' ').replace('\n', ' ');
         sanitized = sanitized.replaceAll("(?i)(password|token|api[_-]?key)\\s*[:=]\\s*[^\\s,;]+", "$1=<redacted>");
         sanitized = sanitized.replaceAll("(?i)[A-Z]:\\\\[^\\s]+", "<local-path>");

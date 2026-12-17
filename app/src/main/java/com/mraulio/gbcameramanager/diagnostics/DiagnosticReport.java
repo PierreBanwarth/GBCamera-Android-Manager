@@ -16,6 +16,8 @@ public final class DiagnosticReport {
     public Connection connection;
     public List<String> application_logs;
     public List<String> relevant_exceptions;
+    /** Crash entries from the persistent error_log.txt, kept across app restarts. */
+    public List<String> crash_history;
     public List<CameraFrame> camera_frames;
 
     public static final class Application {
