@@ -68,10 +68,6 @@ an event stream to a model; before that the report model is the only clue.
     needs app 1.9.1+ photos plus one diagnostic report from the same
     install to correlate the model.
 
-- **Samsung Galaxy A17** (Maxime Genieux, first seen 2026-12-18):
-  - New user, known by name; no diagnostic report or event stream
-    correlated yet, so no functional observation to record.
-
 Pending for every model: ratio estimate (needs 5 photos per lens on
 1.9.1+), sensor exposure bounds (the `camera_capabilities` report section,
 app 1.9.1+), and a crash-free signal from `crash_history`.
