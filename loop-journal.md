@@ -416,3 +416,14 @@ Action restante (publication, décision de Pierre) :
 La CI produit l'APK signé et la GitHub Release ; ensuite poster sur
 Discord. Les boucles suivantes n'ont plus de backlog dérivé utile avant
 l'arrivée des premières données 1.9.2 (ratios, plages capteur, lens).
+
+## Publication v1.9.2 (après feu vert de Pierre)
+
+- Tag annoté v1.9.2 poussé (ff780c7) ; run CI "Android APK Release" :
+  completed/success ; GitHub Release "GBCamera Manager v1.9.2" publiée
+  avec l'APK signé (14,4 Mo), lien vérifié en téléchargement (200,
+  14373098 octets).
+- APK : https://github.com/PierreBanwarth/GBCamera-Android-Manager/releases/download/v1.9.2/GBCamera.Manager.v1.9.2.apk
+- La release signée (clé release via secrets CI, pas debug) — diffusable
+  sur Discord. Prochaine matière de boucle : les premières données 1.9.2
+  (lens, phone_exposure_us, camera_capabilities, install_id).
