@@ -282,6 +282,10 @@
     <string name="live_camera_stopped">GBxCart-Live-Kamera gestoppt</string>
     <string name="live_camera_profiles">Fotoprofile</string>
     <string name="live_camera_profiles_summary">Belichtung %1$s · Verstärkung %2$s · %3$d mV · Kontrast %4$d · Dither %5$d</string>
+    <string name="live_camera_self_timer_off_label">Aus</string>
+    <string name="live_camera_self_timer_seconds_label">%1$d s</string>
+    <string name="live_camera_self_timer_off">Selbstauslöser aus</string>
+    <string name="live_camera_self_timer_set">Selbstauslöser: %1$d s</string>
     <string name="live_camera_profile_applied">%1$s angewendet</string>
     <string name="live_camera_save_profile">Als Profil speichern</string>
     <string name="live_camera_save_profile_title">Profilname</string>

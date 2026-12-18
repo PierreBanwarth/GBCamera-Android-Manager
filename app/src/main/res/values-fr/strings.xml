@@ -172,6 +172,10 @@
     <string name="live_camera_palette_error">Cette palette n’est pas valide.</string>
     <string name="live_camera_profiles">Profils photo</string>
     <string name="live_camera_profiles_summary">Exposition %1$s · Gain %2$s · %3$d mV · Contraste %4$d · Tramage %5$d</string>
+    <string name="live_camera_self_timer_off_label">Off</string>
+    <string name="live_camera_self_timer_seconds_label">%1$d s</string>
+    <string name="live_camera_self_timer_off">Retardateur désactivé</string>
+    <string name="live_camera_self_timer_set">Retardateur : %1$d s</string>
     <string name="live_camera_profile_applied">%1$s appliqué</string>
     <string name="live_camera_save_profile">Enregistrer comme profil</string>
     <string name="live_camera_save_profile_title">Nom du profil</string>

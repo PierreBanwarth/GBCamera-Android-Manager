@@ -50,6 +50,23 @@ final class LiveCameraPreferences {
         return preferences;
     }
 
+    /**
+     * Persisted self-timer duration in seconds for the live camera shutter,
+     * {@link SelfTimerState#OFF} when the self-timer is disabled. A stored
+     * value that is neither OFF nor a supported duration falls back to OFF.
+     */
+    int loadSelfTimerSeconds() {
+        int seconds = preferences.getInt("self_timer_seconds", SelfTimerState.OFF);
+        if (seconds != SelfTimerState.OFF && !SelfTimerState.isSupportedDuration(seconds)) {
+            return SelfTimerState.OFF;
+        }
+        return seconds;
+    }
+
+    void saveSelfTimerSeconds(int seconds) {
+        preferences.edit().putInt("self_timer_seconds", seconds).apply();
+    }
+
     LiveEffect loadEffect() {
         String mode = preferences.getString("effect", LiveEffect.Mode.NONE.name());
         LiveEffect.Mode value = LiveEffect.Mode.FADE.name().equals(mode) ? LiveEffect.Mode.FADE

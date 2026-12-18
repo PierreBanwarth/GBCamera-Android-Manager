@@ -62,6 +62,10 @@
     <string name="live_camera_palette_error">This palette is invalid.</string>
     <string name="live_camera_profiles">Photo profiles</string>
     <string name="live_camera_profiles_summary">Exposure %1$s · Gain %2$s · %3$d mV · Contrast %4$d · Dither %5$d</string>
+    <string name="live_camera_self_timer_off_label">Off</string>
+    <string name="live_camera_self_timer_seconds_label">%1$d s</string>
+    <string name="live_camera_self_timer_off">Self-timer off</string>
+    <string name="live_camera_self_timer_set">Self-timer: %1$d s</string>
     <string name="live_camera_profile_applied">%1$s applied</string>
     <string name="live_camera_save_profile">Save as profile</string>
     <string name="live_camera_save_profile_title">Profile name</string>

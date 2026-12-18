@@ -196,6 +196,36 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private boolean panoramaStartPending;
     private long panoramaCalibrationUnlockAtMs;
     private OrientationTracker.Reading latestPanoramaReading;
+    // --- Self-timer (delayed shutter, 3 s / 10 s) ---------------------------
+    /** Pure countdown state machine; time is driven by selfTimerTick below. */
+    private final SelfTimerState selfTimer = new SelfTimerState();
+    /** elapsedRealtime() stamp of the arm() call of the running countdown. */
+    private long selfTimerArmedAtMs;
+    /** True while the countdown expiry runs the capture itself, so
+     * captureGbxCartLiveCameraPhoto() skips the arm step and fires directly. */
+    private boolean selfTimerFiring;
+    /** Quick-row button cycling the duration OFF -> 3 s -> 10 s. */
+    private Button btnLiveCameraSelfTimer;
+    /** Big centered countdown over the preview while a capture waits. */
+    private TextView liveSelfTimerCountdown;
+    /** 1 s countdown step; elapsed time is measured with elapsedRealtime()
+     * from the arm() call, so a late tick never shortens the countdown. */
+    private final Runnable selfTimerTick = new Runnable() {
+        @Override
+        public void run() {
+            long elapsedMs = android.os.SystemClock.elapsedRealtime() - selfTimerArmedAtMs;
+            if (selfTimer.tick(elapsedMs) == SelfTimerState.State.RUNNING) {
+                long remainingMs = selfTimer.getRemainingMs(elapsedMs);
+                if (liveSelfTimerCountdown != null) {
+                    liveSelfTimerCountdown.setText(String.valueOf(
+                            (int) Math.ceil(remainingMs / 1000.0)));
+                }
+                mainHandler.postDelayed(this, 1000L);
+            } else {
+                fireSelfTimerCapture();
+            }
+        }
+    };
     private View usbConnectionDot;
     private boolean hasSavedNavigationBarAppearance;
     private int originalNavigationBarColor;
@@ -1033,6 +1063,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         });
         view.findViewById(R.id.btnGbxCartLivePalette).setOnClickListener(v -> showLivePalettePicker());
         view.findViewById(R.id.btnLiveCameraProfiles).setOnClickListener(v -> showLiveCameraProfilePicker());
+        // Self-timer quick control: cycles OFF -> 3 s -> 10 s and persists.
+        btnLiveCameraSelfTimer = view.findViewById(R.id.btnLiveCameraSelfTimer);
+        liveSelfTimerCountdown = view.findViewById(R.id.liveSelfTimerCountdown);
+        btnLiveCameraSelfTimer.setOnClickListener(v -> cycleSelfTimerDuration());
+        updateSelfTimerButton();
         view.findViewById(R.id.btnGbxCartLiveFlash).setOnClickListener(v -> {
             if (simulatedPhoneCamera != null) {
                 // Simulated mode holds the camera open, so setTorchMode cannot be
@@ -1740,6 +1775,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             usbIoManager.stop();
         }
         GBxCartCommands.setDiagnosticListener(null);
+        // The views are gone: drop the pending self-timer countdown and its
+        // overlay references so a late tick can never touch a dead view.
+        mainHandler.removeCallbacks(selfTimerTick);
+        selfTimer.cancel();
+        btnLiveCameraSelfTimer = null;
+        liveSelfTimerCountdown = null;
         tvPanoramaStatus = null;
         tvPanoramaFrameCount = null;
         layoutPanoramaSession = null;
@@ -2634,7 +2675,106 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         updatePanoramaControls();
     }
 
+    /**
+     * Self-timer flow: a supported duration selected in the quick row arms the
+     * pure {@link SelfTimerState} machine and defers the capture behind a 1 s
+     * countdown driven by {@code mainHandler.postDelayed}. Elapsed time is
+     * measured with elapsedRealtime() from the arm() call, never from the tick
+     * cadence, so a delayed tick cannot shorten the countdown. When the machine
+     * reaches EXPIRED, {@link #fireSelfTimerCapture()} runs the existing
+     * capture path unchanged; the state is then left EXPIRED (re-armable by
+     * design), so the next shutter tap starts a fresh countdown directly.
+     * Stops, mode changes and view teardown cancel through
+     * {@link #cancelSelfTimer()}.
+     *
+     * @return true when a countdown was armed and the capture must wait.
+     */
+    private boolean startSelfTimerCountdownIfNeeded() {
+        int duration = livePreferences.loadSelfTimerSeconds();
+        if (duration == SelfTimerState.OFF) return false;
+        if (selfTimer.getState() == SelfTimerState.State.RUNNING) return false;
+        selfTimer.arm(duration);
+        selfTimerArmedAtMs = android.os.SystemClock.elapsedRealtime();
+        if (liveSelfTimerCountdown != null) {
+            liveSelfTimerCountdown.setText(String.valueOf(duration));
+            liveSelfTimerCountdown.setVisibility(View.VISIBLE);
+        }
+        updateCaptureButton();
+        mainHandler.postDelayed(selfTimerTick, 1000L);
+        return true;
+    }
+
+    /** Countdown expiry: telemetry, then the existing capture path as-is. */
+    private void fireSelfTimerCapture() {
+        int duration = selfTimer.getDurationSeconds();
+        if (liveSelfTimerCountdown != null) {
+            liveSelfTimerCountdown.setVisibility(View.GONE);
+        }
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("duration_seconds", duration);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("self_timer_used", telemetryPayload);
+        // EXPIRED is re-armable by design: this flag lets this one capture
+        // pass the arm step of captureGbxCartLiveCameraPhoto() untouched.
+        selfTimerFiring = true;
+        try {
+            captureGbxCartLiveCameraPhoto();
+        } finally {
+            selfTimerFiring = false;
+            updateCaptureButton();
+        }
+    }
+
+    /** Cancels any pending self-timer countdown; no-op when already idle. */
+    private void cancelSelfTimer() {
+        mainHandler.removeCallbacks(selfTimerTick);
+        selfTimer.cancel();
+        if (liveSelfTimerCountdown != null) {
+            liveSelfTimerCountdown.setVisibility(View.GONE);
+        }
+        updateCaptureButton();
+    }
+
+    /** Quick-row button: OFF -> 3 s -> 10 s -> OFF, persisted immediately. */
+    private void cycleSelfTimerDuration() {
+        // Changing the duration cancels a pending countdown: the next shutter
+        // tap re-arms with the new duration.
+        cancelSelfTimer();
+        int current = livePreferences.loadSelfTimerSeconds();
+        int next;
+        if (current == SelfTimerState.OFF) {
+            next = SelfTimerState.DURATIONS[0];
+        } else if (current == SelfTimerState.DURATIONS[0]) {
+            next = SelfTimerState.DURATIONS[1];
+        } else {
+            next = SelfTimerState.OFF;
+        }
+        livePreferences.saveSelfTimerSeconds(next);
+        updateSelfTimerButton();
+    }
+
+    /** Reflects the persisted duration on the quick-row button. */
+    private void updateSelfTimerButton() {
+        if (btnLiveCameraSelfTimer == null) return;
+        int duration = livePreferences.loadSelfTimerSeconds();
+        btnLiveCameraSelfTimer.setText(duration == SelfTimerState.OFF
+                ? getString(R.string.live_camera_self_timer_off_label)
+                : getString(R.string.live_camera_self_timer_seconds_label, duration));
+        btnLiveCameraSelfTimer.setContentDescription(duration == SelfTimerState.OFF
+                ? getString(R.string.live_camera_self_timer_off)
+                : getString(R.string.live_camera_self_timer_set, duration));
+        btnLiveCameraSelfTimer.setAlpha(duration == SelfTimerState.OFF ? 0.6f : 1f);
+    }
+
     private void captureGbxCartLiveCameraPhoto() {
+        // Self-timer: with a duration selected, the first tap arms a countdown
+        // instead of capturing; the expiry re-enters here with selfTimerFiring
+        // set, so the existing capture path below runs unchanged.
+        if (!selfTimerFiring && startSelfTimerCountdownIfNeeded()) {
+            return;
+        }
         if (panoramaSession == null || PanoramaSession.STATE_COMPLETED.equals(panoramaSession.getState())
                 || PanoramaSession.STATE_FAILED.equals(panoramaSession.getState())
                 || PanoramaSession.STATE_CANCELLED.equals(panoramaSession.getState())) {
@@ -2889,6 +3029,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     /** Selects a capture mode; the capture button adapts immediately. */
     private void setLiveCaptureMode(int mode) {
+        if (mode != liveCaptureMode) {
+            // Switching capture mode cancels a pending self-timer countdown.
+            cancelSelfTimer();
+        }
         liveCaptureMode = mode;
         JSONObject telemetryPayload = new JSONObject();
         try {
@@ -2929,9 +3073,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     && !panoramaSessionActive();
             btnSaveGbxCartLiveCameraFrame.setContentDescription(getString(startPanorama
                     ? R.string.panorama_toggle_start : R.string.live_camera_photo));
+            // A running self-timer countdown keeps the trigger disabled, the
+            // same way panoramaPhotoSaving disables it while a frame saves.
+            boolean selfTimerRunning = selfTimer.getState() == SelfTimerState.State.RUNNING;
             btnSaveGbxCartLiveCameraFrame.setEnabled(startPanorama
-                    ? gbxCartLiveCameraTask != null && !panoramaStartPending
-                    : capturePhotoEnabled);
+                    ? gbxCartLiveCameraTask != null && !panoramaStartPending && !selfTimerRunning
+                    : capturePhotoEnabled && !selfTimerRunning);
         }
     }
 
@@ -3265,6 +3412,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             public void onStopped() {
                 if (recording != gbxCartLiveCameraRecording) return;
                 gbxCartLiveCameraTask = null;
+                // The live view is gone: a pending self-timer countdown must
+                // not fire a capture against a stopped camera.
+                cancelSelfTimer();
                 stopPhoneTorch();
                 if (getView() == null) return;
                 if (cameraWanted && cameraFailure != null) {
@@ -3364,6 +3514,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         cameraWanted = false;
         cameraRetryHandler.removeCallbacks(cameraRetry);
         cameraRetryHandler.removeCallbacks(simulatedReaderWatch);
+        cancelSelfTimer();
         simulatedByFallback = false;
         fallbackPermissionRequestedDevice = null;
         if (pendingUsbAction == PendingUsbAction.GBX_LIVE_CAMERA) pendingUsbAction = PendingUsbAction.NONE;

@@ -283,6 +283,10 @@
     <string name="live_camera_stopped">Cámara en vivo GBxCart detenida</string>
     <string name="live_camera_profiles">Perfiles de foto</string>
     <string name="live_camera_profiles_summary">Exposición %1$s · Ganancia %2$s · %3$d mV · Contraste %4$d · Trama %5$d</string>
+    <string name="live_camera_self_timer_off_label">Off</string>
+    <string name="live_camera_self_timer_seconds_label">%1$d s</string>
+    <string name="live_camera_self_timer_off">Temporizador desactivado</string>
+    <string name="live_camera_self_timer_set">Temporizador: %1$d s</string>
     <string name="live_camera_profile_applied">%1$s aplicado</string>
     <string name="live_camera_save_profile">Guardar como perfil</string>
     <string name="live_camera_save_profile_title">Nombre del perfil</string>

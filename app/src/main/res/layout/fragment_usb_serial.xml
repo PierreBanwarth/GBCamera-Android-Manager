@@ -726,6 +726,21 @@
                     android:visibility="gone"
                     android:contentDescription="@string/live_metering_circle" />
                 <include layout="@layout/live_camera_settings" />
+                <!--Self-timer countdown over the preview while a delayed
+                    capture waits; the text is the remaining seconds-->
+                <TextView
+                    android:id="@+id/liveSelfTimerCountdown"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center"
+                    android:importantForAccessibility="no"
+                    android:shadowColor="#CC000000"
+                    android:shadowDx="0"
+                    android:shadowDy="0"
+                    android:shadowRadius="12"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="64sp"
+                    android:visibility="gone" />
                 <!--Brief white flash over the preview when a photo is captured-->
                 <View
                     android:id="@+id/liveCaptureFlash"
@@ -892,6 +907,21 @@
                         android:contentDescription="@string/live_camera_profiles"
                         android:padding="12dp"
                         android:src="@drawable/ic_live_profiles" />
+                    <!--Self-timer duration selector: cycles Off -> 3 s -> 10 s,
+                        the label is refreshed from the persisted preference-->
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnLiveCameraSelfTimer"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/live_control_button"
+                        android:stateListAnimator="@animator/live_shutter_press"
+                        android:backgroundTint="@null"
+                        android:minWidth="48dp"
+                        android:paddingHorizontal="10dp"
+                        android:text="@string/live_camera_self_timer_off_label"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="13sp" />
                     <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveAuto"
                         android:layout_width="48dp"
