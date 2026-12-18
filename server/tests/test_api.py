@@ -729,6 +729,8 @@ def test_photo_stats_api(client):
     assert data["exposure_us"] == {"200000": 3}
     assert data["phone_exposure_us"] == {"25000": 3}
     assert data["torch"] == {"off": 3}
+    assert data["effect_modes"] == {"none": 3}
+    assert data["effect_strengths"] == {"50": 3}
     # 200000 µs GB exposure / 25000 µs integrated = ratio 8.0 per photo.
     assert data["sensor_ratios"] == {"0123456789abcdef": [8.0, 8.0, 8.0]}
     assert data["sensor_ratios_by_lens"] == {
@@ -763,6 +765,7 @@ def test_photo_analysis_page(client):
     assert "Average brightness by band" in page.text
     assert "Pixel value mix" in page.text
     assert "Most used capture settings" in page.text
+    assert "Effect mode" in page.text
     assert "glmo" in page.text
     # The nav offers the page everywhere.
     assert '<a href="/admin/photos">Photos</a>' in page.text

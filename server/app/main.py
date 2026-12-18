@@ -1018,6 +1018,7 @@ setInterval(loadSummary, 15000);
         torch_stds: dict[str, list] = {"on": [], "off": []}
         bands_sums, vals_sums = [], []
         sources, modes, palettes, contrasts, gains, exposures = {}, {}, {}, {}, {}, {}
+        effects, effect_strengths = {}, {}
         phone_exposures, torch_states = {}, {}
         sensor_ratios: dict[str, list] = {}
         # install_id -> lens ("back"/"front"/"unknown") -> ratio samples;
@@ -1078,6 +1079,11 @@ setInterval(loadSummary, 15000);
                     counter[key] = counter.get(key, 0) + 1
             if payload.get("contrast_level") is not None:
                 contrasts[str(payload["contrast_level"])] = contrasts.get(str(payload["contrast_level"]), 0) + 1
+            if payload.get("effect_mode") is not None:
+                effects[str(payload["effect_mode"])] = effects.get(str(payload["effect_mode"]), 0) + 1
+            if payload.get("effect_strength") is not None:
+                key = str(payload["effect_strength"])
+                effect_strengths[key] = effect_strengths.get(key, 0) + 1
             if payload.get("gain_index") is not None:
                 gains[str(payload["gain_index"])] = gains.get(str(payload["gain_index"]), 0) + 1
             if payload.get("exposure_us") is not None:
@@ -1132,6 +1138,8 @@ setInterval(loadSummary, 15000);
             "palettes": palettes,
             "contrast_levels": contrasts,
             "gain_indexes": gains,
+            "effect_modes": effects,
+            "effect_strengths": effect_strengths,
             "exposure_us": exposures,
             "phone_exposure_us": phone_exposures,
             "torch": torch_states,
@@ -1409,6 +1417,8 @@ setInterval(loadSummary, 15000);
             + _settings_rows(data["torch"], count, "Phone torch")
             + _settings_rows(data["sources"], count, "Source")
             + _settings_rows(data["contrast_levels"], count, "Contrast level")
+            + _settings_rows(data["effect_modes"], count, "Effect mode")
+            + _settings_rows(data["effect_strengths"], count, "Effect strength")
             + "<p class='note'>" + tiles_note + "</p>"
             + "</div>"
             + "</div>"
