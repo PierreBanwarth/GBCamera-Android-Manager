@@ -1283,10 +1283,15 @@ setInterval(loadSummary, 15000);
             clamped_note = (f" ({bucket['clamped']} at the 250 ms ceiling)"
                             if bucket["clamped"] else "")
             lens_label = {"back": " — back camera", "front": " — selfie"}.get(lens_key, "")
+            install_links = ", ".join(
+                f"<a href='/admin/events?install={escape(str(install))}'>"
+                f"{escape(str(install)[:8])}…</a>"
+                for install in sorted(bucket["installs"])
+            )
             rows.append(
                 "<tr>"
                 f"<td>{escape(str(model))}{lens_label}</td>"
-                f"<td>{len(bucket['installs'])}</td>"
+                f"<td>{install_links}</td>"
                 f"<td>{len(ratios)}</td>"
                 f"<td><b>{median}</b></td>"
                 f"<td>{round(sum(ratios) / len(ratios), 2)}</td>"

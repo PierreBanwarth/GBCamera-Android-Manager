@@ -846,5 +846,7 @@ def test_sensor_ratio_panel_splits_by_lens_and_flags_clamped(client):
     assert page.status_code == 200
     assert "samsung SM-A536B — back camera" in page.text
     assert "at the 250 ms ceiling" in page.text
+    # Install column links to the filtered events page for cross-checking.
+    assert "href='/admin/events?install=0123456789abcdef'" in page.text
     # Selfie group has only 3 photos: below the 5-photo threshold, no row.
     assert "— selfie" not in page.text
