@@ -73,8 +73,6 @@ public class GbcImage implements Cloneable{
     @ColumnInfo(name = "rotation", defaultValue = "0")
     private int rotation;
 
-    public static int numImages = 0;
-
     private byte[] imageBytes;
 
     public LinkedHashMap getImageMetadata() {

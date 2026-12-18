@@ -449,3 +449,120 @@ l'arrivée des premières données 1.9.2 (ratios, plages capteur, lens).
   dans la 1.9.3 ; les utilisateurs 1.9.2 ne le verront donc qu'après une
   dernière mise à jour manuelle.
 - Temps : ~25 min.
+
+# Journal — Boucle d'architecture pré-release (v1.9.3 non encore annoncée)
+
+Déclenchée par Pierre avec le prompt préparé d'après la passe
+d'architecture experte. Mêmes règles que les boucles précédentes,
+durcies pour de la refactorisation USB juste avant release :
+comportement strictement identique, au moindre doute revert.
+
+## Itérations
+
+### Boucle archi, itération 1 — A1 : MainImageDialog, contexte Activity en static
+- Constat : "private static Context context" (ligne 103) retenait l'Activity
+  pour la vie du process ; le constructeur recevait déjà le contexte.
+- Correctif : champ devenu d'instance ; la seule méthode statique qui
+  l'utilisait (fastImageChange) tire maintenant son contexte de
+  imageView.getContext() (vue statique déjà vérifiée non-nulle en tête).
+- Incident de boucle : premier commit parti avec build cassé (grep matche
+  aussi "BUILD FAILED" dans une chaîne &&) — vu, corrigé dans la foulée,
+  commit amendé. Leçon : filtrer le verdict du build AVANT d'enchaîner.
+- Vérification : assembleDebug + testDebugUnitTest verts ; adb install ;
+  am start ; logcat sans FATAL ni AndroidRuntime.
+- Temps : ~20 min.
+
+### Boucle archi, itération 2 — A2 : GalleryFragment, nullage des vues statiques
+- Constat (règle 8) : DÉJÀ TRAITÉ — onDestroyView (ligne 2354) nullifie
+  déjà tv, gridView, galleryActivity, loadDialog, deleteDialog,
+  tvResponseBytes, customGridViewAdapterImage, avec les commentaires
+  d'intention (travail d'une session précédente). Les statics restants
+  (manager, editor, diskCache) sont des objets app-scoped, pas des fuites.
+- Décision : sauté, prémisse obsolète. Le backlog disait bien de relire
+  avant chaque item.
+- Temps : ~5 min.
+
+### Boucle archi, itération 3 — B3 : GBxCartCommands, imports statiques de vues
+- Constat : les 5 imports de vues UsbSerialFragment (+ l'import de la
+  méthode showImages) étaient morts — chaque symbole n'apparaissait qu'à
+  sa ligne d'import. La dépendance compile-time protocole → vues était
+  donc purement vestigiale ; les vraies manipulations de vues par le
+  protocole vivent dans PicNRecCommands/PicoGbSerialCommands (hors périmètre
+  de cet item, noté pour une boucle future).
+- Correctif : suppression des 6 imports morts. Diff de déletion pure,
+  comportement identique.
+- Vérification : assembleDebug + testDebugUnitTest verts (verdict filtré
+  AVANT commit, leçon de l'itération 1 appliquée) ; adb install -r.
+- Temps : ~10 min.
+
+### Boucle archi, itération 4 — B4 : paramètres TextView morts du protocole
+- Constat : CartRead_ROM et ReadRomName portaient un TextView jamais lu
+  dans leur corps (le logging passe par diagnostic()) — la couche
+  protocole était couplée aux vues pour rien.
+- Correctif : suppression des deux paramètres morts + mise à jour de
+  l'unique appelant (UsbSerialFragment:4519).
+- Incident : j'avais d'abord aussi supprimé le tv de ReadRamAsyncTask sur
+  la foi d'un scan de lignes trop court — il est utilisé à 5 endroits
+  (progression + appends). Vu au build, RESTAURÉ intégralement (règle 9 :
+  au moindre doute, pas d'insistance). Les tv vivants (ReadRamAsyncTask,
+  ReadPHOTORomAsyncTask : un append "done_analyzing") restent à extraire
+  via une interface de listener dans une itération suivante.
+- Vérification : assembleDebug + testDebugUnitTest verts ; adb install.
+- Temps : ~20 min.
+
+### Boucle archi, itération 5 — B4b : ProgressListener pour le dump RAM
+- Correctif : interface ProgressListener (onStatus = remplace la ligne de
+  progression, onMessage = ajoute au journal) dans GBxCartCommands ;
+  ReadRamAsyncTask ne tient plus de TextView ; l'appelant du fragment
+  câble les deux callbacks sur tv.setText/tv.append — mêmes opérations,
+  même thread (main via AppTask), même rendu, au caractère près.
+- Vérification : assembleDebug + testDebugUnitTest verts ; adb install.
+- Restent à convertir : ReadPHOTORomAsyncTask (un append "done_analyzing")
+  — itération suivante.
+- Temps : ~15 min.
+
+### Boucle archi, itération 6 — B4c : PHOTO ROM via listener, protocole sans vues
+- Correctif : ReadPHOTORomAsyncTask converti à ProgressListener (7 usages
+  tv : setStatus progression %, analyzing, done_analyzing,
+  done_dumping_photo, hints, erreur) ; import android.widget.TextView
+  supprimé de GBxCartCommands — plus AUCUNE référence de vue dans la
+  couche protocole (dépend désormais uniquement de SerialLink/Context/
+  listener).
+- Incident : suppression accidentelle de l'import android.util.Log dans
+  le même edit — vue et restaurée avant le build.
+- Vérification : assembleDebug + testDebugUnitTest verts ; 0 occurrence
+  de TextView dans GBxCartCommands ; adb install.
+- Temps : ~15 min.
+
+### Boucle archi, itération 7 — C5 : UsbSerialSession — DIFFÉRÉ (justifié)
+- Analyse préalable : 87 usages de port / 44 de connection dans
+  UsbSerialFragment seul, + les statics jumeaux de GalleryFragment et
+  ~22 fichiers qui les référencent. Surtout : un holder unique ne serait
+  PAS comportement-identique — Gallery ouvre volontairement le port à
+  9600 bauds pour l'impression Arduino (sa propre connexion), et fusionner
+  les deux ensembles exigerait soit de partager le port (changement de
+  comportement : fermer l'impression tuerait la session GBxCart), soit une
+  logique d'arbitrage (nouveau comportement). La vraie course est au
+  niveau driver/HAL (deux UsbDeviceConnection sur le même périphérique),
+  pas au niveau des champs.
+- Décision : différé hors de cette boucle pré-release (règle 4/9) — à
+  traiter dans une session dédiée avec tests instrumentés sur le vrai
+  lecteur, pas la nuit avant une diffusion.
+- Temps : ~10 min d'analyse.
+
+### Boucle archi, itération 8 — E7 : suppression du compteur parallèle GbcImage.numImages
+- Constat : compteur statique maintenu à 5 sites d'écriture (MainActivity,
+  GalleryFragment, DeleteImageAsyncTask, SaveImageAsyncTask,
+  SaveManagerFragment) pour UN seul point de lecture : l'affichage
+  "total_images" après une suppression dans la galerie (immédiatement
+  écrasé par updateGridView). Dérive possible : MainActivity faisait
+  `numImages += gbcImagesList.size()` après un addAll (surcompte si la
+  liste n'était pas vide au départ), et rien ne resynchronisait le
+  compteur après des suppressions hors galerie.
+- Correctif : le point de lecture affiche désormais gbcImagesList.size()
+  (liste synchronisée avec la DB dans le doInBackground de la même tâche) ;
+  champ statique et les 5 écritures supprimés. Les numImagesAdded restants
+  sont des variables locales sans rapport.
+- Vérification : assembleDebug + testDebugUnitTest BUILD SUCCESSFUL (31 s) ;
+  grep post-édition : plus aucune référence à GbcImage.numImages.
+- Temps : ~20 min.

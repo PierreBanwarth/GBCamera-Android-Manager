@@ -569,7 +569,6 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         Utils.gbcImagesList.remove(image);
                         Utils.imageBitmapCache.remove(image.getHashCode());
                         diskCache.remove(image.getHashCode());
-                        GbcImage.numImages = Utils.gbcImagesList.size();
                         StaticValues.lastSeenGalleryImage = 0;
                         GalleryUtils.reloadTags();
                         if (isAdded() && getView() != null) updateGridView();

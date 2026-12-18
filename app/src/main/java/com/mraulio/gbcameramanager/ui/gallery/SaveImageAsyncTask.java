@@ -68,7 +68,6 @@ public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
         List<ImageData> newImageDatas = new ArrayList<>();
         for (int i = 0; i < gbcImagesListToSave.size(); i++) {
             GbcImage gbcImage = gbcImagesListToSave.get(i);
-            GbcImage.numImages++;
             numImagesAdded++;
             ImageData imageData = new ImageData();
             imageData.setImageId(gbcImage.getHashCode());

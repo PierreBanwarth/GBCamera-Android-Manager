@@ -1009,7 +1009,6 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             if (imagesFromDao.size() > 0) {
                 //I need to add them to the gbcImagesList(GbcImage)
                 Utils.gbcImagesList.addAll(imagesFromDao);
-                GbcImage.numImages += Utils.gbcImagesList.size();
                 sortPalettes();
             } else mAnyImage = false;
             return null;

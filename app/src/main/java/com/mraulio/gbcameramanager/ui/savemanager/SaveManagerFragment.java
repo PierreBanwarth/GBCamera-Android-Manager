@@ -222,7 +222,6 @@ public class SaveManagerFragment extends Fragment {
                 newImageDatas.add(imageData);
                 Utils.gbcImagesList.add(gbcImage);
                 newGbcImages.add(gbcImage);
-                GbcImage.numImages++;
                 numImagesAdded++;
                 GalleryFragment.diskCache.put(gbcImage.getHashCode(), Utils.imageBitmapCache.get(gbcImage.getHashCode()));
             }

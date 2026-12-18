@@ -67,7 +67,6 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
                 GalleryFragment.diskCache.remove(hashCode);
             }
         });
-        GbcImage.numImages -= targets.size();
         // Remove from the in-memory lists by hash, never by stale index.
         synchronized (GalleryFragment.filteredGbcImages) {
             GalleryFragment.filteredGbcImages.removeIf(gbcImage -> hashes.contains(gbcImage.getHashCode()));
@@ -86,7 +85,7 @@ public class DeleteImageAsyncTask extends AppTask<Void, Void, Void> {
         // The view statics are released in onDestroyView; a delete
         // finishing after that must not touch them.
         if (GalleryFragment.tv != null) {
-            GalleryFragment.tv.setText(GalleryFragment.tv.getContext().getString(R.string.total_images) + GbcImage.numImages);
+            GalleryFragment.tv.setText(GalleryFragment.tv.getContext().getString(R.string.total_images) + gbcImagesList.size());
         }
         //Resetting the lastSeenGalleryImage to 0 if any image is deleted
         lastSeenGalleryImage = 0;
