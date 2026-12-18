@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Live auto exposure: a failed discovery probe used to snap the whole probe distance back in a single frame — a visible brightness jump each time the controller settled. The return is now capped to a quarter stop per frame and settles on arrival; acquisition speed is unchanged.
+
 ## v1.9.4.1 - 2026-12-18
 
 ### Fixed

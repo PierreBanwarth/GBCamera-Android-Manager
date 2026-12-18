@@ -360,6 +360,11 @@ final class LiveAutoExposure {
     private static final double SLOPE_NULL_DECAY = 0.15;
     /** Largest per-frame exposure step while a recording is open: a gentle visible ramp. */
     private static final double RECORDING_STEP_CAP = 1.15;
+    /** Largest per-frame log2 exposure step of the probe undo: a quarter stop
+     *  (x1.19). A failed probe used to return its whole distance (up to x1.5)
+     *  in one frame — the visible brightness jump users complained about. The
+     *  return now runs over a few frames and settles on arrival. */
+    private static final double UNDO_STEP_LOG2 = 0.25;
     private static final double LN2 = Math.log(2);
 
     /**
@@ -434,11 +439,18 @@ final class LiveAutoExposure {
             if (!failed && ++session.probeSteps < PROBE_MAX_STEPS) {
                 return stepExposure(session, exposure, session.probeDirection * EXPLORE_STEP_LOG2);
             }
-            // Nothing beyond the balance: walk back to where the probe started and freeze.
+            // Nothing beyond the balance: walk back to where the probe started
+            // and freeze. The return is capped to a quarter stop per frame —
+            // the whole distance in one frame was a visible brightness jump —
+            // so it runs over a few frames and settles on arrival; the
+            // intermediate frames stay in the probe-in-flight branch above.
             double undoLog = Math.log((double) session.probeStartExposure / exposure) / LN2;
-            session.probeEntropy = -1;
-            settle(session, entropy);
-            return stepExposure(session, exposure, undoLog);
+            if (Math.abs(undoLog) <= UNDO_STEP_LOG2) {
+                session.probeEntropy = -1;
+                settle(session, entropy);
+            }
+            return stepExposure(session, exposure,
+                    Math.max(-UNDO_STEP_LOG2, Math.min(UNDO_STEP_LOG2, undoLog)));
         }
         double[] modelGain = new double[1];
         double deltaLog = modelPredictiveStep(session, modelGain);
