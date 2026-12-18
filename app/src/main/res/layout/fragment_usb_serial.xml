@@ -912,24 +912,6 @@
                         android:padding="12dp"
                         android:src="@drawable/ic_live_auto"
                         android:alpha="0.45" />
-                    <!--Lens switch (phone camera source only): the label shows
-                        the lens currently running, one tap flips to the other
-                        lens through the same restart path as the shutter-row
-                        flip button.-->
-                    <androidx.appcompat.widget.AppCompatButton
-                        android:id="@+id/btnLiveQuickSwitchCamera"
-                        android:layout_width="wrap_content"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/live_control_button"
-                        android:stateListAnimator="@animator/live_shutter_press"
-                        android:backgroundTint="@null"
-                        android:minWidth="48dp"
-                        android:paddingHorizontal="10dp"
-                        android:text="@string/live_camera_lens_back"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
                     <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveFlash"
                         android:layout_width="48dp"

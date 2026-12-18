@@ -271,10 +271,6 @@
     <string name="live_camera_simulation_failed">Error de la càmera simulada: %1$s</string>
     <string name="live_camera_selfie_sensitivity">Sensibilitat selfie: %1$s×</string>
     <string name="live_metering_circle">Cercle de mesura puntual</string>
-    <string name="live_camera_lens_front">Frontal</string>
-    <string name="live_camera_lens_back">Posterior</string>
-    <string name="live_camera_switch_to_front">Canvia a la càmera frontal</string>
-    <string name="live_camera_switch_to_back">Canvia a la càmera posterior</string>
     <string name="live_camera_phone_permission_denied">Permís de càmera denegat. La càmera en directe simulada necessita la càmera del telèfon.</string>
 <string name="live_camera_issue_firmware">La càmera en directe necessita un firmware personalitzat L16 o més recent en aquest lector (detectat: %1$s). Grava el firmware LK amb FlashGBX — o utilitza Actualitza el firmware en un GBFlash — i torna-ho a provar.</string>
 <string name="live_camera_issue_clk_pin">La càmera en directe necessita un pin CLK connectat: aquesta revisió de placa de %1$s no en exposa cap (%2$s). Comprova la revisió de la placa i la connexió CLK (PCB 5, 6 o 101 Mini).</string>
