@@ -264,11 +264,16 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             } catch (JSONException ignored) {
             }
             Telemetry.record("app_open", telemetryPayload);
+            // Drain the queue at launch (not only when the app goes to
+            // the background): updates are frequent right now, so a
+            // short visit must still get yesterday's events out.
+            Telemetry.requestFlush(this);
         }
 
         //Release detection for the sideloaded channels (GitHub Releases /
-        //Discord): once a day, offer the newest APK in a dialog. Store-
-        //installed copies (Play, F-Droid) skip the check by themselves.
+        //Discord): at every launch (one-hour floor), offer the newest APK
+        //in a dialog. Store-installed copies (Play, F-Droid) skip the
+        //check by themselves.
         com.mraulio.gbcameramanager.utils.UpdateChecker.maybeCheckForUpdate(this);
 
         StaticValues.sharedPreferences = getSharedPreferences("Preferences", Context.MODE_PRIVATE);
