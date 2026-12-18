@@ -10,7 +10,7 @@
 |:---:|:---:|:---:|
 | ![Live camera](screenshots/live-camera.png) | ![Gallery](screenshots/gallery.png) | ![Photo viewer](screenshots/photo-viewer.png) |
 
-**[![Live camera demo video](screenshots/demo-poster.jpg)](docs/video/demo.mp4)** — 14 seconds of the live camera in action (opens GitHub's video player).
+**[![Live camera demo video](screenshots/demo.gif)](docs/video/demo.mp4)** — 14 seconds of the live camera in action (animated preview; click for the full-resolution video with sound).
 
 | Palettes | Frames |
 |:---:|:---:|
