@@ -1,0 +1,134 @@
+name: Android APK Beta
+
+# Beta channel: every push to the beta branch builds a signed APK with the
+# version the branch carries in gradle.properties (app.versionName, e.g.
+# 1.9.5-beta.1) and publishes it as a GitHub PRE-RELEASE. The stable
+# in-app update checker reads /releases/latest, which ignores pre-releases,
+# so beta builds are invisible to stable users; beta testers install the
+# APK from the release page or a Discord link.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - beta
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            *.gradle*
+            app/*.gradle*
+            gradle/**/*.properties
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
+
+      - name: Resolve beta metadata
+        id: beta_meta
+        shell: bash
+        run: |
+          beta_version="$(grep '^app.versionName=' gradle.properties | cut -d= -f2)"
+          if [[ -z "$beta_version" ]]; then
+            echo "gradle.properties must carry app.versionName for the beta build." >&2
+            exit 1
+          fi
+          beta_tag="v${beta_version}"
+          artifact_name="GBCamera.Manager.${beta_tag}.apk"
+          echo "beta_tag=$beta_tag" >> "$GITHUB_OUTPUT"
+          echo "beta_version=$beta_version" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$artifact_name" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare signing config
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "$ANDROID_KEYSTORE_BASE64" && -n "$ANDROID_KEYSTORE_PASSWORD" && -n "$ANDROID_KEY_ALIAS" && -n "$ANDROID_KEY_PASSWORD" ]]; then
+            signing_dir="$RUNNER_TEMP/android-signing"
+            mkdir -p "$signing_dir"
+            keystore_path="$signing_dir/release.keystore"
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+
+            {
+              echo "ANDROID_RELEASE_STORE_FILE=$keystore_path"
+              echo "ANDROID_RELEASE_STORE_PASSWORD=$ANDROID_KEYSTORE_PASSWORD"
+              echo "ANDROID_RELEASE_KEY_ALIAS=$ANDROID_KEY_ALIAS"
+              echo "ANDROID_RELEASE_KEY_PASSWORD=$ANDROID_KEY_PASSWORD"
+            } >> "$GITHUB_ENV"
+          else
+            echo "Release signing secrets are required; refusing to publish an APK signed with a temporary debug key." >&2
+            exit 1
+          fi
+
+      - name: Build release APK
+        run: ./gradlew assembleRelease
+
+      - name: Resolve release APK path
+        id: release_apk
+        shell: bash
+        run: |
+          metadata_path="$(find app/build -path '*/outputs/apk/release/output-metadata.json' | head -n 1)"
+
+          if [[ -z "$metadata_path" ]]; then
+            echo "Could not find release output-metadata.json under app/build." >&2
+            exit 1
+          fi
+
+          apk_file_name="$(python3 -c "import json, sys; print(json.load(open(sys.argv[1], encoding='utf-8'))['elements'][0]['outputFile'])" "$metadata_path")"
+          apk_dir="$(dirname "$metadata_path")"
+          apk_path="$apk_dir/$apk_file_name"
+
+          if [[ ! -f "$apk_path" ]]; then
+            echo "Resolved release APK does not exist: $apk_path" >&2
+            exit 1
+          fi
+
+          echo "apk_path=$apk_path" >> "$GITHUB_OUTPUT"
+
+      - name: Name beta APK
+        run: |
+          mkdir -p release-artifacts
+          cp "${{ steps.release_apk.outputs.apk_path }}" "release-artifacts/${{ steps.beta_meta.outputs.artifact_name }}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gbcamera-manager-beta-apk
+          path: release-artifacts/${{ steps.beta_meta.outputs.artifact_name }}
+
+      - name: Publish GitHub pre-release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.beta_meta.outputs.beta_tag }}
+          target_commitish: ${{ github.sha }}
+          name: GBCamera Manager ${{ steps.beta_meta.outputs.beta_tag }} (beta)
+          files: release-artifacts/${{ steps.beta_meta.outputs.artifact_name }}
+          prerelease: true
+          make_latest: false
+          generate_release_notes: true
+          overwrite_files: true
