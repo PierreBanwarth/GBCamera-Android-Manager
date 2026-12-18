@@ -4161,7 +4161,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         telemetryPayload.put("name", profile.name.length() > 60
                                 ? profile.name.substring(0, 60) : profile.name);
                         telemetryPayload.put("builtin",
-                                LiveCameraProfileStore.BUILTIN_NEUTRAL_ID.equals(selectedProfileId));
+                                LiveCameraProfileStore.isBuiltinId(selectedProfileId));
                     } catch (JSONException ignored) {
                     }
                     Telemetry.record("camera_profile_applied", telemetryPayload);
@@ -4223,13 +4223,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 .show();
     }
 
-    /** Name of the selected profile for photo tagging, or null when none applies. */
+    /** Name of the selected profile for photo tagging, or null when none applies.
+     * Built-in names are localized; the persisted selection stays by id. */
     private String selectedProfileName() {
         if (selectedProfileId == null) {
             return null;
         }
-        if (LiveCameraProfileStore.BUILTIN_NEUTRAL_ID.equals(selectedProfileId)) {
-            return LiveCameraProfileStore.BUILTIN_NEUTRAL_NAME;
+        if (LiveCameraProfileStore.isBuiltinId(selectedProfileId)) {
+            return liveCameraProfileStore.getBuiltinName(selectedProfileId);
         }
         LiveCameraProfile custom = liveCameraProfileStore.getCustom(selectedProfileId);
         return custom != null ? custom.name : null;
