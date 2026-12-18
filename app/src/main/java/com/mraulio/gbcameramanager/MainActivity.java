@@ -615,7 +615,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
      * "firmware" flashes the bundled firmware without the confirmation dialog,
      * "probe" runs a raw CH340 baud/command sweep logged to logcat (tag GBFlashFwUpdate),
      * "calib" opens the camera view and toggles the phone/GB sensor calibration capture
-     * (SensorCalibration, session under files/calibration/).
+     * (SensorCalibration, session under files/calibration/). Plain destinations also work
+     * (gallery, extra, gbstorage, palettes, frames, import, savemanager, settings) for
+     * adb-driven screenshots and UI tests.
      */
     private void handleDebugAction(NavController navController, String action) {
         Bundle args = new Bundle();
@@ -660,6 +662,30 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                     new Thread(() -> com.mraulio.gbcameramanager.gbxcart.GBFlashFirmwareUpdater
                             .probeReader(this, manager, (m, p) -> {}), "gbcam-probe").start();
                 }
+                break;
+            case "gallery":
+                navController.navigate(R.id.nav_gallery);
+                break;
+            case "extra":
+                navController.navigate(R.id.nav_extra_gallery);
+                break;
+            case "gbstorage":
+                navController.navigate(R.id.nav_gbstorage);
+                break;
+            case "palettes":
+                navController.navigate(R.id.nav_palettes);
+                break;
+            case "frames":
+                navController.navigate(R.id.nav_frames);
+                break;
+            case "import":
+                navController.navigate(R.id.nav_import);
+                break;
+            case "savemanager":
+                navController.navigate(R.id.nav_savmanager);
+                break;
+            case "settings":
+                navController.navigate(R.id.nav_settings);
                 break;
             case "usb":
             default:

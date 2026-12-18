@@ -1,10 +1,22 @@
 # GBCamera Android Manager
 
+[![Release](https://img.shields.io/github/v/release/PierreBanwarth/GBCamera-Android-Manager)](https://github.com/PierreBanwarth/GBCamera-Android-Manager/releases/latest)
+[![Platform](https://img.shields.io/badge/platform-Android%206.0%2B-3DDC84?logo=android)](https://github.com/PierreBanwarth/GBCamera-Android-Manager/releases/latest)
+[![APK](https://img.shields.io/badge/download-APK-E91E63?logo=github)](https://github.com/PierreBanwarth/GBCamera-Android-Manager/releases/latest)
+
+**Turn a Game Boy Camera cartridge and an Android phone into a digital camera.** Preview the M64282FP sensor live through a USB reader, take photos, record videos, edit palettes and frames, and manage your gallery — all on the phone.
+
+| Live camera | Gallery | Photo viewer |
+|:---:|:---:|:---:|
+| ![Live camera](screenshots/live-camera.png) | ![Gallery](screenshots/gallery.png) | ![Photo viewer](screenshots/photo-viewer.png) |
+
+| Palettes | Frames | Save manager |
+|:---:|:---:|:---:|
+| ![Palettes](screenshots/palettes.png) | ![Frames](screenshots/frames.png) | ![Save manager](screenshots/save-manager.png) |
+
 > **Hardware compatibility warning (FlashGBX v5.2.1):** FlashGBX's Game Boy Camera live viewer requires firmware L16 or newer and a physically connected CLK pin. Its release notes also state that GBxCart RW v1.3 is no longer supported because of technical limitations. These are FlashGBX requirements, not a guarantee of compatibility with this Android app: USB detection or standard cartridge access does not confirm live-view support. Check the board revision, firmware and CLK connection; a firmware update or a bodge-wire modification for v1.3 has not been verified. See the [FlashGBX release notes](https://github.com/Lesserkuma/FlashGBX/blob/5b2398bb36a0c2de0acbea9982fe65869317b02d/CHANGES.md) and its [live-view requirements](https://github.com/Lesserkuma/FlashGBX/blob/5b2398bb36a0c2de0acbea9982fe65869317b02d/FlashGBX/PocketCamera.py).
 
 For composite USB readers such as Game Bub, firmware identification probes each exposed CDC serial port independently and records CDC interface candidates and endpoint details in diagnostics. Each successful firmware query decodes the response, checks the reader VID/PID and PCB revision, and stores its immutable firmware capabilities and camera profile against that USB serial port. Failed identification, closing the connection, or detaching the USB device invalidates that port's session. Capture then uses the profile selected for that connection without re-detecting the reader: it retains the known 1.4.16 sequence for GBFlash v1.3a and uses FlashGBX's exposure-derived 1 MHz clock sequence for Game Bub, Joey Jr, later GBFlash, CLK-capable GBxCart RW revisions and generic LK readers. New profiles require L16; GBxCart RW revisions are checked for CLK support. Palettes and preview effects remain in the image presentation path. Diagnostics log the selected profile and compare the first ten frames using frame and band checksums, without adding image data to the report.
-
-Turn your Game Boy Camera and an Android phone into a digital camera: preview the sensor live through a [GBxCart](https://www.gbxcart.com/), take photos, record videos, and explore your images in the gallery. The app also imports existing cartridge photos and supports the original gallery and printer workflows.
 
 The live camera works with the original Nintendo Game Boy Camera cartridge when connected through a supported USB reader.
 
@@ -25,6 +37,10 @@ Photos and live videos share one newest-first gallery grid. Video frames are enc
 3. Use the controls above the preview for the framing grid, dither pattern and edge mode. Select a palette and open **Settings** for exposure, automatic adjustment and video effects.
 4. Tap the white shutter for a photo, or the red shutter to start and stop video recording. Enable the microphone in **Settings** before recording if you want sound.
 5. Open **Gallery** to view photos and live videos, edit photos or extract an image from a video.
+
+| The camera view | Import files | Settings |
+|:---:|:---:|:---:|
+| ![Camera view](screenshots/live-camera.png) | ![Import](screenshots/import.png) | ![Settings](screenshots/settings.png) |
 
 Capture speed depends on exposure, the reader and USB transfer. The framing grid is only an overlay and does not appear in saved media. Automatic reader detection uses shared USB identifiers and cannot guarantee that a connected device is a GBxCart.
 
