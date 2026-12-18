@@ -164,6 +164,10 @@
     <string name="live_camera_show_settings">Réglages</string>
     <string name="live_camera_switch_camera">Changer de caméra du téléphone</string>
     <string name="live_camera_switch_camera_unavailable">Le changement de caméra ne fonctionne qu’avec la caméra simulée du téléphone</string>
+    <string name="live_camera_lens_front">Avant</string>
+    <string name="live_camera_lens_back">Arrière</string>
+    <string name="live_camera_switch_to_front">Passer à la caméra avant</string>
+    <string name="live_camera_switch_to_back">Passer à la caméra arrière</string>
     <string name="live_camera_hide_settings">Masquer réglages</string>
     <string name="live_camera_close">Fermer</string>
     <string name="panorama_toggle_start">Démarrer le panorama</string>

@@ -1132,26 +1132,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     ? R.string.live_camera_hide_settings : R.string.live_camera_show_settings));
             applySettingsColumnVisibility(view);
         });
-        view.findViewById(R.id.btnGbxCartLiveSwitchCamera).setOnClickListener(v -> {
-            if (simulatedPhoneCamera == null) {
-                toast(requireContext(), getString(R.string.live_camera_switch_camera_unavailable));
-                return;
-            }
-            boolean frontCamera = !livePreferences.values().getBoolean("simulated_front_camera", false);
-            livePreferences.values().edit().putBoolean("simulated_front_camera", frontCamera).apply();
-            JSONObject telemetryPayload = new JSONObject();
-            try {
-                telemetryPayload.put("front", frontCamera);
-            } catch (JSONException ignored) {
-            }
-            Telemetry.record("camera_lens_switched", telemetryPayload);
-            DiagnosticSession.recordLog("USB", "Switching simulated camera to "
-                    + (frontCamera ? "front" : "back") + " lens");
-            // Full restart through the simulated-source pipeline: a new
-            // PhoneCameraSimulator opens the other lens with its own session.
-            stopGbxCartLiveCamera(false);
-            startSimulatedLiveCamera(false);
-        });
+        // Both lens-switch entry points share one toggle path: the shutter-row
+        // flip button and the quick-row "Camera" button.
+        view.findViewById(R.id.btnGbxCartLiveSwitchCamera)
+                .setOnClickListener(v -> switchSimulatedCameraLens());
+        view.findViewById(R.id.btnLiveQuickSwitchCamera)
+                .setOnClickListener(v -> switchSimulatedCameraLens());
         view.findViewById(R.id.btnGbxCartLiveStop).setOnClickListener(v -> {
             if (isCameraDestination()) {
                 // Arrived through nav_camera: the raw-USB mode selector is not part of
@@ -1484,6 +1470,53 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     /**
+     * Flips the simulated phone camera between its front and back lens and
+     * restarts the live pipeline on the new lens. Shared by every entry
+     * point (the shutter-row flip button and the quick-row "Camera" button),
+     * so the telemetry event ({@code camera_lens_switched}, payload
+     * {@code front}) is recorded once, on the same path as before.
+     */
+    private void switchSimulatedCameraLens() {
+        if (simulatedPhoneCamera == null) {
+            toast(requireContext(), getString(R.string.live_camera_switch_camera_unavailable));
+            return;
+        }
+        boolean frontCamera = !livePreferences.values().getBoolean("simulated_front_camera", false);
+        livePreferences.values().edit().putBoolean("simulated_front_camera", frontCamera).apply();
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("front", frontCamera);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("camera_lens_switched", telemetryPayload);
+        DiagnosticSession.recordLog("USB", "Switching simulated camera to "
+                + (frontCamera ? "front" : "back") + " lens");
+        // Full restart through the simulated-source pipeline: a new
+        // PhoneCameraSimulator opens the other lens with its own session.
+        stopGbxCartLiveCamera(false);
+        startSimulatedLiveCamera(false);
+    }
+
+    /**
+     * Shows the lens-switch controls only for the simulated phone camera
+     * source (a real Game Boy Camera sensor has a fixed lens) and refreshes
+     * the quick-row label to the lens currently running.
+     */
+    private void updateLensSwitchControls(View view) {
+        boolean simulatedSource = simulatedPhoneCamera != null;
+        view.findViewById(R.id.btnGbxCartLiveSwitchCamera)
+                .setVisibility(simulatedSource ? View.VISIBLE : View.GONE);
+        Button quickLensSwitch = view.findViewById(R.id.btnLiveQuickSwitchCamera);
+        quickLensSwitch.setVisibility(simulatedSource ? View.VISIBLE : View.GONE);
+        if (!simulatedSource) return;
+        boolean frontCamera = simulatedPhoneCamera.isFrontFacing();
+        quickLensSwitch.setText(frontCamera
+                ? R.string.live_camera_lens_front : R.string.live_camera_lens_back);
+        quickLensSwitch.setContentDescription(getString(frontCamera
+                ? R.string.live_camera_switch_to_back : R.string.live_camera_switch_to_front));
+    }
+
+    /**
      * The landscape settings column shows only while the settings sheet is
      * open — an empty column would waste preview width.
      */
@@ -1603,8 +1636,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                                 String paletteId = palette != null ? palette.id : null;
                                 telemetryPayload.put("palette", paletteId == null ? null
                                         : paletteId.length() > 60 ? paletteId.substring(0, 60) : paletteId);
-                                JSONObject imageAnalysis = FrameAnalysis.analyze(imageBytes,
-                                        simulatedPhoneCamera != null);
+                                // Every live source emits the Game Boy convention
+                                // tone 0 = bright since the v1.8.1 polarity fix
+                                // (GBxCartCommands.LIVE_BRIGHT_TONE_INDEX), so
+                                // brightHigh is false for readers and the phone
+                                // simulator alike.
+                                JSONObject imageAnalysis = FrameAnalysis.analyze(imageBytes, false);
                                 if (imageAnalysis != null) telemetryPayload.put("image", imageAnalysis);
                             } catch (JSONException ignored) {
                             }
@@ -2824,8 +2861,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         : paletteId.length() > 60 ? paletteId.substring(0, 60) : paletteId);
                 telemetryPayload.put("effect_mode", liveEffect.mode.name().toLowerCase(Locale.ROOT));
                 telemetryPayload.put("effect_strength", liveEffect.strength);
-                JSONObject imageAnalysis = FrameAnalysis.analyze(lastGbxCartLiveCameraFrame,
-                        simulatedPhoneCamera != null);
+                // Same polarity as the panorama path: since the v1.8.1 fix every
+                // live source emits tone 0 = bright, so brightHigh is false for
+                // readers and the phone simulator alike (telemetry only; the
+                // rendering never goes through FrameAnalysis).
+                JSONObject imageAnalysis = FrameAnalysis.analyze(lastGbxCartLiveCameraFrame, false);
                 if (imageAnalysis != null) telemetryPayload.put("image", imageAnalysis);
                 else telemetryPayload.put("image_reason", lastGbxCartLiveCameraFrame == null
                         ? "no_frame" : "bad_frame_size");
@@ -3313,9 +3353,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         setGbxCartLiveCameraLayout(true);
         refreshLatestMediaThumbnail();
         startPhoneTorch();
-        // Switching lenses only applies to the simulated phone camera.
-        requireView().findViewById(R.id.btnGbxCartLiveSwitchCamera)
-                .setVisibility(simulatedPhoneCamera != null ? View.VISIBLE : View.GONE);
+        // Switching lenses only applies to the simulated phone camera; the
+        // quick-row label also refreshes to the lens that just started.
+        updateLensSwitchControls(requireView());
         btnGbxCartLiveCamera.setText(R.string.live_camera_stop);
         lastGbxCartLiveCameraFrame = null;
         lastFramePalette = null;

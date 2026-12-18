@@ -9,7 +9,12 @@
 - Palette search: the image editor gains a search box above the palette carousel, filtering by name or id live, and the palette cards now display the palette name under the swatch.
 - Selfie sensitivity: the live camera settings sheet gains a front-camera sensitivity slider (shown only for the phone camera source), because the front module does not always follow the half-of-the-back assumption — selfies can come out consistently darker or brighter than back shots on some devices. The value applies live and resets with the default preset.
 
+### Changed
+- Live camera quick controls reordered by measured usage (telemetry ranking of the live-screen interactions): palette, auto exposure, camera, torch and settings now lead the row — visible without scrolling on a 1080 px-wide screen — followed by profiles, self-timer and framing grid; stop stays at the far end, away from the shutter.
+- New "Camera" quick-control button (front/back lens switch), shown only when the phone camera is the live source: one tap flips to the other lens through the same restart path as the shutter-row flip button, the label shows the lens currently running, and the recorded telemetry event is unchanged (camera_lens_switched, now simply more frequent).
+
 ### Fixed
+- Live camera telemetry only: photo and panorama frame statistics were computed with the pre-v1.8.1 polarity for the phone camera source (bright assumed at tone 3), so the mean/standard deviation/band values of simulated-source photos were inverted in the collected data. Every live source has emitted the Game Boy convention (tone 0 = bright) since the v1.8.1 negative-render fix; the analysis now uses it. Rendering and saved photos are untouched.
 - Live auto exposure: a failed discovery probe used to snap the whole probe distance back in a single frame — a visible brightness jump each time the controller settled. The return is now capped to a quarter stop per frame and settles on arrival; acquisition speed is unchanged.
 - Live auto exposure no longer strobes in strongly bimodal scenes (dark room with bright screens and a white desk, measured on a real session: frames clipping back and forth, a quarter of the saved photos single-tone). The slope model promised entropy gains the real frame never delivered, so the walk inverted direction every frame; it now records its best point and, after 8 fruitless model steps, returns there and freezes (regular anti-flicker snap kept). Healthy walks are untouched: their worst measured stall is 6 steps.
 
