@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.9.4.1 - 2026-12-18
 
 ### Fixed
 - Changing a photo's palette (or frame/inversion) in the gallery viewer now shows in the grid immediately on return, instead of only after an app restart: the rotated-thumbnail cache is invalidated when an image is saved, and returning from the viewer re-renders the grid.
