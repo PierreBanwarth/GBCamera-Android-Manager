@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Selfie sensitivity: the live camera settings sheet gains a front-camera sensitivity slider (shown only for the phone camera source), because the front module does not always follow the half-of-the-back assumption — selfies can come out consistently darker or brighter than back shots on some devices. The value applies live and resets with the default preset.
+
 ### Fixed
 - Live auto exposure: a failed discovery probe used to snap the whole probe distance back in a single frame — a visible brightness jump each time the controller settled. The return is now capped to a quarter stop per frame and settles on arrival; acquisition speed is unchanged.
 
