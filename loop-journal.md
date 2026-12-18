@@ -566,3 +566,45 @@ comportement strictement identique, au moindre doute revert.
 - Vérification : assembleDebug + testDebugUnitTest BUILD SUCCESSFUL (31 s) ;
   grep post-édition : plus aucune référence à GbcImage.numImages.
 - Temps : ~20 min.
+
+### Boucle archi, itération 9 — F8 : persistance de currentPage — DÉJÀ FAIT (sauté)
+- Constat : GalleryFragment.currentPage est déjà persisté ("current_page"
+  écrit à 5 sites, lu au démarrage dans MainActivity.java:321) — item
+  traité dans une boucle précédente. Rien à faire.
+
+### Boucle archi, itération 10 — D6 : extraction PicoGbSerialBufferController — DIFFÉRÉ (justifié)
+- Analyse : le bloc 3917-4163 n'est pas "quasi pur". Il se découpe en
+  (a) session USB (start/stop/schedulePicoGbSerialClear : port,
+  usbIoManager, tv — territoire de C5, déjà différé), (b) import
+  (importPicoGbSerialImages : DB via SaveImageAsyncTask, télémétrie,
+  dialogs, vues — colle de fragment), et (c) le vrai noyau tampon
+  (~120 lignes : sélection + refresh de l'adaptateur). Or le noyau
+  repose sur finalListImages/finalListBitmaps, public static et partagé
+  par 39 usages, y compris le chemin de lecture GBxCart (lignes ~865-927).
+  Déplacer cette propriété dans un contrôleur changerait la sémantique
+  de partage entre les deux modes = pas comportement-identique.
+- Décision : différé, même statut que C5 — à faire dans une session
+  dédiée, idéalement après C5 (session USB unique), tests instrumentés
+  sur le vrai matériel. Règle 9 : la release stable prime.
+- Temps : ~15 min d'analyse.
+
+## Résumé de la boucle d'architecture pré-release (10 lignes)
+1. A1 fait : MainImageDialog ne tient plus de Context statique (5318ab8).
+2. A2 sauté : les vues statiques de GalleryFragment étaient déjà nullées.
+3. B3 fait : GBxCartCommands n'importait plus aucune vue vivante (db0d566).
+4. B4 fait : interface ProgressListener, plus aucun TextView dans le
+   protocole GBxCart ; 3 commits (9685871, 4d2896e, ac41b53).
+5. C5 différé : session USB unique = arbitrage de comportement, pas un
+   refactor ; session dédiée requise avec tests sur le vrai lecteur.
+6. E7 fait : compteur parallèle GbcImage.numImages supprimé, l'affichage
+   dérive de gbcImagesList synchronisé DB (321ae60) — une source de
+   fausse donnée en moins.
+7. D6 différé : le "noyau tampon" repose sur finalListImages partagé
+   (39 usages, 2 modes) ; extraction non comportement-identique.
+8. F8 sauté : persistance de currentPage déjà en place (boucle précédente).
+9. Vérifications : assembleDebug + testDebugUnitTest verts à chaque
+   itération ; APK réinstallé et relancé sur le téléphone après chaque
+   itération (pas de FATAL dans logcat).
+10. Verdict : la couche protocole est propre (zéro vue), plus de fuite de
+    contexte statique, une dérive de données corrigée. La 1.9.3 peut être
+    taguée — le tag reste à Pierre (v1.9.3).
