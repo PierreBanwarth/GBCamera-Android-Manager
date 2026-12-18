@@ -273,6 +273,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             rotateButton = editorView.findViewById(R.id.btnRotate);
 
             gridViewPalette = editorView.findViewById(R.id.gridViewPal);
+            //The editor carousel is tall enough to show the palette names
+            //(the live camera carousel keeps the compact square cards).
+            gridViewPalette.setPaletteNamesVisible(true);
             etPaletteSearch = editorView.findViewById(R.id.etPaletteSearch);
             gridViewFrames = editorView.findViewById(R.id.gridViewFra);
             cbFrameKeep = editorView.findViewById(R.id.cbFrameKeep);
@@ -1007,6 +1010,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     }
                     Button paletteFrameSelButton = dialog.findViewById(R.id.btnPaletteFrame);
                     PaletteCarouselView gridViewPalette = dialog.findViewById(R.id.gridViewPal);
+                    //The editor carousel is tall enough to show the palette names
+                    //(the live camera carousel keeps the compact square cards).
+                    gridViewPalette.setPaletteNamesVisible(true);
                     EditText etPaletteSearch = dialog.findViewById(R.id.etPaletteSearch);
                     GridView gridViewFrames = dialog.findViewById(R.id.gridViewFra);
                     CheckBox cbFrameKeep = dialog.findViewById(R.id.cbFrameKeep);

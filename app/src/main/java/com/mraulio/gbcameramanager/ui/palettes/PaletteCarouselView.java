@@ -37,6 +37,12 @@ public final class PaletteCarouselView extends HorizontalScrollView {
     private int selectedImageIndex = -1;
     private int selectedFrameIndex = -1;
     private boolean recentering;
+    /**
+     * Whether the palette cards show the palette name under the swatch. Off by
+     * default: the live camera carousel is 64dp high and keeps the compact
+     * square cards; the image editor turns it on with its 84dp carousel.
+     */
+    private boolean paletteNamesVisible;
     private OnPaletteClickListener listener;
     private AdapterView.OnItemClickListener itemClickListener;
 
@@ -86,7 +92,7 @@ public final class PaletteCarouselView extends HorizontalScrollView {
         }
 
         int tileSize = dp(58);
-        int tileHeight = dp(76);
+        int tileHeight = paletteNamesVisible ? dp(76) : dp(58);
         int itemStep = dp(66);
         int itemCount = palettes.size();
         cycleWidth = itemCount * itemStep;
@@ -116,6 +122,11 @@ public final class PaletteCarouselView extends HorizontalScrollView {
             int selectedCenter = centerOffset + selectedIndex * itemStep + tileSize / 2;
             scrollTo(Math.max(0, selectedCenter - viewport / 2), 0);
         });
+    }
+
+    /** Shows or hides the palette name under the swatch; call before setAdapter. */
+    public void setPaletteNamesVisible(boolean visible) {
+        paletteNamesVisible = visible;
     }
 
     public void setAdapter(CustomGridViewAdapterPalette adapter) {
@@ -159,30 +170,41 @@ public final class PaletteCarouselView extends HorizontalScrollView {
         card.setClickable(true);
         card.setFocusable(true);
         card.setContentPadding(dp(3), dp(3), dp(3), dp(3));
-        LinearLayout content = new LinearLayout(getContext());
-        content.setOrientation(LinearLayout.VERTICAL);
-        ImageView image = new ImageView(getContext());
-        image.setImageBitmap(swatch);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setContentDescription(null);
-        content.addView(image, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, tileHeight - dp(24)));
         String paletteName = palette.getPaletteName();
-        TextView name = new TextView(getContext());
-        name.setText(paletteName == null || paletteName.trim().isEmpty()
-                ? palette.getPaletteId() : paletteName);
-        name.setMaxLines(1);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        name.setGravity(Gravity.CENTER);
-        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9);
-        android.util.TypedValue nameColor = new android.util.TypedValue();
-        getContext().getTheme().resolveAttribute(
-                com.google.android.material.R.attr.colorOnSurface, nameColor, true);
-        name.setTextColor(nameColor.data);
-        content.addView(name, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        card.addView(content, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (paletteNamesVisible) {
+            LinearLayout content = new LinearLayout(getContext());
+            content.setOrientation(LinearLayout.VERTICAL);
+            ImageView image = new ImageView(getContext());
+            image.setImageBitmap(swatch);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setContentDescription(null);
+            content.addView(image, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, tileHeight - dp(24)));
+            TextView name = new TextView(getContext());
+            name.setText(paletteName == null || paletteName.trim().isEmpty()
+                    ? palette.getPaletteId() : paletteName);
+            name.setMaxLines(1);
+            name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            name.setGravity(Gravity.CENTER);
+            name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9);
+            android.util.TypedValue nameColor = new android.util.TypedValue();
+            getContext().getTheme().resolveAttribute(
+                    com.google.android.material.R.attr.colorOnSurface, nameColor, true);
+            name.setTextColor(nameColor.data);
+            content.addView(name, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            card.addView(content, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        } else {
+            // Compact card (live camera): the swatch fills the tile and the
+            // carousel stays 64dp high.
+            ImageView image = new ImageView(getContext());
+            image.setImageBitmap(swatch);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setContentDescription(null);
+            card.addView(image, new ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        }
         card.setContentDescription(paletteName == null || paletteName.trim().isEmpty()
                 ? palette.getPaletteId() : paletteName + ", " + palette.getPaletteId());
         card.setOnClickListener(view -> {
