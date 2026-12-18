@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.9.3 - 2026-12-18
 
 ### Added
 - In-app update detection for sideloaded copies: once a day the app checks the latest GitHub release and offers it in a dialog (download opens the signed APK in the browser; nothing is downloaded silently). Store-installed copies (Google Play, F-Droid) skip the check automatically, since those channels manage updates themselves.
