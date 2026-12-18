@@ -1132,11 +1132,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     ? R.string.live_camera_hide_settings : R.string.live_camera_show_settings));
             applySettingsColumnVisibility(view);
         });
-        // Both lens-switch entry points share one toggle path: the shutter-row
-        // flip button and the quick-row "Camera" button.
         view.findViewById(R.id.btnGbxCartLiveSwitchCamera)
-                .setOnClickListener(v -> switchSimulatedCameraLens());
-        view.findViewById(R.id.btnLiveQuickSwitchCamera)
                 .setOnClickListener(v -> switchSimulatedCameraLens());
         view.findViewById(R.id.btnGbxCartLiveStop).setOnClickListener(v -> {
             if (isCameraDestination()) {
@@ -1471,10 +1467,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     /**
      * Flips the simulated phone camera between its front and back lens and
-     * restarts the live pipeline on the new lens. Shared by every entry
-     * point (the shutter-row flip button and the quick-row "Camera" button),
-     * so the telemetry event ({@code camera_lens_switched}, payload
-     * {@code front}) is recorded once, on the same path as before.
+     * restarts the live pipeline on the new lens. Single entry point (the
+     * shutter-row flip button), so the telemetry event
+     * ({@code camera_lens_switched}, payload {@code front}) is recorded
+     * once, on the same path as before.
      */
     private void switchSimulatedCameraLens() {
         if (simulatedPhoneCamera == null) {
@@ -1498,22 +1494,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     /**
-     * Shows the lens-switch controls only for the simulated phone camera
-     * source (a real Game Boy Camera sensor has a fixed lens) and refreshes
-     * the quick-row label to the lens currently running.
+     * Shows the lens-switch button only for the simulated phone camera
+     * source (a real Game Boy Camera sensor has a fixed lens).
      */
     private void updateLensSwitchControls(View view) {
-        boolean simulatedSource = simulatedPhoneCamera != null;
         view.findViewById(R.id.btnGbxCartLiveSwitchCamera)
-                .setVisibility(simulatedSource ? View.VISIBLE : View.GONE);
-        Button quickLensSwitch = view.findViewById(R.id.btnLiveQuickSwitchCamera);
-        quickLensSwitch.setVisibility(simulatedSource ? View.VISIBLE : View.GONE);
-        if (!simulatedSource) return;
-        boolean frontCamera = simulatedPhoneCamera.isFrontFacing();
-        quickLensSwitch.setText(frontCamera
-                ? R.string.live_camera_lens_front : R.string.live_camera_lens_back);
-        quickLensSwitch.setContentDescription(getString(frontCamera
-                ? R.string.live_camera_switch_to_back : R.string.live_camera_switch_to_front));
+                .setVisibility(simulatedPhoneCamera != null ? View.VISIBLE : View.GONE);
     }
 
     /**
@@ -3353,8 +3339,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         setGbxCartLiveCameraLayout(true);
         refreshLatestMediaThumbnail();
         startPhoneTorch();
-        // Switching lenses only applies to the simulated phone camera; the
-        // quick-row label also refreshes to the lens that just started.
+        // Switching lenses only applies to the simulated phone camera.
         updateLensSwitchControls(requireView());
         btnGbxCartLiveCamera.setText(R.string.live_camera_stop);
         lastGbxCartLiveCameraFrame = null;
