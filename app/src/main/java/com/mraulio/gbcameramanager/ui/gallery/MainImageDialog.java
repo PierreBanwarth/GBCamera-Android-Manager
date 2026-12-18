@@ -100,7 +100,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     private static int lastPage;
     private static int position;
     private static List<GbcImage> filteredGbcImages;
-    private static Context context;
+    // Instance-scoped: a static here held the creating Activity for the
+    // whole process life; the constructor parameter already carried it.
+    private Context context;
     private DisplayMetrics displayMetrics;
     private static boolean showPalettes;
     private Activity activity;
@@ -1464,6 +1466,10 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         if (imageView == null) {
             return;
         }
+        // The static views outlive the dialog instance: the context comes
+        // from the view that is about to be refreshed, not from a field
+        // that would hold the Activity for the process life.
+        Context refreshContext = imageView.getContext();
 
         if (currentPage != lastPage) {
             globalImageIndex[0] = position + (currentPage * itemsPerPage);
@@ -1476,7 +1482,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
 
         selectedImage[0] = getOrLoadBitmap(gbcImage);
         if (selectedImage[0] == null) {
-            Utils.toast(context, context.getString(R.string.error_image_not_ready));
+            Utils.toast(refreshContext, refreshContext.getString(R.string.error_image_not_ready));
             return;
         }
         selectedImage[0] = rotateBitmap(selectedImage[0], gbcImage);
@@ -1485,11 +1491,11 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                 selectedImage[0].getWidth() * 6, selectedImage[0].getHeight() * 6, false));
 
         if (gbcImage.getTags().contains(FILTER_SUPER_FAVOURITE)) {
-            imageView.setBackgroundColor(context.getColor(R.color.star_color));
+            imageView.setBackgroundColor(refreshContext.getColor(R.color.star_color));
         } else if (gbcImage.getTags().contains(FILTER_FAVOURITE)) {
-            imageView.setBackgroundColor(context.getColor(R.color.favorite));
+            imageView.setBackgroundColor(refreshContext.getColor(R.color.favorite));
         } else {
-            imageView.setBackgroundColor(context.getColor(R.color.imageview_bg));
+            imageView.setBackgroundColor(refreshContext.getColor(R.color.imageview_bg));
         }
 
         //If Image is not 144 pixels high (regular camera image), like panoramas, I remove the frames selector
@@ -1497,7 +1503,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             cbFrameKeep.setVisibility(GONE);
             paletteFrameSelButton.setVisibility(GONE);
             showPalettes = true;
-            paletteFrameSelButton.setText(context.getString(R.string.btn_show_frames));
+            paletteFrameSelButton.setText(refreshContext.getString(R.string.btn_show_frames));
             gridViewFrames.setVisibility(GONE);
             gridViewPalette.setVisibility(VISIBLE);
             spFrameGroupsImage.setVisibility(GONE);
