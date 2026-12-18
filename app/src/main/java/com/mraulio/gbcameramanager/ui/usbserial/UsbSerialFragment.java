@@ -4516,7 +4516,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     Thread.sleep(100);
 
                     publishProgress("4/5 Reading cartridge title...");
-                    String detectedName = GBxCartCommands.ReadRomName(UsbSerialLink.wrap(port), getContext(), tv);
+                    String detectedName = GBxCartCommands.ReadRomName(UsbSerialLink.wrap(port), getContext());
                     if (detectedName == null || detectedName.isEmpty()) {
                         throw new IllegalStateException("ROM title read failed; see protocol diagnostics above");
                     }

@@ -1228,7 +1228,7 @@ public class GBxCartCommands {
         return value;
     }
 
-    private static boolean CartRead_ROM(int length, SerialLink port, Context context, TextView tv) {
+    private static boolean CartRead_ROM(int length, SerialLink port, Context context) {
         int max_length = 64;
         if (length > max_length) {
             length = max_length;
@@ -1253,7 +1253,7 @@ public class GBxCartCommands {
         }
     }
 
-    public static String ReadRomName(SerialLink port, Context context, TextView tv) {
+    public static String ReadRomName(SerialLink port, Context context) {
         diagnostic(Log.INFO, "ROM Name", "Starting 16-byte cartridge title read at 0x0134", null);
         try {
             String maskedTitleCandidate = null;
@@ -1273,7 +1273,7 @@ public class GBxCartCommands {
                         throw new IOException("Failed while configuring firmware variables");
                     }
                     purgeInput(port);
-                    if (!CartRead_ROM(0x40, port, context, tv)) {
+                    if (!CartRead_ROM(0x40, port, context)) {
                         throw new IOException("Failed to issue ROM header read command");
                     }
                     byte[] header = readExact(port, 0x40, TIMEOUT);
