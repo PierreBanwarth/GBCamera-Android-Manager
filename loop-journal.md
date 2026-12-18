@@ -318,3 +318,68 @@ Mêmes règles que la boucle #2.
     pour partir dans la release Discord — décision laissée à Pierre.
 
 Backlog #3 vide. Aucune itération échouée. Poussé sur origin main.
+
+# Journal — Boucle d'amélioration nocturne #4
+
+Début : nuit du 17/12/2026, après clôture de la boucle #3. Mêmes règles.
+Données serveur re-vérifiées avant lancement : 99 événements, 1 rapport,
+aucun événement d'erreur, FP4 toujours en v1.9.0 — rien ne contredit le
+travail fait. Backlog dérivé : préparer la 1.9.2 (les nouveautés app de la
+boucle #3 ne sont pas versionnées), finitions admin, UX toasts.
+
+## Itérations
+
+### Boucle #4, itérations 1-2 — R1/R2 : version 1.9.2 (42) + report_version 7
+- R1 : gradle.properties 1.9.2/42 ; CHANGELOG : la section Unreleased
+  (télémétrie, envoi serveur) devient v1.9.2 avec les ajouts de la nuit
+  (install_id rapport, camera_capabilities, lens, hook ratio) et les
+  correctifs panorama. assembleDebug + assembleRelease + tests verts,
+  metadata release vérifiée 1.9.2/42, APK réinstallé. Le tag v1.9.2 reste
+  à pousser par Pierre (publication).
+- R2 : report_version 6 → 7 (camera_capabilities). Incident de boucle :
+  mon premier run a validé le build via le code retour de tail (pipe) et
+  commité alors que testDebugUnitTest échouait (le test du sérialiseur
+  épingle la version). Corrigé immédiatement : test mis à 7, build re-
+  vérifié BUILD SUCCESSFUL, commit correctif séparé. Leçon notée : ne
+  jamais mesurer un exit code derrière un pipe.
+- Temps : ~20 min.
+
+### Boucle #4, itération 3 — U3 : toasts « rien de branché » (déjà traité)
+- Constat : le toast répétitif avait déjà été supprimé dans la session
+  précédente — NoReaderException dédiée, et le chemin CONNECT ignore le
+  toast quand l'absence de lecteur est la cause (le texte diagnostic et la
+  puce de connexion couvrent déjà l'information).
+- Décision : sauté, déjà fait. Vérifié par lecture (UsbSerialFragment
+  275-280 et 2087-2092).
+- Temps : ~5 min.
+
+### Boucle #4, itérations 4-5 — S4/S5 : finitions /admin/photos
+- S4 : tables « Effect mode » et « Effect strength » dans les réglages
+  les plus utilisés (les champs étaient collectés dans le payload mais
+  jamais agrégés ni affichés).
+- S5 : la colonne Installs du panneau ratio affiche les install courts,
+  chacun lié vers /admin/events?install=<id> — recouper un modèle avec le
+  flux d'événements d'un utilisateur Discord devient un clic.
+- Vérification : pytest 38 verts (assertions effect_modes/strengths + lien
+  install) ; déployé CT 200, healthz ok local ET via l'URL publique.
+- Temps : ~15 min.
+
+## Résumé de la boucle #4
+
+1. R1 : version 1.9.2 (versionCode 42), CHANGELOG consolidé — la section
+   Unreleased devient v1.9.2 avec les ajouts de la nuit.
+2. R2 : report_version 6 → 7 (camera_capabilities). Incident : un commit
+   passé alors que les tests échouaient (exit code lu derrière un pipe) ;
+   corrigé dans la foulée, test mis à jour, leçon notée.
+3. U3 : toasts « rien de branché » — déjà supprimés, vérifié, sauté.
+4. S4 : effect mode/strength affichés dans les réglages les plus utilisés.
+5. S5 : lignes du panneau ratio liées aux événements par install.
+6. Tout vert : assembleDebug/Release + 223 tests app, 38 tests serveur,
+   service en ligne, APK 1.9.2/42 réinstallé sur le téléphone.
+7. Reste à Pierre : pousser le tag v1.9.2 pour que la CI produise l'APK
+   signé (github release), puis poster sur Discord.
+8. Aucune donnée serveur ne contredit les travaux précédents (99 events,
+   0 erreur, FP4 en v1.9.0 — il verra le badge « behind » dès qu'un
+   autre install fera de la 1.9.2 la référence).
+9. Backlog #4 vide, aucune itération laissée en échec.
+10. Poussé sur origin main.
