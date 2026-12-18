@@ -20,6 +20,7 @@
     <string name="live_grid_hide">Hide framing grid</string>
     <string name="live_camera_dither">Dither</string>
     <string name="live_camera_dither_high">Dither: high-light mode</string>
+    <string name="live_camera_selfie_sensitivity">Selfie sensitivity: %1$s×</string>
     <string name="live_camera_edge">Edge</string>
     <string-array name="live_camera_dither_options">
         <item>Off</item><item>Default</item><item>2x2</item><item>Grid</item><item>Maze</item>

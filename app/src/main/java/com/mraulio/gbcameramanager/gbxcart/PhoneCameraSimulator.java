@@ -283,16 +283,36 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     }
 
     /** The sensor sensitivity ratio assumed for the selected lens facing,
-     * honouring the per-model override when one exists. */
+     * honouring the per-model override when one exists. The front camera
+     * additionally honours the user-tunable ratio from the live camera
+     * settings sheet ("LiveCamera" preferences), which takes precedence over
+     * the per-model and default front values. */
     private float sensitivityRatio() {
+        boolean front = lensFacing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT;
+        if (front) {
+            float userOverride = frontSensitivityOverride();
+            if (userOverride > 0f) return userOverride;
+        }
         Float override = MODEL_BACK_RATIO_OVERRIDES.get(android.os.Build.MODEL);
         if (override != null) {
-            boolean front = lensFacing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT;
             return front ? override / 2f : override;
         }
-        return lensFacing == android.hardware.camera2.CameraMetadata.LENS_FACING_FRONT
-                ? FRONT_CAMERA_SENSITIVITY_RATIO
+        return front ? FRONT_CAMERA_SENSITIVITY_RATIO
                 : GbCameraFrameEncoder.SENSOR_SENSITIVITY_RATIO;
+    }
+
+    /**
+     * Front-camera sensitivity ratio tuned by the user in the live camera
+     * settings sheet; 0 = never tuned, fall back to the per-model or default
+     * front value. Read live so a slider move applies to the next frame
+     * without restarting the camera. Mirrors the "LiveCamera" preferences
+     * file name used by UsbSerialFragment.
+     */
+    private float frontSensitivityOverride() {
+        Context context = appContext;
+        if (context == null) return 0f;
+        return context.getSharedPreferences("LiveCamera", Context.MODE_PRIVATE)
+                .getFloat("front_sensitivity_ratio", 0f);
     }
 
     /**

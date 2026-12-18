@@ -130,6 +130,7 @@
     <string name="live_grid_hide">Masquer la grille de cadrage</string>
     <string name="live_camera_dither">Trame</string>
     <string name="live_camera_dither_high">Trame : lumière forte</string>
+    <string name="live_camera_selfie_sensitivity">Sensibilité selfie : %1$s×</string>
     <string name="live_camera_edge">Contours</string>
     <string-array name="live_camera_dither_options">
         <item>Désactivée</item><item>Par défaut</item><item>2x2</item><item>Grille</item><item>Labyrinthe</item>

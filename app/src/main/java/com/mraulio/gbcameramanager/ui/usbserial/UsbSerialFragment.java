@@ -254,6 +254,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     SeekBar sbGbxCartLiveCameraGain;
     SeekBar sbGbxCartLiveCameraVoltage;
     SeekBar sbGbxCartLiveCameraContrast;
+    /** SeekBar progress that shows the default 4.0 front-camera sensitivity ratio. */
+    private static final int SELFIE_SENSITIVITY_DEFAULT_PROGRESS = 6;
+    View layoutLiveCameraSelfieSensitivity;
+    SeekBar sbGbxCartLiveCameraSelfieSensitivity;
+    TextView tvGbxCartLiveCameraSelfieSensitivity;
     Spinner spLiveCameraDither, spLiveCameraEdge;
     //    public static Switch swIsCartJpUsb;
     Spinner spSaveType;
@@ -645,6 +650,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         sbGbxCartLiveCameraGain = view.findViewById(R.id.sbGbxCartLiveCameraGain);
         sbGbxCartLiveCameraVoltage = view.findViewById(R.id.sbGbxCartLiveCameraVoltage);
         sbGbxCartLiveCameraContrast = view.findViewById(R.id.sbGbxCartLiveCameraContrast);
+        layoutLiveCameraSelfieSensitivity = view.findViewById(R.id.layoutLiveCameraSelfieSensitivity);
+        sbGbxCartLiveCameraSelfieSensitivity = view.findViewById(R.id.sbGbxCartLiveCameraSelfieSensitivity);
+        tvGbxCartLiveCameraSelfieSensitivity = view.findViewById(R.id.tvGbxCartLiveCameraSelfieSensitivity);
         spLiveCameraDither = view.findViewById(R.id.spLiveCameraDither);
         spLiveCameraEdge = view.findViewById(R.id.spLiveCameraEdge);
         etPicNRecStart = view.findViewById(R.id.etPicNRecStart);
@@ -1034,6 +1042,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         liveSettingsButton.setOnClickListener(v -> {
             boolean show = liveSettings.getVisibility() != View.VISIBLE;
             liveSettings.setVisibility(show ? View.VISIBLE : View.GONE);
+            // The selfie-sensitivity ratio only applies to the phone camera
+            // source; a real Game Boy Camera sensor has its own sensitivity.
+            if (show && layoutLiveCameraSelfieSensitivity != null) {
+                layoutLiveCameraSelfieSensitivity
+                        .setVisibility(simulatedPhoneCamera != null ? View.VISIBLE : View.GONE);
+            }
             liveSettingsButton.setContentDescription(getString(show
                     ? R.string.live_camera_hide_settings : R.string.live_camera_show_settings));
             applySettingsColumnVisibility(view);
@@ -3561,13 +3575,66 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             synchronized (this) {
                 gbxCartLiveCameraAuto = false;
                 gbxCartLiveCameraSettings = livePreferences.applyDefaultSensorPreset();
+                livePreferences.values().edit().putFloat("front_sensitivity_ratio", 0f).apply();
             }
             Telemetry.record("camera_preset_reset", new JSONObject());
             cbGbxCartLiveCameraAuto.setChecked(false);
             updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
+            // The selfie-sensitivity override resets with the preset; show the
+            // default 4.0 again (progress fires the label update).
+            sbGbxCartLiveCameraSelfieSensitivity.setProgress(SELFIE_SENSITIVITY_DEFAULT_PROGRESS);
             toast(requireContext(), getString(R.string.live_camera_default_preset_applied));
         });
+        setupSelfieSensitivityControl();
         updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
+    }
+
+    /**
+     * Front-camera sensitivity ratio slider for the phone camera source: the
+     * front module does not always follow the "half of the back ratio"
+     * assumption, so the user can tune it (see
+     * PhoneCameraSimulator.frontSensitivityOverride, which reads the same
+     * preference live). Progress 0..30 maps to 1.0..16.0 in 0.5 steps; the
+     * default 4.0 shows until the user moves the slider.
+     */
+    private void setupSelfieSensitivityControl() {
+        float stored = livePreferences.values().getFloat("front_sensitivity_ratio", 0f);
+        float ratio = stored > 0f ? stored : 4f;
+        sbGbxCartLiveCameraSelfieSensitivity.setMax(30);
+        sbGbxCartLiveCameraSelfieSensitivity.setProgress(Math.round((ratio - 1f) * 2f));
+        updateSelfieSensitivityLabel(ratio);
+        sbGbxCartLiveCameraSelfieSensitivity.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                float value = 1f + progress / 2f;
+                updateSelfieSensitivityLabel(value);
+                if (fromUser) {
+                    livePreferences.values().edit().putFloat("front_sensitivity_ratio", value).apply();
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("key", "front_sensitivity_ratio");
+                        telemetryPayload.put("value", value);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("setting_changed", telemetryPayload);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+            }
+        });
+    }
+
+    private void updateSelfieSensitivityLabel(float ratio) {
+        String label = getString(R.string.live_camera_selfie_sensitivity,
+                String.format(Locale.US, "%.1f", ratio));
+        tvGbxCartLiveCameraSelfieSensitivity.setText(label);
+        sbGbxCartLiveCameraSelfieSensitivity.setContentDescription(label);
     }
 
     private void updateLiveEffect() {

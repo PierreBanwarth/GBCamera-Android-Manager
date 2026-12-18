@@ -268,6 +268,7 @@
     <string name="live_camera_start">GBxCart Live Camera</string>
     <string name="live_camera_simulate">Simular (câmera do celular)</string>
     <string name="live_camera_simulation_failed">Erro da câmera simulada: %1$s</string>
+    <string name="live_camera_selfie_sensitivity">Sensibilidade selfie: %1$s×</string>
     <string name="live_camera_phone_permission_denied">Permissão de câmera negada. A câmera ao vivo simulada precisa da câmera do celular.</string>
 <string name="live_camera_issue_firmware">A câmera ao vivo precisa do firmware personalizado L16 ou mais recente neste leitor (detectado: %1$s). Grave o firmware LK com o FlashGBX — ou use Atualizar firmware em um GBFlash — e tente novamente.</string>
 <string name="live_camera_issue_clk_pin">A câmera ao vivo precisa de um pino CLK conectado: esta revisão de placa do %1$s não o expõe (%2$s). Verifique a revisão da placa e a conexão CLK (PCB 5, 6 ou 101 Mini).</string>
