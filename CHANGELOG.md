@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Spot metering circle: the live preview gains a fixed-size circle, centered until dragged with a thumb. Once moved, the auto exposure meters only the zone under the circle so that zone keeps its detail; untouched, the default whole-frame lighting is unchanged. Double-tap the circle to recentre and return to the default.
 - Palette search: the image editor gains a search box above the palette carousel, filtering by name or id live, and the palette cards now display the palette name under the swatch.
 - Selfie sensitivity: the live camera settings sheet gains a front-camera sensitivity slider (shown only for the phone camera source), because the front module does not always follow the half-of-the-back assumption — selfies can come out consistently darker or brighter than back shots on some devices. The value applies live and resets with the default preset.
 
