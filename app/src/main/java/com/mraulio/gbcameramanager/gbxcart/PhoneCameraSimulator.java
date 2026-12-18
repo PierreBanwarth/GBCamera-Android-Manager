@@ -106,6 +106,8 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private volatile boolean torchRequested;
     /** Torch confirmed by a successful request; reset when the session stops. */
     private volatile boolean torchActive;
+    /** Zoom wanted on the phone camera (1.0 = none); every request includes it. */
+    private volatile float zoomRatio = 1f;
 
     public PhoneCameraSimulator() {
         this(android.hardware.camera2.CameraMetadata.LENS_FACING_BACK);
@@ -169,6 +171,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                                         builder.addTarget(imageReader.getSurface());
                                         applyFrameRateRange(builder, characteristics);
                                         applyFlashMode(builder);
+                                        applyZoom(builder);
                                         captureSession.setRepeatingRequest(builder.build(), null, handlerRef);
                                         started = true;
                                     } catch (Exception error) {
@@ -366,6 +369,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, targetUs * 1000L);
             builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedSensitivity());
             applyFlashMode(builder);
+            applyZoom(builder);
             captureSession.setRepeatingRequest(builder.build(), null, exposureHandler);
             if (phoneExposureUs == 0) {
                 String message = "Manual sensor exposure active: " + targetUs
@@ -395,6 +399,98 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                 CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE);
         if (range == null) return MANUAL_SENSITIVITY;
         return Math.max(range.getLower(), Math.min(range.getUpper(), MANUAL_SENSITIVITY));
+    }
+
+    /** True when the selected lens supports zooming beyond 1x. */
+    public boolean zoomAvailable() {
+        return maxZoomRatio() > 1f;
+    }
+
+    /** The current zoom ratio applied to the phone camera (1.0 = none). */
+    public float getZoomRatio() {
+        return zoomRatio;
+    }
+
+    /**
+     * Zooms the phone camera, clamped to the sensor's range. The zoom is
+     * applied by re-arming the repeating request, so it survives the manual
+     * exposure re-requests and the torch toggles, which all include it.
+     */
+    public void setZoomRatio(float ratio) {
+        float clamped = Math.max(1f, Math.min(maxZoomRatio(), ratio));
+        if (Math.abs(clamped - zoomRatio) < 0.01f) return;
+        zoomRatio = clamped;
+        reapplyRepeatingRequest();
+    }
+
+    /** Largest zoom ratio the sensor supports, capped at 12x like most camera apps. */
+    public float maxZoomRatio() {
+        if (failed || characteristics == null) return 1f;
+        float max = 1f;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            android.util.Range<Float> range = characteristics.get(
+                    CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE);
+            if (range != null) max = range.getUpper();
+        }
+        if (max <= 1f) {
+            Float scalerMax = characteristics.get(
+                    CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM);
+            if (scalerMax != null) max = scalerMax;
+        }
+        return Math.max(1f, Math.min(12f, max));
+    }
+
+    /** Applies the wanted zoom to a request, via the API the device supports. */
+    private void applyZoom(CaptureRequest.Builder builder) {
+        if (zoomRatio <= 1f) return;
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoomRatio);
+        } else {
+            android.graphics.Rect active = characteristics != null
+                    ? characteristics.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) : null;
+            if (active == null) return;
+            int cropWidth = Math.max(1, (int) (active.width() / zoomRatio));
+            int cropHeight = Math.max(1, (int) (active.height() / zoomRatio));
+            int left = active.left + (active.width() - cropWidth) / 2;
+            int top = active.top + (active.height() - cropHeight) / 2;
+            builder.set(CaptureRequest.SCALER_CROP_REGION,
+                    new android.graphics.Rect(left, top, left + cropWidth, top + cropHeight));
+        }
+    }
+
+    /**
+     * Rebuilds the repeating request for the current state (torch, manual
+     * exposure or the auto fallback) so a zoom change applies immediately.
+     */
+    private void reapplyRepeatingRequest() {
+        android.os.Handler exposureHandler = handler;
+        CameraDevice device = camera;
+        CameraCaptureSession captureSession = session;
+        ImageReader reader = imageReader;
+        if (exposureHandler == null || device == null
+                || captureSession == null || reader == null || !started) return;
+        exposureHandler.post(() -> {
+            try {
+                CaptureRequest.Builder builder = device.createCaptureRequest(
+                        CameraDevice.TEMPLATE_PREVIEW);
+                builder.addTarget(reader.getSurface());
+                if (torchRequested) {
+                    applyFrameRateRange(builder, characteristics);
+                } else if (!manualExposureFailed && phoneExposureUs != 0) {
+                    builder.set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO);
+                    builder.set(CaptureRequest.CONTROL_AE_MODE, CameraMetadata.CONTROL_AE_MODE_OFF);
+                    builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, phoneExposureUs * 1000L);
+                    builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedSensitivity());
+                } else {
+                    applyFrameRateRange(builder, characteristics);
+                }
+                applyFlashMode(builder);
+                applyZoom(builder);
+                captureSession.setRepeatingRequest(builder.build(), null, exposureHandler);
+            } catch (Exception error) {
+                DiagnosticSession.recordLog(TAG, "Zoom request failed; zoom not applied: " + error);
+            }
+        });
     }
 
     /** True when the selected lens has a flash unit to light the scene. */
@@ -456,6 +552,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                     applyFrameRateRange(builder, characteristics);
                 }
                 applyFlashMode(builder);
+                applyZoom(builder);
                 captureSession.setRepeatingRequest(builder.build(), null, exposureHandler);
                 torchActive = torchRequested;
                 Log.i(TAG, "Torch " + (torchRequested ? "on" : "off")
@@ -504,6 +601,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             builder.addTarget(reader.getSurface());
             applyFrameRateRange(builder, characteristics);
             applyFlashMode(builder);
+            applyZoom(builder);
             captureSession.setRepeatingRequest(builder.build(), null, handler);
         } catch (Exception ignored) {
             // The session is failing anyway; the capture loop reports it separately.

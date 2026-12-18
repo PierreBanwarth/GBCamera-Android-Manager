@@ -977,6 +977,27 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             }
             Telemetry.record("spot_metering", telemetryPayload);
         });
+        liveMeteringCircle.setOnZoomListener(new LiveMeteringCircleView.OnZoomListener() {
+            @Override
+            public void onZoomChanged(float ratio) {
+                // The zoom only exists on the phone camera; a real Game Boy
+                // Camera sensor has a fixed lens.
+                if (simulatedPhoneCamera != null && simulatedPhoneCamera.zoomAvailable()) {
+                    simulatedPhoneCamera.setZoomRatio(ratio);
+                }
+            }
+
+            @Override
+            public void onZoomFinished(float ratio) {
+                livePreferences.values().edit().putFloat("zoom_ratio", ratio).apply();
+                JSONObject telemetryPayload = new JSONObject();
+                try {
+                    telemetryPayload.put("ratio", ratio);
+                } catch (JSONException ignored) {
+                }
+                Telemetry.record("zoom_changed", telemetryPayload);
+            }
+        });
         View gridButton = view.findViewById(R.id.btnLiveFramingGrid);
         boolean showGrid = livePreferences.values().getBoolean("framing_grid", false);
         framingGrid.setVisibility(showGrid ? View.VISIBLE : View.GONE);
@@ -2531,7 +2552,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         layoutGbxCartLiveCameraControls.setVisibility(active ? View.VISIBLE : View.GONE);
         if (liveMeteringCircle != null) {
             liveMeteringCircle.setVisibility(active ? View.VISIBLE : View.GONE);
-            if (!active) liveMeteringCircle.reset();
+            if (active) {
+                // The pinch zoom only applies to the phone camera; on a real
+                // Game Boy Camera the gesture is capped to a no-op.
+                boolean zoomable = simulatedPhoneCamera != null && simulatedPhoneCamera.zoomAvailable();
+                liveMeteringCircle.setMaxZoom(zoomable ? simulatedPhoneCamera.maxZoomRatio() : 1f);
+            } else {
+                liveMeteringCircle.reset();
+                liveMeteringCircle.resetZoom();
+            }
         }
         updatePanoramaControls();
         if (!active) {
@@ -3042,6 +3071,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     simulatedPhoneCamera = simulator;
                     applySimulatedDisplayRotation();
                     simulatedLiveReader = reader;
+                    // Restore the persisted zoom with the new session (the
+                    // circle gesture range was set by the layout pass).
+                    if (liveMeteringCircle != null && simulator.zoomAvailable()) {
+                        float savedZoom = livePreferences.values().getFloat("zoom_ratio", 1f);
+                        if (savedZoom > 1f) {
+                            liveMeteringCircle.setZoomRatio(savedZoom);
+                            simulator.setZoomRatio(savedZoom);
+                        }
+                    }
                     // The fallback watcher is only started by ATTACHED/DETACHED
                     // broadcasts otherwise; start it here too so a reader plugged
                     // in while the simulated source was starting is still detected.
