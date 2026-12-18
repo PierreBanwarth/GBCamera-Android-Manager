@@ -505,4 +505,9 @@
     <string name="firmware_update_not_gbflash">La mise à jour du firmware n\'est disponible que sur un lecteur GBFlash.</string>
     <string name="firmware_update_rescue_hint">Le lecteur est peut-être bloqué en mode bootloader — utilisez le bouton « Mettre à jour le firmware » pour le récupérer.</string>
     <string name="firmware_update_wait_connection">Une connexion au lecteur est déjà en cours ; réessayez quand elle sera terminée.</string>
+    <string name="update_available_title">Mise à jour disponible</string>
+    <string name="update_available_message">La version %1$s est disponible — vous utilisez la %2$s. Le téléchargement s\'ouvre dans votre navigateur.</string>
+    <string name="update_download">Télécharger</string>
+    <string name="update_later">Plus tard</string>
+    <string name="update_open_failed">Impossible d\'ouvrir la page de téléchargement.</string>
 </resources>

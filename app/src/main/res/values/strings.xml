@@ -678,4 +678,9 @@ App will close now.</string>
     <string name="firmware_update_not_gbflash">Firmware update is only available on a GBFlash reader.</string>
     <string name="firmware_update_rescue_hint">The reader may be stuck in bootloader mode — use the Update firmware button to recover it.</string>
     <string name="firmware_update_wait_connection">A reader connection is already in progress; try again when it finishes.</string>
+    <string name="update_available_title">Update available</string>
+    <string name="update_available_message">Version %1$s is available — you are running %2$s. The download opens in your browser.</string>
+    <string name="update_download">Download</string>
+    <string name="update_later">Later</string>
+    <string name="update_open_failed">Could not open the download page.</string>
 </resources>

@@ -266,6 +266,11 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             Telemetry.record("app_open", telemetryPayload);
         }
 
+        //Release detection for the sideloaded channels (GitHub Releases /
+        //Discord): once a day, offer the newest APK in a dialog. Store-
+        //installed copies (Play, F-Droid) skip the check by themselves.
+        com.mraulio.gbcameramanager.utils.UpdateChecker.maybeCheckForUpdate(this);
+
         StaticValues.sharedPreferences = getSharedPreferences("Preferences", Context.MODE_PRIVATE);
         Utils.configureStorage(this);
         SharedPreferences.Editor editor = StaticValues.sharedPreferences.edit();
