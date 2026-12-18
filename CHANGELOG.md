@@ -1,6 +1,6 @@
 # Changelog
 
-## v1.9.3.1 - 2026-12-18
+## v1.9.4 - 2026-12-18
 
 ### Fixed
 - Gallery crash reported by an external user: opening the gallery could crash with `IndexOutOfBoundsException` as soon as the first thumbnails finished loading, because a thumbnail callback whose photo had disappeared from the rebuilt timeline (filtered out or hidden as a panorama source) was applied with its stale position into the shorter photo list — the grid died before any thumbnail showed, leaving black squares. The callback is now dropped when its media is gone, and the adapter guards its bounds.
