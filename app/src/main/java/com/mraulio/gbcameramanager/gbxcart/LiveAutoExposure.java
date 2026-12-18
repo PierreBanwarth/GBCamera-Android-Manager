@@ -115,6 +115,57 @@ final class LiveAutoExposure {
         return total;
     }
 
+    /** Number of tiles a window covers. */
+    static int windowTiles(TileWindow window) {
+        return (window.lastColumn - window.firstColumn + 1)
+                * (window.lastRow - window.firstRow + 1);
+    }
+
+    /**
+     * Entropy noise scale of a windowed histogram versus the whole 224-tile
+     * frame: the standard deviation of a histogram fraction scales with
+     * 1/sqrt(samples), so thresholds tuned for the frame must widen by
+     * sqrt(224/windowTiles) or the dither noise alone keeps waking the walk.
+     */
+    static double windowNoiseScale(int windowTiles) {
+        return Math.sqrt(224.0 / Math.max(1, windowTiles));
+    }
+
+    /**
+     * Exponential smoothing of the windowed histogram (weight 0.35 on the new
+     * frame, ~3 frames of memory). A window move resets it: the old zone's
+     * tones have nothing to do with the new one.
+     */
+    static int[] smoothedWindowHistogram(Session session, int[] histogram, TileWindow window) {
+        if (window.firstColumn != session.windowFirstColumn
+                || window.lastColumn != session.windowLastColumn
+                || window.firstRow != session.windowFirstRow
+                || window.lastRow != session.windowLastRow) {
+            session.windowFirstColumn = window.firstColumn;
+            session.windowLastColumn = window.lastColumn;
+            session.windowFirstRow = window.firstRow;
+            session.windowLastRow = window.lastRow;
+            session.smoothedTonesReady = false;
+        }
+        if (!session.smoothedTonesReady) {
+            for (int tone = 0; tone < 4; tone++) {
+                session.smoothedTones[tone] = histogram[tone];
+            }
+            session.smoothedTonesReady = true;
+            return histogram;
+        }
+        int[] out = new int[4];
+        long total = 0;
+        for (int tone = 0; tone < 4; tone++) {
+            session.smoothedTones[tone] = 0.65 * session.smoothedTones[tone]
+                    + 0.35 * histogram[tone];
+            out[tone] = (int) Math.round(session.smoothedTones[tone]);
+            total += out[tone];
+        }
+        if (total == 0) return histogram;
+        return out;
+    }
+
     /** Starts in acquisition (large steps) and switches to tracking once the image is near the target. */
     static final class Session {
         boolean acquiring = true;
@@ -143,6 +194,18 @@ final class LiveAutoExposure {
         /** Set while a recording is open: the walk ramps gently because every captured
          *  frame is baked into the video, and the gain ratchet pauses. */
         boolean toneGentleRamp;
+        /** Exponentially smoothed tone histogram while a metering window narrows
+         *  the sample: a spot circle covers ~5x fewer pixels than the frame, so
+         *  dither noise makes the raw per-frame histogram jump between tones and
+         *  the controller kept waking and re-walking. */
+        final double[] smoothedTones = new double[4];
+        boolean smoothedTonesReady;
+        /** Tile bounds of the previous frame's metering window; moving the
+         *  circle changes the measured zone and resets the smoothing. */
+        int windowFirstColumn = -1;
+        int windowLastColumn = -1;
+        int windowFirstRow = -1;
+        int windowLastRow = -1;
 
         /** Fraction of pixels per oriented tone (0 = darkest ... 3 = brightest), raw
          *  from the latest frame: the solver needs current data, and the per-frame
@@ -438,6 +501,20 @@ final class LiveAutoExposure {
     static int nextToneBalance(Session session, int exposure, int gainIndex, byte[] frame,
                                TileWindow window) {
         int[] histogram = toneHistogram(frame, window);
+        // A metering window samples 5x fewer pixels than the frame: the raw
+        // per-frame histogram is dominated by dither noise, and the walk kept
+        // waking and re-walking. Smooth the windowed histogram over a few
+        // frames, and widen the noise-proportional thresholds by the same
+        // statistical scale so a stable zone settles like the whole frame did.
+        double wakeDrop = WAKE_ENTROPY_DROP;
+        double probeDipTolerance = PROBE_DIP_TOLERANCE;
+        if (window != null) {
+            histogram = smoothedWindowHistogram(session, histogram, window);
+            double noiseScale = windowNoiseScale(windowTiles(window));
+            wakeDrop = Math.min(WAKE_ENTROPY_DROP * 2, WAKE_ENTROPY_DROP * noiseScale);
+            probeDipTolerance = Math.min(PROBE_DIP_TOLERANCE * 2,
+                    PROBE_DIP_TOLERANCE * noiseScale);
+        }
         double entropy = toneEntropy(histogram);
         session.lastToneEntropy = entropy;
         session.toneGainAdjust = 0;
@@ -453,7 +530,7 @@ final class LiveAutoExposure {
         }
         updateModel(session, fractions, logExposure, !session.toneSettled);
         if (session.toneSettled) {
-            if (entropy >= session.settleEntropy - WAKE_ENTROPY_DROP) {
+            if (entropy >= session.settleEntropy - wakeDrop) {
                 session.wakeStreak = 0;
                 return holdOrRatchet(session, exposure, gainIndex);
             }
@@ -484,7 +561,7 @@ final class LiveAutoExposure {
                 session.settleStreak = 0;
                 return constrainExposureRegister(exposure);
             }
-            boolean failed = entropy < session.probeEntropy - PROBE_DIP_TOLERANCE;
+            boolean failed = entropy < session.probeEntropy - probeDipTolerance;
             if (!failed && ++session.probeSteps < PROBE_MAX_STEPS) {
                 return stepExposure(session, exposure, session.probeDirection * EXPLORE_STEP_LOG2);
             }

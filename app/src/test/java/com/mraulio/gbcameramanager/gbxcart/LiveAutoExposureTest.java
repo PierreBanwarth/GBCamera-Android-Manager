@@ -694,4 +694,52 @@ public class LiveAutoExposureTest {
         assertTrue(new LiveAutoExposure.TileWindow(3, 1, 0, 3).isEmpty());
         assertTrue(new LiveAutoExposure.TileWindow(0, 3, 5, 2).isEmpty());
     }
+
+    @Test
+    public void windowNoiseScaleFollowsTheSampleCount() {
+        assertEquals(1.0, LiveAutoExposure.windowNoiseScale(224), 1e-9);
+        assertEquals(2.0, LiveAutoExposure.windowNoiseScale(56), 1e-9);
+        assertTrue(LiveAutoExposure.windowNoiseScale(1) > 2.0);
+    }
+
+    @Test
+    public void smoothedWindowHistogramDampsAlternatingDitherNoise() {
+        LiveAutoExposure.Session session = new LiveAutoExposure.Session();
+        LiveAutoExposure.TileWindow window = new LiveAutoExposure.TileWindow(4, 11, 3, 10);
+        int[] a = {6400, 0, 0, 0};
+        int[] b = {0, 6400, 0, 0};
+        // First frame initializes with the raw histogram.
+        int[] first = LiveAutoExposure.smoothedWindowHistogram(session, a, window);
+        assertEquals(6400, first[0]);
+        int[] second = LiveAutoExposure.smoothedWindowHistogram(session, b, window);
+        // Alternating frames converge towards the half/half average instead
+        // of jumping between the two extremes frame to frame.
+        int[] samples = second;
+        int[] last = samples;
+        for (int i = 0; i < 12; i++) {
+            last = LiveAutoExposure.smoothedWindowHistogram(session, i % 2 == 0 ? a : b, window);
+        }
+        // The raw histogram jumps the full 6400 between the two extremes
+        // frame to frame; the smoothed one swings by less than a quarter of
+        // that around the half/half average.
+        assertTrue(Math.abs(last[0] - last[1]) < 1600);
+        assertTrue(last[0] > 2000);
+        assertTrue(last[1] > 2000);
+    }
+
+    @Test
+    public void movingTheWindowResetsTheSmoothing() {
+        LiveAutoExposure.Session session = new LiveAutoExposure.Session();
+        LiveAutoExposure.TileWindow window = new LiveAutoExposure.TileWindow(4, 11, 3, 10);
+        int[] a = {6400, 0, 0, 0};
+        LiveAutoExposure.smoothedWindowHistogram(session, a, window);
+        LiveAutoExposure.smoothedWindowHistogram(session, new int[]{0, 0, 0, 6400}, window);
+        // The circle moved to another zone: the first frame of the new zone
+        // must not be a blend with the old one.
+        LiveAutoExposure.TileWindow moved = new LiveAutoExposure.TileWindow(0, 3, 0, 3);
+        int[] fresh = LiveAutoExposure.smoothedWindowHistogram(session, new int[]{0, 6400, 0, 0}, moved);
+        assertEquals(6400, fresh[1]);
+        assertEquals(0, fresh[3]);
+    }
+
 }

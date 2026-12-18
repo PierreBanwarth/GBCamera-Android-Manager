@@ -2648,6 +2648,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     // Torch state at capture time: torch-lit shots are much
                     // brighter, which matters when reading the brightness stats.
                     telemetryPayload.put("torch", simulatedPhoneCamera.isTorchActive());
+                    // Zoom actually applied by the sensor: zoomed shots frame a
+                    // tighter scene, so their brightness stats must not mix with
+                    // native ones.
+                    telemetryPayload.put("zoom_ratio", simulatedPhoneCamera.getZoomRatio());
+                    // Whether the spot-metering circle was moved: windowed auto
+                    // exposure behaves differently from whole-frame, keep the
+                    // populations separable server-side.
+                    telemetryPayload.put("spot_metering",
+                            liveMeteringCircle != null && liveMeteringCircle.getMeteringWindow() != null);
                 }
                 telemetryPayload.put("gain_index", currentSettings.gainIndex);
                 telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
