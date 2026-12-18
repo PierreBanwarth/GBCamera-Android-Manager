@@ -241,6 +241,20 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
         return rotated;
     }
 
+    /**
+     * Drops the cached rotated variants of one image after its pixels
+     * changed (palette, frame, inversion). Without this the grid keeps
+     * showing the old colors until the process restarts: the cache is
+     * static, so it outlives every adapter.
+     */
+    static void invalidateRotated(String hashCode) {
+        if (hashCode == null) return;
+        String prefix = hashCode + ":";
+        for (String key : rotatedImageCache.snapshot().keySet()) {
+            if (key.startsWith(prefix)) rotatedImageCache.remove(key);
+        }
+    }
+
     private class RecordHolder {
         TextView txtTitle, txtTags, txtDate;
         ImageView imageItem, selectionCheck, syncStatusIcon;

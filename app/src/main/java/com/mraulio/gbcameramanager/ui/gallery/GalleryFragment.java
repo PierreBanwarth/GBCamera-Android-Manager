@@ -294,6 +294,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 galleryFloatingControls.setVisibility(VISIBLE);
                 if (StaticValues.fab != null && selectionMode[0]) StaticValues.fab.show();
                 setEnabled(false);
+                renderGalleryPage();
             }
         };
         requireActivity().getOnBackPressedDispatcher().addCallback(getViewLifecycleOwner(), galleryViewerBackCallback);
@@ -639,6 +640,10 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 galleryFloatingControls.setVisibility(VISIBLE);
                 if (StaticValues.fab != null && selectionMode[0]) StaticValues.fab.show();
                 galleryViewerBackCallback.setEnabled(false);
+                // The editor may have changed a photo (palette, frame,
+                // inversion): re-render so the grid reflects what was
+                // saved instead of its pre-viewer bitmaps.
+                renderGalleryPage();
             }
         });
         galleryMediaViewer.show();
@@ -947,6 +952,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     MainImageDialog mainImageDialog = new MainImageDialog(gridView, keepFrame, lastPage, 0,
                             filteredGbcImages, getContext(), displayMetrics, showPalettes, getActivity(),
                             port, usbIoManager, tvResponseBytes, connection, tv, manager, selectedImages, customGridViewAdapterImage);
+                    mainImageDialog.setOnDismissCallback(() -> renderGalleryPage());
                     mainImageDialog.showImageDialog();
                 } else Utils.toast(getContext(), getString(R.string.select_minimum_toast));
 

@@ -1277,6 +1277,7 @@ public class GalleryUtils {
         //Because when exporting to json, hex or printing I use this method but don't want to keep the changes
         if (save != null && save) {
             diskCache.put(gbcImage.getHashCode(), resultBitmap);
+            CustomGridViewAdapterImage.invalidateRotated(gbcImage.getHashCode());
             new UpdateImageAsyncTask(gbcImage).execute();
         }
         return resultBitmap;
