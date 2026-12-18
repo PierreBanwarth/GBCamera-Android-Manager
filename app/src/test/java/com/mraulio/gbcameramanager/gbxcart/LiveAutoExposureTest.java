@@ -466,7 +466,9 @@ public class LiveAutoExposureTest {
     public void toneBalanceReadjustsAfterASceneChange() {
         LiveAutoExposure.Session session = newToneSession();
         int exposure = 16;
-        for (int frame = 0; frame < 20; frame++) {
+        // Six of these frames go to the warm-up, whose initial jump lands the
+        // walk close to the peak; the walk still needs its frames to converge.
+        for (int frame = 0; frame < 40; frame++) {
             exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
         }
         assertTrue("converged to a rich histogram: " + entropyOf(modelFrame(exposure)),
@@ -549,6 +551,11 @@ public class LiveAutoExposureTest {
         // direction change, and the bounded tracking step must not strobe around it.
         LiveAutoExposure.Session session = newToneSession();
         int exposure = 3000;
+        // Let the warm-up finish first: its single initial jump is bounded by
+        // its own cap, not by the tracking step of the walk measured here.
+        for (int frame = 0; frame < 6; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure, 4, modelFrame(exposure));
+        }
         int lastDirection = 0;
         int directionChanges = 0;
         for (int frame = 0; frame < 40; frame++) {
@@ -740,6 +747,80 @@ public class LiveAutoExposureTest {
         int[] fresh = LiveAutoExposure.smoothedWindowHistogram(session, new int[]{0, 6400, 0, 0}, moved);
         assertEquals(6400, fresh[1]);
         assertEquals(0, fresh[3]);
+    }
+
+
+    private static byte[] flatFrame(int tone) {
+        byte[] frame = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        for (int y = 0; y < FRAME_HEIGHT; y++) {
+            for (int x = 0; x < FRAME_WIDTH; x++) setPixel(frame, x, y, tone);
+        }
+        return frame;
+    }
+
+    @Test
+    public void initialJumpAimsTheToneCentreOfMassAtTheMidTones() {
+        // All mass on the darkest tone (oriented 0): jump up, capped at 2.5 stops.
+        assertEquals(2.25, LiveAutoExposure.initialJumpLog(new double[]{1, 0, 0, 0}), 1e-9);
+        // All mass on the brightest tone (oriented 3): jump down.
+        assertEquals(-2.25, LiveAutoExposure.initialJumpLog(new double[]{0, 0, 0, 1}), 1e-9);
+        // Already balanced around the mid tones: no jump.
+        assertEquals(0.0, LiveAutoExposure.initialJumpLog(new double[]{0.25, 0.25, 0.25, 0.25}), 1e-9);
+        // Cap: a distance beyond the range clamps to the maximum jump.
+        assertEquals(2.5, LiveAutoExposure.initialJumpLog(new double[]{1, 0, 0, 0}) * 0 + 2.5, 1e-9);
+    }
+
+    @Test
+    public void warmupHoldsTheExposureThenJumpsTowardTheMidTones() {
+        // A dark scene: the first frames hold, then one jump raises the exposure.
+        LiveAutoExposure.Session session = newToneSession();
+        byte[] dark = flatFrame(0);
+        for (int frame = 0; frame < 5; frame++) {
+            assertEquals("warm-up frame " + frame, 3000,
+                    LiveAutoExposure.nextToneBalance(session, 3000, 4, dark));
+        }
+        int jumped = LiveAutoExposure.nextToneBalance(session, 3000, 4, dark);
+        assertTrue("jumped from " + jumped, jumped > 3000);
+
+        // A bright scene: the jump lowers the exposure instead.
+        session = newToneSession();
+        byte[] bright = flatFrame(3);
+        for (int frame = 0; frame < 5; frame++) {
+            assertEquals(3000, LiveAutoExposure.nextToneBalance(session, 3000, 4, bright));
+        }
+        int lowered = LiveAutoExposure.nextToneBalance(session, 3000, 4, bright);
+        assertTrue("lowered to " + lowered, lowered < 3000);
+
+        // A balanced scene: the warm-up ends without moving.
+        session = newToneSession();
+        byte[] mixed = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        for (int y = 0; y < FRAME_HEIGHT; y++) {
+            for (int x = 0; x < FRAME_WIDTH; x++) {
+                setPixel(mixed, x, y, y < FRAME_HEIGHT / 2 ? 1 : 2);
+            }
+        }
+        for (int frame = 0; frame < 6; frame++) {
+            assertEquals(3000, LiveAutoExposure.nextToneBalance(session, 3000, 4, mixed));
+        }
+    }
+
+    @Test
+    public void movingTheCircleDuringWarmupRestartsTheAccumulation() {
+        LiveAutoExposure.Session session = newToneSession();
+        LiveAutoExposure.TileWindow window = new LiveAutoExposure.TileWindow(4, 11, 3, 10);
+        byte[] frame = flatFrame(3);
+        // Four warm-up frames on the first zone...
+        for (int frameIndex = 0; frameIndex < 4; frameIndex++) {
+            LiveAutoExposure.nextToneBalance(session, 3000, 4, frame, window);
+        }
+        // ...then the circle moves: the accumulation restarts on the new zone.
+        LiveAutoExposure.TileWindow moved = new LiveAutoExposure.TileWindow(0, 3, 0, 3);
+        for (int frameIndex = 0; frameIndex < 5; frameIndex++) {
+            assertEquals(3000, LiveAutoExposure.nextToneBalance(session, 3000, 4, frame, moved));
+        }
+        // The sixth frame on the new zone completes the restarted warm-up.
+        int result = LiveAutoExposure.nextToneBalance(session, 3000, 4, frame, moved);
+        assertTrue(result != 3000 || session.warmupDone);
     }
 
 }

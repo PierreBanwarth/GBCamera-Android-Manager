@@ -166,6 +166,82 @@ final class LiveAutoExposure {
         return out;
     }
 
+    /**
+     * Warm-up of a fresh session: hold the exposure for the first frames —
+     * no level adjusts while the picture is still settling, so the start does
+     * not flicker — and average their histograms. When enough frames are in,
+     * one bounded jump aims the tone centre of mass at the mid tones (stable
+     * and contrasted: neither too black nor too white), and the walk refines
+     * for the zone from there. Moving the circle restarts the warm-up.
+     */
+    private static int warmup(Session session, int exposure, int[] histogram, TileWindow window) {
+        session.toneGainAdjust = 0;
+        session.lastToneEntropy = toneEntropy(histogram);
+        if (window != null) {
+            if (window.firstColumn != session.windowFirstColumn
+                    || window.lastColumn != session.windowLastColumn
+                    || window.firstRow != session.windowFirstRow
+                    || window.lastRow != session.windowLastRow) {
+                session.windowFirstColumn = window.firstColumn;
+                session.windowLastColumn = window.lastColumn;
+                session.windowFirstRow = window.firstRow;
+                session.windowLastRow = window.lastRow;
+                java.util.Arrays.fill(session.warmupTones, 0);
+                session.warmupFramesRemaining = TONE_WARMUP_FRAMES;
+                session.smoothedTonesReady = false;
+            }
+        }
+        for (int tone = 0; tone < 4; tone++) {
+            session.warmupTones[tone] += histogram[tone];
+        }
+        if (--session.warmupFramesRemaining > 0) {
+            return constrainExposureRegister(exposure);
+        }
+        session.warmupDone = true;
+        int[] average = warmupAverage(session, histogram);
+        // The zone average seeds the window smoothing, so the EMA continues
+        // from it instead of jumping of its own.
+        for (int tone = 0; tone < 4; tone++) session.smoothedTones[tone] = average[tone];
+        session.smoothedTonesReady = window != null;
+        double[] fractions = orientedFractions(session, average);
+        System.arraycopy(fractions, 0, session.rawFractions, 0, 4);
+        double[] cumulative = cumulativeFractions(fractions);
+        System.arraycopy(cumulative, 0, session.lastCumulative, 0, 3);
+        session.fractionsInitialized = true;
+        session.lastLogExposure = Math.log(exposure) / LN2;
+        session.lastToneEntropy = toneEntropy(average);
+        double jump = initialJumpLog(fractions);
+        if (Math.abs(jump) >= 0.1) {
+            session.settleStreak = 0;
+            return stepExposure(session, exposure, jump);
+        }
+        return constrainExposureRegister(exposure);
+    }
+
+    /** The warm-up accumulation as a one-frame-sized histogram. */
+    private static int[] warmupAverage(Session session, int[] lastHistogram) {
+        int[] average = new int[4];
+        long total = 0;
+        for (int tone = 0; tone < 4; tone++) {
+            average[tone] = (int) Math.round(session.warmupTones[tone] / TONE_WARMUP_FRAMES);
+            total += average[tone];
+        }
+        return total == 0 ? lastHistogram : average;
+    }
+
+    /**
+     * Ballpark first move from the warm-up average: aims the oriented tone
+     * centre of mass at the mid tones in one bounded jump. Oriented 3 is the
+     * brightest tone, so a mass beyond 1.5 means too much light and the jump
+     * is negative.
+     */
+    static double initialJumpLog(double[] orientedFractions) {
+        double centre = 0;
+        for (int tone = 0; tone < 4; tone++) centre += tone * orientedFractions[tone];
+        double jump = (TONE_BALANCE_TARGET - centre) * TONE_STOPS_PER_UNIT;
+        return Math.max(-MAX_INITIAL_JUMP_LOG2, Math.min(MAX_INITIAL_JUMP_LOG2, jump));
+    }
+
     /** Starts in acquisition (large steps) and switches to tracking once the image is near the target. */
     static final class Session {
         boolean acquiring = true;
@@ -206,6 +282,10 @@ final class LiveAutoExposure {
         int windowLastColumn = -1;
         int windowFirstRow = -1;
         int windowLastRow = -1;
+        /** Warm-up: raw histogram accumulation while the first frames are held. */
+        final double[] warmupTones = new double[4];
+        int warmupFramesRemaining = TONE_WARMUP_FRAMES;
+        boolean warmupDone;
 
         /** Fraction of pixels per oriented tone (0 = darkest ... 3 = brightest), raw
          *  from the latest frame: the solver needs current data, and the per-frame
@@ -472,6 +552,21 @@ final class LiveAutoExposure {
      *  in one frame — the visible brightness jump users complained about. The
      *  return now runs over a few frames and settles on arrival. */
     private static final double UNDO_STEP_LOG2 = 0.25;
+    /**
+     * Frames held at the start of a session before the first exposure move.
+     * Their histograms are averaged, so the initial adjustment lands on data
+     * instead of walking visibly frame by frame — the start does not flicker.
+     */
+    private static final int TONE_WARMUP_FRAMES = 6;
+    /**
+     * Tone centre of mass the initial jump aims at: the mid tones, neither
+     * too black nor too white — a stable and contrasted starting point.
+     */
+    private static final double TONE_BALANCE_TARGET = 1.5;
+    /** Exposure stops per tone unit of centre-of-mass error for the initial jump. */
+    private static final double TONE_STOPS_PER_UNIT = 1.5;
+    /** Largest initial jump, in stops. */
+    private static final double MAX_INITIAL_JUMP_LOG2 = 2.5;
     private static final double LN2 = Math.log(2);
 
     /**
@@ -509,11 +604,16 @@ final class LiveAutoExposure {
         double wakeDrop = WAKE_ENTROPY_DROP;
         double probeDipTolerance = PROBE_DIP_TOLERANCE;
         if (window != null) {
-            histogram = smoothedWindowHistogram(session, histogram, window);
             double noiseScale = windowNoiseScale(windowTiles(window));
             wakeDrop = Math.min(WAKE_ENTROPY_DROP * 2, WAKE_ENTROPY_DROP * noiseScale);
             probeDipTolerance = Math.min(PROBE_DIP_TOLERANCE * 2,
                     PROBE_DIP_TOLERANCE * noiseScale);
+        }
+        if (!session.warmupDone) {
+            return warmup(session, exposure, histogram, window);
+        }
+        if (window != null) {
+            histogram = smoothedWindowHistogram(session, histogram, window);
         }
         double entropy = toneEntropy(histogram);
         session.lastToneEntropy = entropy;
@@ -544,8 +644,17 @@ final class LiveAutoExposure {
             session.probeEntropy = -1;
         }
         if (entropy >= SETTLE_ENTROPY) {
-            settle(session, entropy);
-            return settleSnap(exposure);
+            int snapped = settleSnap(exposure);
+            if (snapped == exposure) {
+                settle(session, entropy);
+                return snapped;
+            }
+            // The Game Boy register snap moves the exposure: freezing here
+            // would trust the histogram of a frame the controller is about
+            // to stop holding. Verify at the snapped exposure first, so the
+            // hold never settles on stale contrast.
+            session.settleStreak = 0;
+            return snapped;
         }
         int blindTone = blindTone(session);
         if (blindTone >= 0) {
