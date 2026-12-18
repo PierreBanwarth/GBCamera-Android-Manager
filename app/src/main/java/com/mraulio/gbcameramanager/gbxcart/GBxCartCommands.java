@@ -59,6 +59,20 @@ public class GBxCartCommands {
             public static final int CAMERA_LIVE_FRAME_SIZE = 16 * 14 * 16;
         public static final int CAMERA_LIVE_FRAME_WIDTH = 128;
         public static final int CAMERA_LIVE_FRAME_HEIGHT = 112;
+            /**
+             * Raw 2-bit tone that means a bright pixel in every live capture
+             * source (0 = white, the Game Boy convention). Verified: the real
+             * GB Camera sensor, the seeded SimulatedReader (frames captured
+             * from physical readers) and the phone-camera simulator all emit
+             * it — GbCameraFrameEncoder inverts its brightness steps to tone
+             * 0 = white since the v1.8.1 polarity fix that made the phone live
+             * view render as a negative (see PreviewLumaGain, which documents
+             * "0 for every source"). Kept as one named constant so a future
+             * source with a different polarity changes it in exactly one
+             * place; the exposure overlay analysis and the preview effects
+             * both read it.
+             */
+            static final int LIVE_BRIGHT_TONE_INDEX = 0;
             public static final int MIN_EXPOSURE_MICROSECONDS = 256;
             public static final int MAX_EXPOSURE_MICROSECONDS = 1048560;
             public static final int MIN_VOLTAGE_OUT_MILLIVOLTS = -992;
@@ -363,6 +377,18 @@ public class GBxCartCommands {
          */
         default LiveMeteringWindow getMeteringWindow() {
             return null;
+        }
+
+        /**
+         * Whether the live preview publishes the exposure overlay data — the
+         * polarity-normalized 4-tone histogram and the clipped tile counts of
+         * each preview frame, for the future zebra/histogram overlay. The
+         * default is false: the current UI never asks for it, a later UI wave
+         * overrides this to enable the overlay. When enabled, the analysis
+         * runs on the preview worker thread, never on the capture thread.
+         */
+        default boolean isExposureOverlayDataEnabled() {
+            return false;
         }
 
         void onAutomaticSettings(LiveCameraSettings settings);
@@ -2155,6 +2181,42 @@ public class GBxCartCommands {
                 .withTwoDimensionalEdge();
     }
 
+    /**
+     * Per-frame auto exposure step of the live capture loop, extracted pure so
+     * the freeze discipline of a multi-frame stack is unit-testable on the
+     * JVM. While a stack is active the settings are held exactly as they were
+     * when the stack started — no tone-balance walk, no gain ratchet, no
+     * controller notification — and the exposure resumes on the first frame
+     * after the delivery. Outside a stack the behaviour is identical to the
+     * historical inline loop block: gentle ramp while a recording is open,
+     * tone-balance adjustment, controller notification and the "Auto" status
+     * line.
+     *
+     * @param status appended with the "Auto" status line when the adjustment runs
+     * @return the settings for the next frame (unchanged when manual or frozen)
+     */
+    static LiveCameraSettings applyFrameAutoExposure(byte[] frame, LiveCameraSettings settings,
+                                                     LiveAutoExposure.Session autoSession,
+                                                     LiveCameraSettingsController settingsController,
+                                                     boolean automatic, boolean recordingActive,
+                                                     boolean stackActive, StringBuilder status) {
+        if (!automatic || stackActive) {
+            return settings;
+        }
+        // While a recording is open every captured frame is baked into the
+        // video, so adaptation ramps gently and the gain ratchet pauses.
+        autoSession.toneGentleRamp = recordingActive;
+        LiveCameraSettings adjusted = adjustLiveCameraSettings(frame, settings, autoSession,
+                settingsController.getMeteringWindow()).constrain();
+        settingsController.onAutomaticSettings(adjusted);
+        status.append(String.format(Locale.ROOT, "\nAuto: %s · %s · tones %d%%",
+                LiveExposureFormat.format(adjusted.exposureMicroseconds),
+                getGainLabel(adjusted.gainIndex),
+                (int) Math.round(autoSession.lastToneEntropy * 100)));
+        if (!autoSession.toneSettled) status.append(" · adaptation");
+        return adjusted;
+    }
+
     static LiveCameraSettings initialAutomaticCameraSettings() {
         return initialAutomaticCameraSettings(new LiveCameraSettings(
                 0x10000, 4, 0, 0, true, 0, 3, 1, false, 8, 1, false));
@@ -2255,6 +2317,15 @@ public class GBxCartCommands {
         public final String captureRequestId;
         public final long captureTimestampNanos;
         public final String captureError;
+        /**
+         * Oriented 4-tone histogram of the preview frame (index 0 = darkest,
+         * 3 = brightest) for the future zebra/histogram overlay, computed on
+         * the preview worker. Null when the overlay data is disabled — the
+         * two clipped-tile counts below are then 0 and meaningless.
+         */
+        public final int[] exposureToneHistogram;
+        public final int exposureClippedHighTiles;
+        public final int exposureClippedLowTiles;
 
         public LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount, LiveCameraSettings settings) {
             this(bitmap, frame, status, frameCount, settings, null);
@@ -2265,12 +2336,14 @@ public class GBxCartCommands {
         }
 
         public LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount, LiveCameraSettings settings, LivePalette palette, LiveEffect effect) {
-            this(bitmap, frame, status, frameCount, settings, palette, effect, null, 0L, null);
+            this(bitmap, frame, status, frameCount, settings, palette, effect, null, 0L, null, null, 0, 0);
         }
 
         private LiveCameraProgress(Bitmap bitmap, byte[] frame, String status, int frameCount,
                                    LiveCameraSettings settings, LivePalette palette, LiveEffect effect,
-                                   String captureRequestId, long captureTimestampNanos, String captureError) {
+                                   String captureRequestId, long captureTimestampNanos, String captureError,
+                                   int[] exposureToneHistogram, int exposureClippedHighTiles,
+                                   int exposureClippedLowTiles) {
             this.bitmap = bitmap;
             this.frame = frame;
             this.status = status;
@@ -2281,20 +2354,241 @@ public class GBxCartCommands {
             this.captureRequestId = captureRequestId;
             this.captureTimestampNanos = captureTimestampNanos;
             this.captureError = captureError;
+            this.exposureToneHistogram = exposureToneHistogram;
+            this.exposureClippedHighTiles = exposureClippedHighTiles;
+            this.exposureClippedLowTiles = exposureClippedLowTiles;
+        }
+
+        /**
+         * Preview progress carrying the exposure overlay data computed on the
+         * preview worker (see {@code computePreviewExposureData}).
+         */
+        static LiveCameraProgress previewWithExposureData(Bitmap bitmap, byte[] frame, String status,
+                                                         int frameCount, LiveCameraSettings settings,
+                                                         LivePalette palette, LiveEffect effect,
+                                                         int[] exposureToneHistogram,
+                                                         int exposureClippedHighTiles,
+                                                         int exposureClippedLowTiles) {
+            return new LiveCameraProgress(bitmap, frame, status, frameCount, settings, palette,
+                    effect, null, 0L, null, exposureToneHistogram,
+                    exposureClippedHighTiles, exposureClippedLowTiles);
         }
 
         private static LiveCameraProgress captureResult(String requestId, byte[] frame,
                                                         LiveCameraSettings settings, LivePalette palette,
                                                         int frameCount, long captureTimestampNanos) {
             return new LiveCameraProgress(null, frame, "Panorama frame captured", frameCount,
-                    settings, palette, null, requestId, captureTimestampNanos, null);
+                    settings, palette, null, requestId, captureTimestampNanos, null, null, 0, 0);
         }
 
         private static LiveCameraProgress captureFailure(String requestId, String error,
                                                         LiveCameraSettings settings, int frameCount) {
-            return new LiveCameraProgress(null, null, "Panorama frame capture failed", frameCount,
-                    settings, null, null, requestId, 0L, error);
+            return captureFailure(requestId, error, "Panorama frame capture failed", settings, frameCount);
         }
+
+        private static LiveCameraProgress captureFailure(String requestId, String error, String status,
+                                                        LiveCameraSettings settings, int frameCount) {
+            return new LiveCameraProgress(null, null, status, frameCount,
+                    settings, null, null, requestId, 0L, error, null, 0, 0);
+        }
+    }
+
+    /**
+     * State machine of one bounded multi-frame stack — the photo-only "long
+     * exposure" of the live camera — inside the live capture loop. Pure JVM,
+     * no Android dependency, so the loop wiring around it stays unit-testable.
+     *
+     * <p>Lifecycle: {@link #request} arms a pending stack; the capture loop
+     * consumes it with {@link #startPendingStack} at the top of the next
+     * iteration; every captured frame is then accumulated into a
+     * {@link FrameStacker} of the requested capacity until {@link #isComplete};
+     * the loop delivers {@link #deliveryFrame} as a dedicated capture result
+     * under the id {@code baseId + "#stack"} and calls {@link #finishDelivery}.
+     * Any stop or failure in between calls {@link #takeUnfinished}, which
+     * abandons the partial stack (no partial photo is ever delivered) and
+     * reports the base id so the loop can publish a capture failure.</p>
+     *
+     * <p>Exclusivity, both ways: a stack never starts while a dedicated
+     * panorama capture or a recording is outstanding, and
+     * {@code LiveCameraAsyncTask.requestNextCapture} refuses while a stack is
+     * pending or active. All methods are synchronized on this instance: the
+     * UI thread arms requests while the capture thread consumes frames.</p>
+     */
+    static final class FrameStackCapture {
+
+        /** Suffix appended to the base id to build the delivered stack result id. */
+        static final String DELIVERY_ID_SUFFIX = "#stack";
+
+        private String pendingBaseId;
+        private int pendingFrameCount;
+        private String activeBaseId;
+        private int activeFrameCount;
+        private FrameStacker stacker;
+
+        /** Snapshot of a stack interrupted before completion. */
+        static final class UnfinishedStack {
+            final String baseId;
+            final int framesAccumulated;
+            final int framesWanted;
+
+            UnfinishedStack(String baseId, int framesAccumulated, int framesWanted) {
+                this.baseId = baseId;
+                this.framesAccumulated = framesAccumulated;
+                this.framesWanted = framesWanted;
+            }
+        }
+
+        /**
+         * Arms one stack request.
+         *
+         * @param baseId                requester id the result/failure is published under
+         * @param frameCount            number of frames to accumulate, at least 2
+         * @param loopClosed            the live camera loop already stopped
+         * @param dedicatedCaptureOutstanding a dedicated panorama capture is pending or running
+         * @param recordingActive       a live recording is open
+         * @return null when accepted, otherwise the English rejection reason
+         * @throws IllegalArgumentException when frameCount is below 2
+         */
+        synchronized String request(String baseId, int frameCount, boolean loopClosed,
+                                    boolean dedicatedCaptureOutstanding, boolean recordingActive) {
+            if (frameCount < 2) {
+                throw new IllegalArgumentException("frameCount must be >= 2, got " + frameCount);
+            }
+            if (baseId == null || baseId.isEmpty()) return "the request carries no base id";
+            if (loopClosed) return "the live camera loop is closed";
+            if (dedicatedCaptureOutstanding) return "a dedicated frame capture is outstanding";
+            if (recordingActive) return "a live recording is active";
+            if (hasPendingOrActiveStack()) return "another stack is already in progress";
+            pendingBaseId = baseId;
+            pendingFrameCount = frameCount;
+            return null;
+        }
+
+        /** True while a stack is armed or running: dedicated captures must not start. */
+        synchronized boolean hasPendingOrActiveStack() {
+            return pendingBaseId != null || activeBaseId != null;
+        }
+
+        /** Consumes an armed request into an active stack; true when one just started. */
+        synchronized boolean startPendingStack() {
+            if (pendingBaseId == null) return false;
+            activeBaseId = pendingBaseId;
+            activeFrameCount = pendingFrameCount;
+            stacker = new FrameStacker(pendingFrameCount);
+            pendingBaseId = null;
+            pendingFrameCount = 0;
+            return true;
+        }
+
+        synchronized boolean isStackActive() {
+            return activeBaseId != null;
+        }
+
+        /**
+         * True while the exposure must hold still: from the first stacked
+         * frame until the delivery unfreezes it.
+         */
+        synchronized boolean isExposureFrozen() {
+            return activeBaseId != null;
+        }
+
+        /** Id under which the completed stack is delivered. */
+        synchronized String deliveryId() {
+            return activeBaseId + DELIVERY_ID_SUFFIX;
+        }
+
+        synchronized boolean addFrame(byte[] frame) {
+            FrameStacker active = stacker;
+            return active != null && active.addFrame(frame);
+        }
+
+        synchronized boolean isComplete() {
+            return stacker != null && stacker.isComplete();
+        }
+
+        /** Requantized stack result; call only on a complete stack. */
+        synchronized byte[] deliveryFrame() {
+            return stacker.requantize();
+        }
+
+        /** Clears the delivered stack and unfreezes the exposure. */
+        synchronized void finishDelivery() {
+            activeBaseId = null;
+            activeFrameCount = 0;
+            stacker = null;
+        }
+
+        /**
+         * Abandons an armed or running stack and reports what was lost: no
+         * partial photo is ever delivered. Null when no stack exists.
+         */
+        synchronized UnfinishedStack takeUnfinished() {
+            String baseId = activeBaseId != null ? activeBaseId : pendingBaseId;
+            if (baseId == null) return null;
+            int framesWanted = activeBaseId != null ? activeFrameCount : pendingFrameCount;
+            int framesAccumulated = stacker != null ? stacker.getFrameCount() : 0;
+            pendingBaseId = null;
+            pendingFrameCount = 0;
+            finishDelivery();
+            return new UnfinishedStack(baseId, framesAccumulated, framesWanted);
+        }
+    }
+
+    /**
+     * Stack branch of the live capture loop, extracted pure so the wiring is
+     * unit-testable on the JVM. Feeds one captured frame to the active stack
+     * and, once the requested frame count is accumulated, produces the
+     * dedicated capture result that carries the requantized stack frame. The
+     * loop publishes the returned progress and nothing else changes; when
+     * null is returned the frame only flows through the normal paths.
+     *
+     * @param frameCount total frames captured by the loop so far
+     * @return the delivery progress once the stack completes, otherwise null
+     */
+    static LiveCameraProgress processStackedFrame(FrameStackCapture stack, byte[] frame,
+                                                  LiveCameraSettings settings, LivePalette palette,
+                                                  int frameCount, long captureTimestampNanos) {
+        if (!stack.isStackActive()) return null;
+        stack.addFrame(frame);
+        if (!stack.isComplete()) return null;
+        LiveCameraProgress result = LiveCameraProgress.captureResult(stack.deliveryId(),
+                stack.deliveryFrame(), settings, palette, frameCount, captureTimestampNanos);
+        stack.finishDelivery();
+        return result;
+    }
+
+    /**
+     * Capture failure of an interrupted multi-frame stack. The partial stack
+     * is abandoned — never delivered — and the base id receives the failure
+     * with an explicit reason, mirroring the unfinished dedicated-capture
+     * handling of the loop's finally block.
+     *
+     * @return the failure progress when a stack was interrupted, otherwise null
+     */
+    static LiveCameraProgress stackCaptureFailure(FrameStackCapture stack, String reason,
+                                                  LiveCameraSettings settings, int frameCount) {
+        FrameStackCapture.UnfinishedStack unfinished = stack.takeUnfinished();
+        if (unfinished == null) return null;
+        return LiveCameraProgress.captureFailure(unfinished.baseId,
+                reason + " (" + unfinished.framesAccumulated + " of "
+                        + unfinished.framesWanted
+                        + " frames accumulated; no partial photo was delivered)",
+                "Multi-frame stack capture failed", settings, frameCount);
+    }
+
+    /**
+     * Exposure overlay data of one preview frame — the polarity-normalized
+     * 4-tone histogram and the clipped tile counts — computed on the preview
+     * worker (which owns the frame) when the overlay is enabled, never on the
+     * capture thread. The bright tone index comes from the capture path
+     * ({@link #LIVE_BRIGHT_TONE_INDEX}).
+     *
+     * @return the analysis to attach to the preview progress, null when disabled
+     */
+    static LiveExposureAnalysis.Result computePreviewExposureData(byte[] frame, int brightToneIndex,
+                                                                 boolean enabled) {
+        if (!enabled) return null;
+        return LiveExposureAnalysis.analyze(frame, brightToneIndex);
     }
 
     public static class LiveCameraAsyncTask extends AppTask<Void, LiveCameraProgress, Void> {
@@ -2311,6 +2605,7 @@ public class GBxCartCommands {
         private String pendingCaptureRequestId;
         private String activeCaptureRequestId;
         private String outstandingCaptureRequestId;
+        private final FrameStackCapture stackState = new FrameStackCapture();
         private TemporalTrail previewTrail;
         private PreviewLumaGain previewLumaGain;
         private LiveEffect previewEffect;
@@ -2325,8 +2620,9 @@ public class GBxCartCommands {
             final LiveEffect effect;
             final long captureTimeUs;
             final int toneBrightBin;
+            final boolean exposureOverlayEnabled;
 
-            PreviewFrame(byte[] frame, LivePalette palette, String status, int frameCount, LiveCameraSettings settings, LiveEffect effect, long captureTimeUs, int toneBrightBin) {
+            PreviewFrame(byte[] frame, LivePalette palette, String status, int frameCount, LiveCameraSettings settings, LiveEffect effect, long captureTimeUs, int toneBrightBin, boolean exposureOverlayEnabled) {
                 this.frame = frame;
                 this.palette = palette;
                 this.status = status;
@@ -2335,6 +2631,7 @@ public class GBxCartCommands {
                 this.effect = effect;
                 this.captureTimeUs = captureTimeUs;
                 this.toneBrightBin = toneBrightBin;
+                this.exposureOverlayEnabled = exposureOverlayEnabled;
             }
         }
 
@@ -2348,11 +2645,56 @@ public class GBxCartCommands {
         }
 
         public synchronized boolean requestNextCapture(String requestId) {
+            // A pending or active multi-frame stack is exclusive with a dedicated
+            // capture (see requestStackCapture); the request is simply refused.
             if (requestId == null || requestId.isEmpty() || previewClosed
-                    || outstandingCaptureRequestId != null) return false;
+                    || outstandingCaptureRequestId != null
+                    || stackState.hasPendingOrActiveStack()) return false;
             pendingCaptureRequestId = requestId;
             outstandingCaptureRequestId = requestId;
             return true;
+        }
+
+        /**
+         * Requests one bounded multi-frame stack — the photo-only "long
+         * exposure": the next {@code frameCount} captured frames (at least 2)
+         * are accumulated into a {@link FrameStacker} while the auto exposure,
+         * the gain ratchet and the recording are held, and the requantized
+         * result is delivered once as a dedicated capture result under the id
+         * {@code baseId + "#stack"} — the same captureResult/captureFailure
+         * channel the panorama captures use. The preview keeps showing the
+         * current frame during the stack.
+         *
+         * <p>Exclusivity, both ways: refused while a dedicated capture or a
+         * recording is outstanding or while another stack runs, and
+         * {@link #requestNextCapture} is refused while a stack is pending or
+         * active. On refusal this returns false and logs the reason to the
+         * diagnostic session. If the loop stops or fails mid-stack, the base
+         * id receives a capture failure and the partial stack is abandoned
+         * (no partial photo).</p>
+         *
+         * @return true when the stack was armed
+         * @throws IllegalArgumentException when frameCount is below 2
+         */
+        public synchronized boolean requestStackCapture(String baseId, int frameCount) {
+            String rejection = stackState.request(baseId, frameCount, previewClosed,
+                    outstandingCaptureRequestId != null,
+                    recording != null && recording.isActive());
+            if (rejection != null) {
+                diagnostic(Log.INFO, "Camera",
+                        "Stack capture request rejected: " + rejection, null);
+                return false;
+            }
+            return true;
+        }
+
+        /**
+         * Whether a multi-frame stack is armed or running — for the future UI
+         * wave that will gate a recording start on it. The loop itself already
+         * refuses dedicated captures and holds the exposure while it runs.
+         */
+        public synchronized boolean isStackCaptureActive() {
+            return stackState.hasPendingOrActiveStack();
         }
 
         public synchronized void acknowledgeCaptureRequest(String requestId) {
@@ -2469,15 +2811,25 @@ public class GBxCartCommands {
 
                 while (!isCancelled() && !Thread.currentThread().isInterrupted()) {
                     if (previewFailure != null) throw previewFailure;
+                    stackState.startPendingStack();
+                    // A stack holds the exposure exactly as it was when it started:
+                    // no controller refresh, no auto session (re)init, no adjustment.
+                    boolean stackActive = stackState.isStackActive();
                     boolean automatic = settingsController.isAutomaticAdjustmentEnabled();
-                    if (!automatic) {
-                        settings = settingsController.getSettings().constrain();
-                    } else if (autoSession == null) {
-                        autoSession = new LiveAutoExposure.Session();
-                        settings = initialAutomaticCameraSettings(settingsController.getSettings());
+                    if (!stackActive) {
+                        if (!automatic) {
+                            settings = settingsController.getSettings().constrain();
+                        } else if (autoSession == null) {
+                            autoSession = new LiveAutoExposure.Session();
+                            settings = initialAutomaticCameraSettings(settingsController.getSettings());
+                        }
                     }
                         int captureNumber = frameCount + 1;
-                        String captureRequestId = takePendingCaptureRequest();
+                        // Stacks and dedicated captures are mutually exclusive by
+                        // construction (requestStackCapture / requestNextCapture
+                        // reject each other); the guard keeps a panorama request
+                        // pending for after the stack instead of consuming it.
+                        String captureRequestId = stackActive ? null : takePendingCaptureRequest();
                         if (captureNumber <= 3) {
                             diagnostic(Log.INFO, "Camera", "Starting capture " + captureNumber
                                     + ": exposureUs=" + settings.exposureMicroseconds
@@ -2498,6 +2850,12 @@ public class GBxCartCommands {
                                 publishProgress(LiveCameraProgress.captureFailure(captureRequestId,
                                         error.toString(), settings, frameCount));
                                 finishCaptureDelivery(captureRequestId);
+                            }
+                            LiveCameraProgress stackedFailure = stackCaptureFailure(stackState,
+                                    "Live camera failed during the multi-frame stack: " + error,
+                                    settings, frameCount);
+                            if (stackedFailure != null) {
+                                publishProgress(stackedFailure);
                             }
                             throw error;
                         }
@@ -2533,28 +2891,31 @@ public class GBxCartCommands {
                         recording.setMeasuredFpsHint(fps);
                     }
                     LivePalette palette = settingsController.getPalette();
-                    recording.onFrame(frame, palette, captureTimeUs);
+                    // Frames of a stack are never baked into a recording: the
+                    // stack is photo-only and the exposure is held.
+                    if (!stackActive) {
+                        recording.onFrame(frame, palette, captureTimeUs);
+                    }
                     if (captureRequestId != null) {
                         publishProgress(LiveCameraProgress.captureResult(captureRequestId,
                                 Arrays.copyOf(frame, frame.length), settings, palette, frameCount,
                                 captureTimestampNanos));
                         finishCaptureDelivery(captureRequestId);
                     }
-                    String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f capture FPS", fps);
-                    if (automatic) {
-                        // While a recording is open every captured frame is baked into the
-                        // video, so adaptation ramps gently and the gain ratchet pauses.
-                        autoSession.toneGentleRamp = recording.isActive();
-                        settings = adjustLiveCameraSettings(frame, settings, autoSession,
-                                settingsController.getMeteringWindow()).constrain();
-                        settingsController.onAutomaticSettings(settings);
-                        status += String.format(Locale.ROOT, "\nAuto: %s · %s · tones %d%%",
-                                LiveExposureFormat.format(settings.exposureMicroseconds), getGainLabel(settings.gainIndex),
-                                (int) Math.round(autoSession.lastToneEntropy * 100));
-                        if (!autoSession.toneSettled) status += " · adaptation";
+                    LiveCameraProgress stackedResult = processStackedFrame(stackState, frame,
+                            settings, palette, frameCount, captureTimestampNanos);
+                    if (stackedResult != null) {
+                        publishProgress(stackedResult);
                     }
+                    String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f capture FPS", fps);
+                    StringBuilder autoStatus = new StringBuilder();
+                    settings = applyFrameAutoExposure(frame, settings, autoSession, settingsController,
+                            automatic, automatic && !stackActive && recording.isActive(),
+                            stackActive, autoStatus);
+                    status += autoStatus;
                     queuePreview(new PreviewFrame(frame, palette, status, frameCount, settings,
-                            settingsController.getEffect(), captureTimeUs, 0));
+                            settingsController.getEffect(), captureTimeUs, LIVE_BRIGHT_TONE_INDEX,
+                            settingsController.isExposureOverlayDataEnabled()));
                 }
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
@@ -2566,6 +2927,12 @@ public class GBxCartCommands {
                 if (unfinishedCaptureRequest != null) {
                     publishProgress(LiveCameraProgress.captureFailure(unfinishedCaptureRequest,
                             "Live camera stopped before the requested frame completed", settings, frameCount));
+                }
+                LiveCameraProgress unfinishedStackFailure = stackCaptureFailure(stackState,
+                        "Live camera stopped before the multi-frame stack completed",
+                        settings, frameCount);
+                if (unfinishedStackFailure != null) {
+                    publishProgress(unfinishedStackFailure);
                 }
                 synchronized (this) {
                     previewClosed = true;
@@ -2630,8 +2997,21 @@ public class GBxCartCommands {
                         bitmap = renderLiveCameraFrame(frame.frame, frame.palette);
                     }
                     if (!previewClosed) {
-                        publishProgress(new LiveCameraProgress(bitmap, frame.frame, frame.status,
-                                frame.frameCount, frame.settings, frame.palette, frame.effect));
+                        // Exposure overlay data is computed here on the preview
+                        // worker — which owns the frame — never on the capture
+                        // thread; the capture path passes the polarity
+                        // (LIVE_BRIGHT_TONE_INDEX) and the enable flag along.
+                        LiveExposureAnalysis.Result exposure = computePreviewExposureData(
+                                frame.frame, frame.toneBrightBin, frame.exposureOverlayEnabled);
+                        if (exposure == null) {
+                            publishProgress(new LiveCameraProgress(bitmap, frame.frame, frame.status,
+                                    frame.frameCount, frame.settings, frame.palette, frame.effect));
+                        } else {
+                            publishProgress(LiveCameraProgress.previewWithExposureData(bitmap,
+                                    frame.frame, frame.status, frame.frameCount, frame.settings,
+                                    frame.palette, frame.effect, exposure.toneHistogram,
+                                    exposure.clippedHighTiles, exposure.clippedLowTiles));
+                        }
                     }
                 }
             } catch (RuntimeException e) {
