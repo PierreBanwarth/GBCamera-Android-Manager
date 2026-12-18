@@ -281,6 +281,13 @@
     <string name="live_camera_stop">Detener cámara en vivo</string>
     <string name="live_camera_starting">Iniciando cámara en vivo GBxCart...</string>
     <string name="live_camera_stopped">Cámara en vivo GBxCart detenida</string>
+    <string name="live_camera_profiles">Perfiles de foto</string>
+    <string name="live_camera_profiles_summary">Exposición %1$s · Ganancia %2$s · %3$d mV · Contraste %4$d · Trama %5$d</string>
+    <string name="live_camera_profile_applied">%1$s aplicado</string>
+    <string name="live_camera_save_profile">Guardar como perfil</string>
+    <string name="live_camera_save_profile_title">Nombre del perfil</string>
+    <string name="live_camera_save_profile_empty_name">Introduce un nombre para guardar el perfil</string>
+    <string name="live_camera_profile_saved">%1$s guardado</string>
     <string name="live_camera_exposure">Exposición: %1$s</string>
     <string name="live_camera_gain">Ganancia: %1$s</string>
     <string name="live_camera_voltage">Voltaje de salida: %1$d mV</string>

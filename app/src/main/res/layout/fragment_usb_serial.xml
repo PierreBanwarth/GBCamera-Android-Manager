@@ -882,6 +882,17 @@
                         android:src="@drawable/ic_palette"
                         android:tint="#FFFFFFFF" />
                     <androidx.appcompat.widget.AppCompatImageButton
+                        android:id="@+id/btnLiveCameraProfiles"
+                        android:layout_width="48dp"
+                        android:layout_height="48dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/live_control_button"
+                        android:stateListAnimator="@animator/live_shutter_press"
+                        android:backgroundTint="@null"
+                        android:contentDescription="@string/live_camera_profiles"
+                        android:padding="12dp"
+                        android:src="@drawable/ic_live_profiles" />
+                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveAuto"
                         android:layout_width="48dp"
                         android:layout_height="48dp"

@@ -434,6 +434,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private LiveMeteringCircleView liveMeteringCircle;
     private volatile GBxCartCommands.LivePalette livePalette;
     private GBxCartCommands.LivePalette lastFramePalette;
+    private LiveCameraProfileStore liveCameraProfileStore;
+    /** Selected photo profile id (builtin or "custom_<id>"); null when no profile is selected. */
+    private volatile String selectedProfileId;
     private boolean updatingGbxCartLiveCameraControls = false;
     private PhoneTorch phoneTorch;
 
@@ -599,6 +602,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         // on the untouched current frame, so no ghosting or fading can appear
         // by surprise from a leftover preference. Only the strength persists.
         liveEffect = new LiveEffect(LiveEffect.Mode.NONE, livePreferences.loadEffect().strength);
+        // Photo profiles (wave 2): when a profile is selected, it overrides the
+        // plain preferences before any control reads them. State only: the
+        // controls do not exist yet; no telemetry on this restore path.
+        liveCameraProfileStore = LiveCameraProfileStore.create(requireContext());
+        selectedProfileId = liveCameraProfileStore.getSelectedId();
+        LiveCameraProfile selectedProfile = liveCameraProfileStore.findSelectedProfile(
+                livePreferences.values().getString("palette", "bw"));
+        if (selectedProfile != null) {
+            applyProfileState(selectedProfile);
+        }
 
         gridView = view.findViewById(R.id.gridView);
         gridView.setNumColumns(2);//To see the images bigger in case there is corruption extracting with gbxcart
@@ -1019,6 +1032,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             Telemetry.record("framing_grid_toggled", telemetryPayload);
         });
         view.findViewById(R.id.btnGbxCartLivePalette).setOnClickListener(v -> showLivePalettePicker());
+        view.findViewById(R.id.btnLiveCameraProfiles).setOnClickListener(v -> showLiveCameraProfilePicker());
         view.findViewById(R.id.btnGbxCartLiveFlash).setOnClickListener(v -> {
             if (simulatedPhoneCamera != null) {
                 // Simulated mode holds the camera open, so setTorchMode cannot be
@@ -3651,6 +3665,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             sbGbxCartLiveCameraSelfieSensitivity.setProgress(SELFIE_SENSITIVITY_DEFAULT_PROGRESS);
             toast(requireContext(), getString(R.string.live_camera_default_preset_applied));
         });
+        view.findViewById(R.id.btnLiveCameraSaveProfile).setOnClickListener(v -> showSaveProfileDialog());
         setupSelfieSensitivityControl();
         updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
     }
@@ -3806,6 +3821,229 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         cbGbxCartLiveCameraDitherHigh.setEnabled(enabled);
     }
 
+    /** Maps a profile onto the 12 live-camera sensor fields. */
+    private GBxCartCommands.LiveCameraSettings liveCameraSettingsFromProfile(LiveCameraProfile profile) {
+        return new GBxCartCommands.LiveCameraSettings(
+                profile.exposureMicroseconds, profile.gainIndex, profile.voltageOutMillivolts,
+                profile.edgeOperation, profile.edgeExclusive, profile.edgeRatioIndex,
+                profile.voltageReferenceIndex, profile.zeroPointIndex, profile.invertOutput,
+                profile.contrastLevel, profile.ditherPattern, profile.ditherHighLight).constrain();
+    }
+
+    private LiveEffect.Mode liveEffectModeFromOrdinal(int ordinal) {
+        switch (ordinal) {
+            case 1:
+                return LiveEffect.Mode.FADE;
+            case 2:
+                return LiveEffect.Mode.TRAIL;
+            case 3:
+                return LiveEffect.Mode.LUMA;
+            default:
+                return LiveEffect.Mode.NONE;
+        }
+    }
+
+    /**
+     * Applies a profile to the live-camera state and preferences without
+     * touching any view: used at load time, before the controls exist.
+     */
+    private void applyProfileState(LiveCameraProfile profile) {
+        synchronized (this) {
+            gbxCartLiveCameraSettings = liveCameraSettingsFromProfile(profile);
+            gbxCartLiveCameraAuto = profile.autoEnabled;
+        }
+        // Owner's decision: a profile carries its temporal effect mode, an
+        // assumed exception to the "effect mode is per-session" rule.
+        liveEffect = new LiveEffect(liveEffectModeFromOrdinal(profile.effectModeOrdinal),
+                profile.effectStrength);
+        livePreferences.saveSensor(gbxCartLiveCameraSettings);
+        livePreferences.values().edit()
+                .putBoolean("auto", profile.autoEnabled)
+                .putBoolean("snap", profile.snap)
+                .apply();
+        applyProfilePalette(profile.paletteId);
+    }
+
+    /**
+     * Applies a profile immediately during the live session, following the
+     * "Restore default preset" refresh pattern (synchronized state swap, then
+     * control refresh). The capture loop only re-sends registers that actually
+     * changed (GBxCartCommands.captureLiveCameraFrame compares against the
+     * previous registers), so a hot profile switch costs nothing when the
+     * values are identical.
+     */
+    private void applyProfile(LiveCameraProfile profile) {
+        synchronized (this) {
+            gbxCartLiveCameraAuto = profile.autoEnabled;
+            gbxCartLiveCameraSettings = liveCameraSettingsFromProfile(profile);
+        }
+        liveEffect = new LiveEffect(liveEffectModeFromOrdinal(profile.effectModeOrdinal),
+                profile.effectStrength);
+        livePreferences.saveSensor(gbxCartLiveCameraSettings);
+        livePreferences.values().edit()
+                .putBoolean("auto", profile.autoEnabled)
+                .putBoolean("snap", profile.snap)
+                .apply();
+        // Refresh the controls like the default-preset handler does.
+        cbGbxCartLiveCameraAuto.setChecked(profile.autoEnabled);
+        cbGbxCartLiveCameraExposureSnap.setChecked(profile.snap);
+        // Strength first: a mode change fires updateLiveEffect() through the
+        // radio listener, which must read the new strength from the seekbar.
+        liveEffectStrength.setProgress(profile.effectStrength);
+        liveEffectMode.check(profile.effectModeOrdinal == 1 ? R.id.liveEffectFade
+                : profile.effectModeOrdinal == 2 ? R.id.liveEffectTrail
+                : profile.effectModeOrdinal == 3 ? R.id.liveEffectLuma : R.id.liveEffectNone);
+        applyProfilePalette(profile.paletteId);
+        updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
+        updateGbxCartLiveCameraManualEnabled();
+    }
+
+    /**
+     * Persists and resolves the profile palette. The id always replaces the
+     * "palette" preference (the live session resolves it at start, through the
+     * same path as a palette picked in the carousel); the in-memory palette is
+     * refreshed only when the palette list already contains the id.
+     */
+    private void applyProfilePalette(String paletteId) {
+        livePreferences.values().edit().putString("palette", paletteId).apply();
+        GbcPalette palette = Utils.hashPalettes.get(paletteId);
+        if (palette != null) {
+            try {
+                livePalette = new GBxCartCommands.LivePalette(
+                        palette.getPaletteId(), palette.getPaletteColorsInt());
+            } catch (Exception e) {
+                Log.e("UsbSerial", "Invalid live palette " + paletteId, e);
+            }
+        }
+    }
+
+    /** One-line settings summary shown under the profile name in the picker. */
+    private String describeLiveCameraProfile(LiveCameraProfile profile) {
+        StringBuilder summary = new StringBuilder(getString(R.string.live_camera_profiles_summary,
+                LiveExposureFormat.format(profile.exposureMicroseconds),
+                GBxCartCommands.getGainLabel(profile.gainIndex),
+                profile.voltageOutMillivolts,
+                profile.contrastLevel,
+                profile.ditherPattern));
+        if (profile.effectModeOrdinal != 0) {
+            summary.append(" · ").append(getString(profile.effectModeOrdinal == 1
+                    ? R.string.live_effect_fade
+                    : profile.effectModeOrdinal == 2 ? R.string.live_effect_trail
+                    : R.string.live_effect_luma));
+        }
+        if (profile.autoEnabled) {
+            summary.append(" · ").append(getString(R.string.live_camera_auto));
+        }
+        return summary.toString();
+    }
+
+    /** Profile picker: built-ins first, then saved customs; a tap applies immediately. */
+    private void showLiveCameraProfilePicker() {
+        String currentPaletteId = livePreferences.values().getString("palette", "bw");
+        List<String> labels = new ArrayList<>();
+        final List<String> ids = new ArrayList<>();
+        final List<LiveCameraProfile> profiles = new ArrayList<>();
+        for (String builtinId : LiveCameraProfileStore.builtinIds()) {
+            LiveCameraProfile profile = liveCameraProfileStore.getBuiltin(builtinId, currentPaletteId);
+            if (profile == null) {
+                continue;
+            }
+            labels.add(profile.name + "\n" + describeLiveCameraProfile(profile));
+            ids.add(builtinId);
+            profiles.add(profile);
+        }
+        for (LiveCameraProfileStore.CustomEntry entry : liveCameraProfileStore.getCustoms()) {
+            labels.add(entry.profile.name + "\n" + describeLiveCameraProfile(entry.profile));
+            ids.add(entry.id);
+            profiles.add(entry.profile);
+        }
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.live_camera_profiles)
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    LiveCameraProfile profile = profiles.get(which);
+                    selectedProfileId = ids.get(which);
+                    liveCameraProfileStore.setSelectedId(selectedProfileId);
+                    applyProfile(profile);
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("id", selectedProfileId);
+                        telemetryPayload.put("name", profile.name.length() > 60
+                                ? profile.name.substring(0, 60) : profile.name);
+                        telemetryPayload.put("builtin",
+                                LiveCameraProfileStore.BUILTIN_NEUTRAL_ID.equals(selectedProfileId));
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("camera_profile_applied", telemetryPayload);
+                    toast(requireContext(), getString(R.string.live_camera_profile_applied, profile.name));
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** Snapshot of the current live-camera state as a profile (for "Save as profile"). */
+    private LiveCameraProfile currentLiveCameraProfile(String name) {
+        GBxCartCommands.LiveCameraSettings settings = gbxCartLiveCameraSettings.constrain();
+        String paletteId = livePalette != null ? livePalette.id
+                : livePreferences.values().getString("palette", "bw");
+        return new LiveCameraProfile(name,
+                settings.exposureMicroseconds, settings.gainIndex, settings.voltageOutMillivolts,
+                settings.edgeOperation, settings.edgeExclusive, settings.edgeRatioIndex,
+                settings.voltageReferenceIndex, settings.zeroPointIndex, settings.invertOutput,
+                settings.contrastLevel, settings.ditherPattern, settings.ditherHighLight,
+                paletteId, liveEffect.mode.ordinal(), liveEffect.strength,
+                gbxCartLiveCameraAuto, cbGbxCartLiveCameraExposureSnap.isChecked());
+    }
+
+    /** "Save as profile": asks for a name and stores the current settings as a custom profile. */
+    private void showSaveProfileDialog() {
+        EditText input = new EditText(requireContext());
+        input.setHint(R.string.live_camera_save_profile_title);
+        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
+        FrameLayout container = new FrameLayout(requireContext());
+        container.setPadding(padding, 0, padding, 0);
+        container.addView(input, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.live_camera_save_profile_title)
+                .setView(container)
+                .setPositiveButton(R.string.live_camera_save_profile, (dialog, which) -> {
+                    String name = input.getText().toString().trim();
+                    if (name.isEmpty()) {
+                        toast(requireContext(), getString(R.string.live_camera_save_profile_empty_name));
+                        return;
+                    }
+                    LiveCameraProfile profile = currentLiveCameraProfile(name);
+                    selectedProfileId = liveCameraProfileStore.saveCustom(profile);
+                    // The saved profile IS the current state: selecting it keeps
+                    // the photo tagging accurate without changing any setting.
+                    liveCameraProfileStore.setSelectedId(selectedProfileId);
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("id", selectedProfileId);
+                        telemetryPayload.put("name", name.length() > 60
+                                ? name.substring(0, 60) : name);
+                        telemetryPayload.put("builtin", false);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("camera_profile_saved", telemetryPayload);
+                    toast(requireContext(), getString(R.string.live_camera_profile_saved, name));
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /** Name of the selected profile for photo tagging, or null when none applies. */
+    private String selectedProfileName() {
+        if (selectedProfileId == null) {
+            return null;
+        }
+        if (LiveCameraProfileStore.BUILTIN_NEUTRAL_ID.equals(selectedProfileId)) {
+            return LiveCameraProfileStore.BUILTIN_NEUTRAL_NAME;
+        }
+        LiveCameraProfile custom = liveCameraProfileStore.getCustom(selectedProfileId);
+        return custom != null ? custom.name : null;
+    }
+
     private void saveLastGbxCartLiveCameraFrame() {
         if (lastGbxCartLiveCameraFrame == null || lastFramePalette == null) {
             toast(getContext(), getString(R.string.live_camera_no_frame_to_save));
@@ -3834,6 +4072,16 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     byte[] frame = Arrays.copyOf(sourceFrame, sourceFrame.length);
                     GbcImage gbcImage = new GbcImage();
                     gbcImage.setPaletteId(palette.id);
+                    // Profile tagging: GalleryUtils.writeMetadataComment renders
+                    // unknown metadata keys as-is, so the Exif user comment of an
+                    // exported photo shows "profile: <name>" (or "profile: none").
+                    LinkedHashMap imageMetadata = gbcImage.getImageMetadata();
+                    if (imageMetadata == null) {
+                        imageMetadata = new LinkedHashMap();
+                    }
+                    String profileName = selectedProfileName();
+                    imageMetadata.put("profile", profileName == null ? "none" : profileName);
+                    gbcImage.setImageMetadata(imageMetadata);
                     gbcImage.setImageBytes(frame);
                     String hashHex = Utils.bytesToHex(MessageDigest.getInstance("SHA-256").digest(frame));
                     if (gbxCartLiveCameraHashExists(hashHex, new ArrayList<>())) {

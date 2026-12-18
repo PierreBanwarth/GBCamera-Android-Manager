@@ -280,6 +280,13 @@
     <string name="live_camera_stop">Atura la càmera en directe</string>
     <string name="live_camera_starting">S\'està iniciant la càmera en directe GBxCart...</string>
     <string name="live_camera_stopped">Càmera en directe GBxCart aturada</string>
+    <string name="live_camera_profiles">Perfils de foto</string>
+    <string name="live_camera_profiles_summary">Exposició %1$s · Guany %2$s · %3$d mV · Contrast %4$d · Trama %5$d</string>
+    <string name="live_camera_profile_applied">%1$s aplicat</string>
+    <string name="live_camera_save_profile">Desa com a perfil</string>
+    <string name="live_camera_save_profile_title">Nom del perfil</string>
+    <string name="live_camera_save_profile_empty_name">Introdueix un nom per desar el perfil</string>
+    <string name="live_camera_profile_saved">%1$s desat</string>
     <string name="live_camera_exposure">Exposició: %1$s</string>
     <string name="live_camera_gain">Guany: %1$s</string>
     <string name="live_camera_voltage">Voltatge de sortida: %1$d mV</string>

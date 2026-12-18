@@ -60,6 +60,13 @@
     <string name="live_camera_palette">Palette</string>
     <string name="live_camera_no_palettes">No palettes are available.</string>
     <string name="live_camera_palette_error">This palette is invalid.</string>
+    <string name="live_camera_profiles">Photo profiles</string>
+    <string name="live_camera_profiles_summary">Exposure %1$s · Gain %2$s · %3$d mV · Contrast %4$d · Dither %5$d</string>
+    <string name="live_camera_profile_applied">%1$s applied</string>
+    <string name="live_camera_save_profile">Save as profile</string>
+    <string name="live_camera_save_profile_title">Profile name</string>
+    <string name="live_camera_save_profile_empty_name">Enter a name to save the profile</string>
+    <string name="live_camera_profile_saved">%1$s saved</string>
     <string name="live_camera_no_frame_to_save">No live frame to save yet: wait for the first captured frame.</string>
     <string name="live_torch_off">Flash off</string>
     <string name="live_torch_on">Flash on</string>

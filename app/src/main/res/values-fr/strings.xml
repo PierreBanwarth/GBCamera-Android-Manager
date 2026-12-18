@@ -170,6 +170,13 @@
     <string name="live_camera_palette">Palette</string>
     <string name="live_camera_no_palettes">Aucune palette disponible.</string>
     <string name="live_camera_palette_error">Cette palette n’est pas valide.</string>
+    <string name="live_camera_profiles">Profils photo</string>
+    <string name="live_camera_profiles_summary">Exposition %1$s · Gain %2$s · %3$d mV · Contraste %4$d · Tramage %5$d</string>
+    <string name="live_camera_profile_applied">%1$s appliqué</string>
+    <string name="live_camera_save_profile">Enregistrer comme profil</string>
+    <string name="live_camera_save_profile_title">Nom du profil</string>
+    <string name="live_camera_save_profile_empty_name">Saisis un nom pour enregistrer le profil</string>
+    <string name="live_camera_profile_saved">%1$s enregistré</string>
     <string name="live_camera_no_frame_to_save">Aucune image live à enregistrer pour l’instant : attendez la première image capturée.</string>
     <string name="live_torch_off">Flash éteint</string>
     <string name="live_torch_on">Flash allumé</string>
