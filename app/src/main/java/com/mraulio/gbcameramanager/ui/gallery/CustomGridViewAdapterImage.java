@@ -222,7 +222,9 @@ public class CustomGridViewAdapterImage extends ArrayAdapter<GbcImage> {
     }
 
     void setImageBitmap(int position, Bitmap image) {
-        images.set(position, image);
+        if (position >= 0 && position < images.size()) {
+            images.set(position, image);
+        }
     }
 
     Bitmap getDisplayBitmap(int position) {

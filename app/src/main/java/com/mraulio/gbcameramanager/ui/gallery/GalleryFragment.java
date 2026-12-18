@@ -733,13 +733,18 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 // loading (new Item objects, bumped generation); re-locate the
                 // same media in the current timeline instead of dropping the
                 // callback, otherwise visible cells stay on the placeholder.
-                GalleryTimeline.Item currentItem = item;
+                GalleryTimeline.Item currentItem = null;
                 for (GalleryTimeline.Item candidate : galleryTimeline) {
                     if (candidate.carriesSameMediaAs(item)) {
                         currentItem = candidate;
                         break;
                     }
                 }
+                // The media was dropped by the rebuild (filtered out, hidden
+                // as a panorama source, deleted). Applying its stale
+                // photoIndex would crash when the new photo list is shorter,
+                // or corrupt another item's slot: drop the callback instead.
+                if (currentItem == null) return;
                 currentItem.thumbnail = loadedThumbnail;
                 if (currentItem.image != null) {
                     adapter.setPhotoBitmap(currentItem.photoIndex, loadedThumbnail);
