@@ -511,4 +511,5 @@
     <string name="update_download">Télécharger</string>
     <string name="update_later">Plus tard</string>
     <string name="update_open_failed">Impossible d\'ouvrir la page de téléchargement.</string>
+    <string name="palette_search_hint">Rechercher une palette…</string>
 </resources>

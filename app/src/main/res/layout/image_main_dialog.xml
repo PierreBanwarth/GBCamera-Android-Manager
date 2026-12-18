@@ -160,10 +160,21 @@
         android:layout_marginVertical="3dp"
         android:visibility="gone"/>
 
+    <EditText
+        android:id="@+id/etPaletteSearch"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginVertical="3dp"
+        android:hint="@string/palette_search_hint"
+        android:imeOptions="actionSearch"
+        android:inputType="text"
+        android:maxLines="1"
+        android:textSize="13sp" />
+
     <com.mraulio.gbcameramanager.ui.palettes.PaletteCarouselView
         android:id="@+id/gridViewPal"
         android:layout_width="match_parent"
-        android:layout_height="68dp"
+        android:layout_height="84dp"
         android:background="@android:color/transparent" />
 
     <GridView

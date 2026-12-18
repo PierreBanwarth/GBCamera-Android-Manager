@@ -316,4 +316,5 @@
     <string name="share_logs_email_body">Vollständiges Anwendungsprotokoll vom Telefon (GBCamera Android Manager).</string>
     <string name="share_logs_error">Logs konnten nicht geteilt werden: %1$s</string>
     <string name="share_logs_empty">Es wurde noch kein Anwendungsprotokoll aufgezeichnet.</string>
+    <string name="palette_search_hint">Paletten suchen…</string>
 </resources>

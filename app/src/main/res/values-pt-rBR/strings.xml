@@ -315,4 +315,5 @@
     <string name="share_logs_email_body">Registro completo do aplicativo capturado no telefone (GBCamera Android Manager).</string>
     <string name="share_logs_error">Não foi possível compartilhar os logs: %1$s</string>
     <string name="share_logs_empty">Nenhum log do aplicativo foi capturado ainda.</string>
+    <string name="palette_search_hint">Buscar paleta…</string>
 </resources>

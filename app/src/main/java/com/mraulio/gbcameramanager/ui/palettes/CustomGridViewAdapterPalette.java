@@ -63,7 +63,7 @@ public class CustomGridViewAdapterPalette extends ArrayAdapter<GbcPalette> {
         this.paletteCarousel = paletteCarousel;
     }
 
-    ArrayList<GbcPalette> getPaletteData() {
+    public ArrayList<GbcPalette> getPaletteData() {
         return data;
     }
 

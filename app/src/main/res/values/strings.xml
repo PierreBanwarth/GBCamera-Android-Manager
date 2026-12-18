@@ -684,4 +684,5 @@ App will close now.</string>
     <string name="update_download">Download</string>
     <string name="update_later">Later</string>
     <string name="update_open_failed">Could not open the download page.</string>
+    <string name="palette_search_hint">Search palettes…</string>
 </resources>

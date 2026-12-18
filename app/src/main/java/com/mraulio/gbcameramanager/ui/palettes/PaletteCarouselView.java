@@ -11,6 +11,7 @@ import android.view.ViewGroup;
 import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import com.google.android.material.card.MaterialCardView;
 import com.mraulio.gbcameramanager.R;
@@ -85,6 +86,7 @@ public final class PaletteCarouselView extends HorizontalScrollView {
         }
 
         int tileSize = dp(58);
+        int tileHeight = dp(76);
         int itemStep = dp(66);
         int itemCount = palettes.size();
         cycleWidth = itemCount * itemStep;
@@ -100,8 +102,8 @@ public final class PaletteCarouselView extends HorizontalScrollView {
         for (int copy = 0; copy < copies; copy++) {
             for (int index = 0; index < itemCount; index++) {
                 GbcPalette palette = palettes.get(index);
-                MaterialCardView card = createPaletteCard(palette, swatches[index], index, tileSize);
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(tileSize, tileSize);
+                MaterialCardView card = createPaletteCard(palette, swatches[index], index, tileSize, tileHeight);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(tileSize, tileHeight);
                 params.setMargins(dp(4), dp(4), dp(4), dp(4));
                 strip.addView(card, params);
                 cards.add(card);
@@ -148,7 +150,7 @@ public final class PaletteCarouselView extends HorizontalScrollView {
     }
 
     private MaterialCardView createPaletteCard(GbcPalette palette, Bitmap swatch,
-                                               int paletteIndex, int tileSize) {
+                                               int paletteIndex, int tileSize, int tileHeight) {
         MaterialCardView card = new MaterialCardView(getContext());
         card.setCardBackgroundColor(Color.TRANSPARENT);
         card.setCardElevation(0);
@@ -157,13 +159,30 @@ public final class PaletteCarouselView extends HorizontalScrollView {
         card.setClickable(true);
         card.setFocusable(true);
         card.setContentPadding(dp(3), dp(3), dp(3), dp(3));
+        LinearLayout content = new LinearLayout(getContext());
+        content.setOrientation(LinearLayout.VERTICAL);
         ImageView image = new ImageView(getContext());
         image.setImageBitmap(swatch);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         image.setContentDescription(null);
-        card.addView(image, new ViewGroup.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        content.addView(image, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, tileHeight - dp(24)));
         String paletteName = palette.getPaletteName();
+        TextView name = new TextView(getContext());
+        name.setText(paletteName == null || paletteName.trim().isEmpty()
+                ? palette.getPaletteId() : paletteName);
+        name.setMaxLines(1);
+        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        name.setGravity(Gravity.CENTER);
+        name.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9);
+        android.util.TypedValue nameColor = new android.util.TypedValue();
+        getContext().getTheme().resolveAttribute(
+                com.google.android.material.R.attr.colorOnSurface, nameColor, true);
+        name.setTextColor(nameColor.data);
+        content.addView(name, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(content, new ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         card.setContentDescription(paletteName == null || paletteName.trim().isEmpty()
                 ? palette.getPaletteId() : paletteName + ", " + palette.getPaletteId());
         card.setOnClickListener(view -> {

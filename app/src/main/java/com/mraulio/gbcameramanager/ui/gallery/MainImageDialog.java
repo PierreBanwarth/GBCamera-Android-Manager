@@ -41,6 +41,8 @@ import android.graphics.Color;
 import android.hardware.usb.UsbDeviceConnection;
 import android.hardware.usb.UsbManager;
 import android.os.Handler;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.util.DisplayMetrics;
 import android.view.MotionEvent;
 import android.view.View;
@@ -50,6 +52,7 @@ import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.GridView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -68,6 +71,7 @@ import com.hoho.android.usbserial.util.SerialInputOutputManager;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.model.GbcFrame;
 import com.mraulio.gbcameramanager.model.GbcImage;
+import com.mraulio.gbcameramanager.model.GbcPalette;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.ui.frames.FramesFragment;
 import com.mraulio.gbcameramanager.ui.palettes.CustomGridViewAdapterPalette;
@@ -126,6 +130,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     Button rotateButton;
     static ImageView imageView;
     static PaletteCarouselView gridViewPalette;
+    static EditText etPaletteSearch;
     static GridView gridViewFrames;
     static CheckBox cbFrameKeep;
     CheckBox cbCrop;
@@ -136,6 +141,18 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     private Runnable onDismissCallback;
     private View inlineEditor;
     private ImageView inlinePreview;
+    //Palette search box: the dialog view is shared by the single-image and
+    //multi-image editor paths, so the watcher follows whichever data set was
+    //attached last. The watcher and its view are static because a fresh
+    //MainImageDialog instance must detach the watcher the previous instance
+    //left on the shared EditText; they are deliberately NOT nulled by
+    //releaseStaticViewReferences or the handle to remove it would be lost.
+    private static TextWatcher paletteSearchWatcher;
+    private static EditText paletteSearchWatchedView;
+    //Rebuilding the carousel allocates a swatch bitmap per palette, so rapid
+    //typing is debounced; the pending run is replaced on every keystroke.
+    private static final Handler paletteSearchHandler = new Handler(android.os.Looper.getMainLooper());
+    private static Runnable paletteSearchPending;
 
     public MainImageDialog(GridView gridView, boolean keepFrame, int lastPage, int position,
                            List<GbcImage> filteredGbcImages, Context context, DisplayMetrics displayMetrics,
@@ -187,6 +204,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
     private static void releaseStaticViewReferences() {
         imageView = null;
         gridViewPalette = null;
+        etPaletteSearch = null;
         gridViewFrames = null;
         cbFrameKeep = null;
         cbInvert = null;
@@ -255,6 +273,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             rotateButton = editorView.findViewById(R.id.btnRotate);
 
             gridViewPalette = editorView.findViewById(R.id.gridViewPal);
+            etPaletteSearch = editorView.findViewById(R.id.etPaletteSearch);
             gridViewFrames = editorView.findViewById(R.id.gridViewFra);
             cbFrameKeep = editorView.findViewById(R.id.cbFrameKeep);
             cbCrop = editorView.findViewById(R.id.cbCrop);
@@ -653,10 +672,12 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     }
                 }
             });
-            adapterPalette = new CustomGridViewAdapterPalette(context, R.layout.palette_grid_item, Utils.sortedPalettes, false, false, false);
+            //Working copy so the search box can filter without touching Utils.sortedPalettes
+            ArrayList<GbcPalette> showingPalettes = new ArrayList<>(Utils.sortedPalettes);
+            adapterPalette = new CustomGridViewAdapterPalette(context, R.layout.palette_grid_item, showingPalettes, false, false, false);
 
-            for (int i = 0; i < Utils.sortedPalettes.size(); i++) {
-                if (Utils.sortedPalettes.get(i).getPaletteId().equals(gbcImage.getPaletteId())) {
+            for (int i = 0; i < showingPalettes.size(); i++) {
+                if (showingPalettes.get(i).getPaletteId().equals(gbcImage.getPaletteId())) {
                     paletteIndex = i;
                     break;
                 }
@@ -665,8 +686,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             if (gbcImage.getFramePaletteId() == null) {
                 paletteIndex = 0;
             } else {
-                for (int i = 0; i < Utils.sortedPalettes.size(); i++) {
-                    if (Utils.sortedPalettes.get(i).getPaletteId().equals(gbcImage.getFramePaletteId())) {
+                for (int i = 0; i < showingPalettes.size(); i++) {
+                    if (showingPalettes.get(i).getPaletteId().equals(gbcImage.getFramePaletteId())) {
                         paletteIndex = i;
                         break;
                     }
@@ -682,16 +703,16 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     //Action when clicking a palette inside the Dialog
                     //Set the new palette to the gbcImage image or frame
                     if (!keepFrame) {
-                        gbcImage.setPaletteId(Utils.sortedPalettes.get(palettePosition).getPaletteId());
+                        gbcImage.setPaletteId(adapterPalette.getPaletteData().get(palettePosition).getPaletteId());
                         adapterPalette.setLastSelectedImagePosition(palettePosition);
 
                     } else {
-                        gbcImage.setFramePaletteId(Utils.sortedPalettes.get(palettePosition).getPaletteId());
+                        gbcImage.setFramePaletteId(adapterPalette.getPaletteData().get(palettePosition).getPaletteId());
                         adapterPalette.setLastSelectedFramePosition(palettePosition);
 
                     }
                     // Telemetry: palette applied to the image or its frame
-                    String appliedPaletteId = Utils.sortedPalettes.get(palettePosition).getPaletteId();
+                    String appliedPaletteId = adapterPalette.getPaletteData().get(palettePosition).getPaletteId();
                     JSONObject palettePayload = new JSONObject();
                     try {
                         palettePayload.put("palette_id", appliedPaletteId == null ? null : appliedPaletteId.length() > 60 ? appliedPaletteId.substring(0, 60) : appliedPaletteId);
@@ -716,6 +737,13 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     }
                 }
             });
+            attachPaletteSearch(etPaletteSearch, showingPalettes, adapterPalette, gridViewPalette);
+            if (etPaletteSearch.getText().length() > 0) {
+                //The dialog view (and its search text) can outlive a previous
+                //opening: re-filter so the carousel matches what is displayed.
+                applyPaletteFilter(etPaletteSearch.getText().toString(), showingPalettes, adapterPalette, gridViewPalette,
+                        gbcImage.getPaletteId(), gbcImage.getFramePaletteId());
+            }
             paletteFrameSelButton.setOnClickListener(new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
@@ -723,6 +751,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         showPalettes = false;
                         paletteFrameSelButton.setText(context.getString(R.string.btn_show_palettes));
                         gridViewPalette.setVisibility(GONE);
+                        etPaletteSearch.setVisibility(GONE);
                         gridViewFrames.setVisibility(VISIBLE);
                         spFrameGroupsImage.setVisibility(VISIBLE);
 
@@ -731,6 +760,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         paletteFrameSelButton.setText(context.getString(R.string.btn_show_frames));
                         gridViewFrames.setVisibility(GONE);
                         gridViewPalette.setVisibility(VISIBLE);
+                        etPaletteSearch.setVisibility(VISIBLE);
                         spFrameGroupsImage.setVisibility(GONE);
                     }
                 }
@@ -977,13 +1007,16 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     }
                     Button paletteFrameSelButton = dialog.findViewById(R.id.btnPaletteFrame);
                     PaletteCarouselView gridViewPalette = dialog.findViewById(R.id.gridViewPal);
+                    EditText etPaletteSearch = dialog.findViewById(R.id.etPaletteSearch);
                     GridView gridViewFrames = dialog.findViewById(R.id.gridViewFra);
                     CheckBox cbFrameKeep = dialog.findViewById(R.id.cbFrameKeep);
                     CheckBox cbCrop = dialog.findViewById(R.id.cbCrop);
                     CheckBox cbInvert = dialog.findViewById(R.id.cbInvert);
                     Spinner spFrameGroupsImage = dialog.findViewById(R.id.spFrameGroupsImage);
 
-                    CustomGridViewAdapterPalette adapterPalette = new CustomGridViewAdapterPalette(context, R.layout.palette_grid_item, Utils.sortedPalettes, false, false, false);
+                    //Working copy so the search box can filter without touching Utils.sortedPalettes
+                    ArrayList<GbcPalette> showingPalettesMulti = new ArrayList<>(Utils.sortedPalettes);
+                    CustomGridViewAdapterPalette adapterPalette = new CustomGridViewAdapterPalette(context, R.layout.palette_grid_item, showingPalettesMulti, false, false, false);
 
                     final List<GbcFrame>[] currentlyShowingFrames = new List[]{Utils.framesList};
 
@@ -1323,8 +1356,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                         }
                     });
                     int paletteIndex = 0;
-                    for (int i = 0; i < Utils.sortedPalettes.size(); i++) {
-                        if (Utils.sortedPalettes.get(i).getPaletteId().equals(filteredGbcImages.get(globalImageIndex[0]).getPaletteId())) {
+                    for (int i = 0; i < showingPalettesMulti.size(); i++) {
+                        if (showingPalettesMulti.get(i).getPaletteId().equals(filteredGbcImages.get(globalImageIndex[0]).getPaletteId())) {
                             paletteIndex = i;
                             break;
                         }
@@ -1333,8 +1366,8 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     if (filteredGbcImages.get(globalImageIndex[0]).getFramePaletteId() == null) {
                         paletteIndex = 0;
                     } else {
-                        for (int i = 0; i < Utils.sortedPalettes.size(); i++) {
-                            if (Utils.sortedPalettes.get(i).getPaletteId().equals(filteredGbcImages.get(globalImageIndex[0]).getFramePaletteId())) {
+                        for (int i = 0; i < showingPalettesMulti.size(); i++) {
+                            if (showingPalettesMulti.get(i).getPaletteId().equals(filteredGbcImages.get(globalImageIndex[0]).getFramePaletteId())) {
                                 paletteIndex = i;
                                 break;
                             }
@@ -1348,14 +1381,14 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                             //Action when clicking a palette inside the Dialog
 
                             if (!keepFrame) {
-                                filteredGbcImages.get(globalImageIndex[0]).setPaletteId(Utils.sortedPalettes.get(palettePosition).getPaletteId());
+                                filteredGbcImages.get(globalImageIndex[0]).setPaletteId(adapterPalette.getPaletteData().get(palettePosition).getPaletteId());
                                 adapterPalette.setLastSelectedImagePosition(palettePosition);
                             } else {
-                                filteredGbcImages.get(globalImageIndex[0]).setFramePaletteId(Utils.sortedPalettes.get(palettePosition).getPaletteId());
+                                filteredGbcImages.get(globalImageIndex[0]).setFramePaletteId(adapterPalette.getPaletteData().get(palettePosition).getPaletteId());
                                 adapterPalette.setLastSelectedFramePosition(palettePosition);
                             }
                             // Telemetry: palette applied to every selected image
-                            String multiPaletteId = Utils.sortedPalettes.get(palettePosition).getPaletteId();
+                            String multiPaletteId = adapterPalette.getPaletteData().get(palettePosition).getPaletteId();
                             JSONObject multiPalettePayload = new JSONObject();
                             try {
                                 multiPalettePayload.put("palette_id", multiPaletteId == null ? null : multiPaletteId.length() > 60 ? multiPaletteId.substring(0, 60) : multiPaletteId);
@@ -1397,6 +1430,14 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                             updateGridView();
                         }
                     });
+                    attachPaletteSearch(etPaletteSearch, showingPalettesMulti, adapterPalette, gridViewPalette);
+                    if (etPaletteSearch.getText().length() > 0) {
+                        //The dialog view (and its search text) can outlive a previous
+                        //opening: re-filter so the carousel matches what is displayed.
+                        applyPaletteFilter(etPaletteSearch.getText().toString(), showingPalettesMulti, adapterPalette, gridViewPalette,
+                                filteredGbcImages.get(globalImageIndex[0]).getPaletteId(),
+                                filteredGbcImages.get(globalImageIndex[0]).getFramePaletteId());
+                    }
 
                     paletteFrameSelButton.setOnClickListener(new View.OnClickListener() {
                         @Override
@@ -1405,6 +1446,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                 showPalettes = false;
                                 paletteFrameSelButton.setText(context.getString(R.string.btn_show_palettes));
                                 gridViewPalette.setVisibility(GONE);
+                                etPaletteSearch.setVisibility(GONE);
                                 gridViewFrames.setVisibility(VISIBLE);
                                 spFrameGroupsImage.setVisibility(VISIBLE);
 
@@ -1413,6 +1455,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                                 paletteFrameSelButton.setText(context.getString(R.string.btn_show_frames));
                                 gridViewFrames.setVisibility(GONE);
                                 gridViewPalette.setVisibility(VISIBLE);
+                                etPaletteSearch.setVisibility(VISIBLE);
                                 spFrameGroupsImage.setVisibility(GONE);
 
                             }
@@ -1457,6 +1500,86 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             dialog.show();
             customGridViewAdapterImage.notifyDataSetChanged();
         }
+    }
+
+    /**
+     * Attaches (or re-attaches) the palette search box of the editor dialog.
+     * The shared dialog view keeps its text across openings; the previous
+     * watcher is removed first so the box always filters the current data set.
+     */
+    private void attachPaletteSearch(EditText field, ArrayList<GbcPalette> showingPalettes,
+                                     CustomGridViewAdapterPalette adapter, PaletteCarouselView carousel) {
+        if (paletteSearchWatcher != null && paletteSearchWatchedView != null) {
+            paletteSearchWatchedView.removeTextChangedListener(paletteSearchWatcher);
+        }
+        if (paletteSearchPending != null) {
+            paletteSearchHandler.removeCallbacks(paletteSearchPending);
+            paletteSearchPending = null;
+        }
+        paletteSearchWatchedView = field;
+        paletteSearchWatcher = new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                final String query = s.toString();
+                if (paletteSearchPending != null) {
+                    paletteSearchHandler.removeCallbacks(paletteSearchPending);
+                }
+                paletteSearchPending = () -> {
+                    paletteSearchPending = null;
+                    GbcImage current = filteredGbcImages.get(globalImageIndex[0]);
+                    applyPaletteFilter(query, showingPalettes, adapter, carousel,
+                            current.getPaletteId(), current.getFramePaletteId());
+                };
+                paletteSearchHandler.postDelayed(paletteSearchPending, 150);
+            }
+        };
+        field.addTextChangedListener(paletteSearchWatcher);
+    }
+
+    /**
+     * Rebuilds the palette list shown in the editor carousel from
+     * Utils.sortedPalettes, keeping only the palettes whose name or id
+     * matches the query, and restores the selected image/frame highlights.
+     */
+    private void applyPaletteFilter(String query, ArrayList<GbcPalette> showingPalettes,
+                                    CustomGridViewAdapterPalette adapter, PaletteCarouselView carousel,
+                                    String imagePaletteId, String framePaletteId) {
+        String q = query == null ? "" : query.trim().toLowerCase();
+        showingPalettes.clear();
+        for (GbcPalette palette : Utils.sortedPalettes) {
+            if (q.isEmpty()) {
+                showingPalettes.add(palette);
+                continue;
+            }
+            String name = palette.getPaletteName();
+            String paletteId = palette.getPaletteId();
+            if ((name != null && name.toLowerCase().contains(q))
+                    || (paletteId != null && paletteId.toLowerCase().contains(q))) {
+                showingPalettes.add(palette);
+            }
+        }
+        int imagePosition = -1;
+        int framePosition = framePaletteId == null ? 0 : -1;
+        for (int i = 0; i < showingPalettes.size(); i++) {
+            String paletteId = showingPalettes.get(i).getPaletteId();
+            if (imagePosition < 0 && paletteId.equals(imagePaletteId)) {
+                imagePosition = i;
+            }
+            if (framePosition < 0 && paletteId.equals(framePaletteId)) {
+                framePosition = i;
+            }
+        }
+        adapter.setLastSelectedImagePosition(imagePosition);
+        adapter.setLastSelectedFramePosition(framePosition);
+        carousel.setAdapter(adapter);
     }
 
     public static void fastImageChange() {
@@ -1506,6 +1629,7 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
             paletteFrameSelButton.setText(refreshContext.getString(R.string.btn_show_frames));
             gridViewFrames.setVisibility(GONE);
             gridViewPalette.setVisibility(VISIBLE);
+            if (etPaletteSearch != null) etPaletteSearch.setVisibility(VISIBLE);
             spFrameGroupsImage.setVisibility(GONE);
         } else {
             cbFrameKeep.setVisibility(VISIBLE);
@@ -1522,8 +1646,10 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         frameAdapter[0].setLastSelectedPosition(frameIndex + 1);
         frameAdapter[0].notifyDataSetChanged();
 
-        for (int i = 0; i < Utils.sortedPalettes.size(); i++) {
-            if (Utils.sortedPalettes.get(i).getPaletteId().equals(gbcImage.getPaletteId())) {
+        //Search within the list the carousel is actually showing (it may be filtered)
+        ArrayList<GbcPalette> showingPalettes = adapterPalette.getPaletteData();
+        for (int i = 0; i < showingPalettes.size(); i++) {
+            if (showingPalettes.get(i).getPaletteId().equals(gbcImage.getPaletteId())) {
                 paletteIndex = i;
                 break;
             }
@@ -1533,9 +1659,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
         if (gbcImage.getFramePaletteId() == null) {
             paletteIndex = 0;
         } else {
-            for (int i = 0; i < Utils.sortedPalettes.size(); i++) {
+            for (int i = 0; i < showingPalettes.size(); i++) {
 
-                if (Utils.sortedPalettes.get(i).getPaletteId().equals(gbcImage.getFramePaletteId())) {
+                if (showingPalettes.get(i).getPaletteId().equals(gbcImage.getFramePaletteId())) {
                     paletteIndex = i;
                     break;
                 }
@@ -1700,8 +1826,10 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     }
                     int paletteIndex = 0;
 
-                    for (int i = 0; i < Utils.sortedPalettes.size(); i++) {
-                        if (Utils.sortedPalettes.get(i).getPaletteId().equals(filteredGbcImages.get(globalImageIndex[0]).getPaletteId())) {
+                    //Search within the list the carousel is actually showing (it may be filtered)
+                    ArrayList<GbcPalette> showingPalettes = adapterPalette.getPaletteData();
+                    for (int i = 0; i < showingPalettes.size(); i++) {
+                        if (showingPalettes.get(i).getPaletteId().equals(filteredGbcImages.get(globalImageIndex[0]).getPaletteId())) {
                             paletteIndex = i;
                             break;
                         }
@@ -1710,9 +1838,9 @@ public class MainImageDialog implements SerialInputOutputManager.Listener {
                     if (filteredGbcImages.get(globalImageIndex[0]).getFramePaletteId() == null) {
                         paletteIndex = 0;
                     } else {
-                        for (int i = 0; i < Utils.sortedPalettes.size(); i++) {
+                        for (int i = 0; i < showingPalettes.size(); i++) {
 
-                            if (Utils.sortedPalettes.get(i).getPaletteId().equals(filteredGbcImages.get(globalImageIndex[0]).getFramePaletteId())) {
+                            if (showingPalettes.get(i).getPaletteId().equals(filteredGbcImages.get(globalImageIndex[0]).getFramePaletteId())) {
                                 paletteIndex = i;
                                 break;
                             }
