@@ -4620,7 +4620,20 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     }
 
     private void completeRamDump() {
-        new GBxCartCommands.ReadRamAsyncTask(UsbSerialLink.wrap(port), getContext(), tv, latestFile).bindToLifecycle(UsbSerialFragment.this).execute();
+        // The protocol layer reports progress through the listener; the
+        // fragment owns the view it lands on (same setText/append semantics).
+        GBxCartCommands.ProgressListener ramProgress = new GBxCartCommands.ProgressListener() {
+            @Override
+            public void onStatus(String message) {
+                tv.setText(message);
+            }
+
+            @Override
+            public void onMessage(String message) {
+                tv.append(message);
+            }
+        };
+        new GBxCartCommands.ReadRamAsyncTask(UsbSerialLink.wrap(port), getContext(), ramProgress, latestFile).bindToLifecycle(UsbSerialFragment.this).execute();
     }
 
     //Refactor

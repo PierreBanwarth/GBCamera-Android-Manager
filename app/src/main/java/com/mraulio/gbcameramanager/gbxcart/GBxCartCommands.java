@@ -2815,17 +2815,30 @@ public class GBxCartCommands {
         }
     }
 
+    /**
+     * User-facing progress of long protocol operations. The protocol layer
+     * must not hold views: the caller decides where the text lands (the
+     * fragment wires it to its diagnostics text view on the main thread).
+     */
+    public interface ProgressListener {
+        /** Replaces the current progress line (e.g. "Dumping RAM… 42%"). */
+        void onStatus(String message);
+
+        /** Appends a line to the operation log. */
+        void onMessage(String message);
+    }
+
     public static class ReadRamAsyncTask extends AppTask<Void, Integer, Void> {
         private Context context;
-        private TextView tv;
+        private ProgressListener progress;
         private SerialLink port;
         File latestFile;
         byte[] savedData;
 
-        public ReadRamAsyncTask(SerialLink port, Context context, TextView tv, File latestFile) {
+        public ReadRamAsyncTask(SerialLink port, Context context, ProgressListener progress, File latestFile) {
             this.port = port;
             this.context = context;
-            this.tv = tv;
+            this.progress = progress;
             this.latestFile = latestFile;
         }
 
@@ -2948,22 +2961,22 @@ public class GBxCartCommands {
         @Override
         protected void onProgressUpdate(Integer... values) {
             super.onProgressUpdate(values);
-            int progress = values[0];
-            tv.setText(context.getString(R.string.dumping_ram_wait) + "\n" + progress + "%");
+            int percent = values[0];
+            progress.onStatus(context.getString(R.string.dumping_ram_wait) + "\n" + percent + "%");
         }
 
         @Override
         protected void onPostExecute(Void aVoid) {
             super.onPostExecute(aVoid);
 
-            tv.append("\n" + tv.getContext().getString(R.string.done_dumping_ram));
+            progress.onMessage("\n" + context.getString(R.string.done_dumping_ram));
             if (!magicIsReal(savedData)) {
-                tv.append(context.getString(R.string.no_valid_file)
+                progress.onMessage(context.getString(R.string.no_valid_file)
                         + "\nGBFlash received no valid Game Boy Camera data. Check the cartridge physical Photo ROM / Camera switch and retry.");
                 return;
             }
 
-            tv.append(context.getString(R.string.last_sav_name) + latestFile.getName() + ".\n" +
+            progress.onMessage(context.getString(R.string.last_sav_name) + latestFile.getName() + ".\n" +
                     context.getString(R.string.size) + latestFile.length() / 1024 + "KB");
             UsbSerialFragment.readRamSave(latestFile, savedData);
 
@@ -2972,7 +2985,7 @@ public class GBxCartCommands {
         @Override
         protected void onError(Throwable error) {
             Log.e(TAG, "RAM dump failed", error);
-            tv.append("\nRAM: " + error);
+            progress.onMessage("\nRAM: " + error);
             Utils.toast(context, "RAM: " + error.getMessage());
         }
     }
