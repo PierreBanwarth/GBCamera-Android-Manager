@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Fixed
+- Changing a photo's palette (or frame/inversion) in the gallery viewer now shows in the grid immediately on return, instead of only after an app restart: the rotated-thumbnail cache is invalidated when an image is saved, and returning from the viewer re-renders the grid.
+
 ### Changed
 - The in-app update check now runs at every app launch (at most once an hour) instead of once a day, so a freshly announced release is offered the same day to users who open the app, not the next day.
 - A telemetry flush left pending by an older app version is replaced with the current network constraint (REPLACE instead of KEEP), so a user who upgraded from the Wi-Fi-only build gets their queued events out over mobile data instead of the stale pending job waiting for Wi-Fi forever.
