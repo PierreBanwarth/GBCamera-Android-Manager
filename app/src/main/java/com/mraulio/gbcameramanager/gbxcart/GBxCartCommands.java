@@ -355,7 +355,40 @@ public class GBxCartCommands {
         LivePalette getPalette();
         LiveEffect getEffect();
         boolean isAutomaticAdjustmentEnabled();
+
+        /**
+         * Tile window (inclusive bounds of a 16x14 tile grid) the auto
+         * exposure meters when the user moved the spot circle in the live
+         * preview. Null = whole frame, the default lighting.
+         */
+        default LiveMeteringWindow getMeteringWindow() {
+            return null;
+        }
+
         void onAutomaticSettings(LiveCameraSettings settings);
+    }
+
+    /**
+     * Inclusive tile window of the live frame the auto exposure meters:
+     * 16 columns x 14 rows of 8x8 pixel tiles. Built from the position of
+     * the spot-metering circle by the live preview.
+     */
+    public static final class LiveMeteringWindow {
+        public final int firstColumn;
+        public final int lastColumn;
+        public final int firstRow;
+        public final int lastRow;
+
+        public LiveMeteringWindow(int firstColumn, int lastColumn, int firstRow, int lastRow) {
+            this.firstColumn = Math.max(0, Math.min(15, firstColumn));
+            this.lastColumn = Math.max(0, Math.min(15, lastColumn));
+            this.firstRow = Math.max(0, Math.min(13, firstRow));
+            this.lastRow = Math.max(0, Math.min(13, lastRow));
+        }
+
+        LiveAutoExposure.TileWindow toTileWindow() {
+            return new LiveAutoExposure.TileWindow(firstColumn, lastColumn, firstRow, lastRow);
+        }
     }
 
     public static final class LivePalette {
@@ -2100,10 +2133,13 @@ public class GBxCartCommands {
     }
 
     private static LiveCameraSettings adjustLiveCameraSettings(byte[] frame, LiveCameraSettings currentSettings,
-                                                               LiveAutoExposure.Session session) {
+                                                               LiveAutoExposure.Session session,
+                                                               LiveMeteringWindow meteringWindow) {
         LiveCameraSettings constrained = currentSettings.constrain();
         int exposure = constrained.exposureMicroseconds >> 4;
-        int newExposure = LiveAutoExposure.nextToneBalance(session, exposure, constrained.gainIndex, frame);
+        LiveAutoExposure.TileWindow tileWindow = meteringWindow == null || meteringWindow.toTileWindow().isEmpty()
+                ? null : meteringWindow.toTileWindow();
+        int newExposure = LiveAutoExposure.nextToneBalance(session, exposure, constrained.gainIndex, frame, tileWindow);
         // The tone-balance walk positions its exposure anywhere in the register range while
         // searching, so its value says nothing about scene brightness: the gain only moves
         // when the walk is blocked at a bound with a blind frame or when the settled hold
@@ -2509,7 +2545,8 @@ public class GBxCartCommands {
                         // While a recording is open every captured frame is baked into the
                         // video, so adaptation ramps gently and the gain ratchet pauses.
                         autoSession.toneGentleRamp = recording.isActive();
-                        settings = adjustLiveCameraSettings(frame, settings, autoSession).constrain();
+                        settings = adjustLiveCameraSettings(frame, settings, autoSession,
+                                settingsController.getMeteringWindow()).constrain();
                         settingsController.onAutomaticSettings(settings);
                         status += String.format(Locale.ROOT, "\nAuto: %s · %s · tones %d%%",
                                 LiveExposureFormat.format(settings.exposureMicroseconds), getGainLabel(settings.gainIndex),

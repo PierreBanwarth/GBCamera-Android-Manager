@@ -271,6 +271,7 @@
     <string name="live_camera_simulate">Simular (cámara del teléfono)</string>
     <string name="live_camera_simulation_failed">Error de la cámara simulada: %1$s</string>
     <string name="live_camera_selfie_sensitivity">Sensibilidad selfie: %1$s×</string>
+    <string name="live_metering_circle">Círculo de medición puntual</string>
     <string name="live_camera_phone_permission_denied">Permiso de cámara denegado. La cámara en vivo simulada necesita la cámara del teléfono.</string>
 <string name="live_camera_issue_firmware">La cámara en vivo necesita un firmware personalizado L16 o más reciente en este lector (detectado: %1$s). Flashea el firmware LK con FlashGBX — o usa Actualizar firmware en un GBFlash — y reintenta.</string>
 <string name="live_camera_issue_clk_pin">La cámara en vivo necesita un pin CLK conectado: esta revisión de placa %1$s no lo expone (%2$s). Comprueba la revisión de la placa y la conexión CLK (PCB 5, 6 o 101 Mini).</string>

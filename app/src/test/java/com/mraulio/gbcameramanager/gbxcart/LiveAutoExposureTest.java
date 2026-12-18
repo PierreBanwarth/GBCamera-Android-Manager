@@ -656,4 +656,42 @@ public class LiveAutoExposureTest {
         }
         return copy;
     }
+
+
+    @Test
+    public void windowedToneHistogramRestrictsToTheWindowTiles() {
+        byte[] frame = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        for (int row = 0; row < 14; row++) {
+            for (int column = 0; column < 16; column++) setTile(frame, column, row, 3);
+        }
+        // A 2x2 window of near-black tiles inside a near-white frame.
+        for (int row = 5; row <= 6; row++) {
+            for (int column = 7; column <= 8; column++) setTile(frame, column, row, 0);
+        }
+
+        int[] full = LiveAutoExposure.toneHistogram(frame);
+        assertEquals(16 * 14 * 64, full[0] + full[1] + full[2] + full[3]);
+
+        int[] windowed = LiveAutoExposure.toneHistogram(frame,
+                new LiveAutoExposure.TileWindow(7, 8, 5, 6));
+        assertEquals(2 * 2 * 64, windowed[0] + windowed[1] + windowed[2] + windowed[3]);
+        assertEquals(2 * 2 * 64, windowed[0]);
+
+        int[] fullFrameWindow = LiveAutoExposure.toneHistogram(frame,
+                new LiveAutoExposure.TileWindow(0, 15, 0, 13));
+        assertArrayEquals(full, fullFrameWindow);
+    }
+
+    @Test
+    public void tileWindowClampsToTheFrameAndDetectsEmpty() {
+        LiveAutoExposure.TileWindow clamped = new LiveAutoExposure.TileWindow(-4, 99, -2, 99);
+        assertEquals(0, clamped.firstColumn);
+        assertEquals(15, clamped.lastColumn);
+        assertEquals(0, clamped.firstRow);
+        assertEquals(13, clamped.lastRow);
+        assertFalse(clamped.isEmpty());
+
+        assertTrue(new LiveAutoExposure.TileWindow(3, 1, 0, 3).isEmpty());
+        assertTrue(new LiveAutoExposure.TileWindow(0, 3, 5, 2).isEmpty());
+    }
 }

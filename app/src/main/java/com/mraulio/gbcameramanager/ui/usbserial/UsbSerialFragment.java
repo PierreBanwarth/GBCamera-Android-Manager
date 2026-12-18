@@ -431,6 +431,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     private byte[] lastGbxCartLiveCameraFrame;
     private LivePreviewDrawable livePreviewDrawable;
     private LiveFramingGrid framingGridOverlay;
+    private LiveMeteringCircleView liveMeteringCircle;
     private volatile GBxCartCommands.LivePalette livePalette;
     private GBxCartCommands.LivePalette lastFramePalette;
     private boolean updatingGbxCartLiveCameraControls = false;
@@ -967,6 +968,15 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         setupLiveCaptureModeBar(view);
         View framingGrid = view.findViewById(R.id.liveFramingGrid);
         framingGridOverlay = (LiveFramingGrid) framingGrid;
+        liveMeteringCircle = view.findViewById(R.id.liveMeteringCircle);
+        liveMeteringCircle.setOnMeteringListener(active -> {
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("active", active);
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("spot_metering", telemetryPayload);
+        });
         View gridButton = view.findViewById(R.id.btnLiveFramingGrid);
         boolean showGrid = livePreferences.values().getBoolean("framing_grid", false);
         framingGrid.setVisibility(showGrid ? View.VISIBLE : View.GONE);
@@ -2519,6 +2529,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         tv.setVisibility(active ? View.GONE : View.VISIBLE);
         gridView.setVisibility(active ? View.GONE : View.VISIBLE);
         layoutGbxCartLiveCameraControls.setVisibility(active ? View.VISIBLE : View.GONE);
+        if (liveMeteringCircle != null) {
+            liveMeteringCircle.setVisibility(active ? View.VISIBLE : View.GONE);
+            if (!active) liveMeteringCircle.reset();
+        }
         updatePanoramaControls();
         if (!active) {
             btnLiveCameraCopyDiagnostics.setVisibility(View.GONE);
@@ -3141,6 +3155,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             public boolean isAutomaticAdjustmentEnabled() {
                 return gbxCartLiveCameraAuto;
+            }
+
+            @Override
+            public GBxCartCommands.LiveMeteringWindow getMeteringWindow() {
+                return liveMeteringCircle != null ? liveMeteringCircle.getMeteringWindow() : null;
             }
 
             @Override

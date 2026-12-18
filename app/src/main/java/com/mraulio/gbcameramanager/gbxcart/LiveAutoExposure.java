@@ -38,6 +38,29 @@ final class LiveAutoExposure {
 
     private LiveAutoExposure() {}
 
+    /**
+     * Inclusive tile window of the live frame (16 columns x 14 rows of 8x8
+     * pixel tiles) that the tone balance and measurement restrict themselves
+     * to. Null = the whole frame, the behaviour before spot metering.
+     */
+    static final class TileWindow {
+        final int firstColumn;
+        final int lastColumn;
+        final int firstRow;
+        final int lastRow;
+
+        TileWindow(int firstColumn, int lastColumn, int firstRow, int lastRow) {
+            this.firstColumn = Math.max(0, Math.min(15, firstColumn));
+            this.lastColumn = Math.max(0, Math.min(15, lastColumn));
+            this.firstRow = Math.max(0, Math.min(13, firstRow));
+            this.lastRow = Math.max(0, Math.min(13, lastRow));
+        }
+
+        boolean isEmpty() {
+            return lastColumn < firstColumn || lastRow < firstRow;
+        }
+    }
+
     static final class Measurement {
         final int meanTileValue;
         final int brightClipped;
@@ -280,17 +303,38 @@ final class LiveAutoExposure {
      * renaming of the tones, so the controller works for both tone polarities.
      */
     static int[] toneHistogram(byte[] frame) {
+        return toneHistogram(frame, null);
+    }
+
+    /**
+     * Tone histogram of the given tile window (whole frame when null): the
+     * spot-metering circle restricts the tone balance to the zone it covers,
+     * so that zone keeps its detail instead of the full-frame average.
+     */
+    static int[] toneHistogram(byte[] frame, TileWindow window) {
         if (frame.length != GBxCartCommands.CAMERA_LIVE_FRAME_SIZE) {
             throw new IllegalArgumentException("Invalid live camera frame size");
         }
+        int firstColumn = 0, lastColumn = 15, firstRow = 0, lastRow = 13;
+        if (window != null) {
+            if (window.isEmpty()) {
+                throw new IllegalArgumentException("Empty metering window");
+            }
+            firstColumn = window.firstColumn;
+            lastColumn = window.lastColumn;
+            firstRow = window.firstRow;
+            lastRow = window.lastRow;
+        }
         int[] histogram = new int[4];
-        for (int tile = 0; tile < 16 * 14; tile++) {
-            int base = tile * 16;
-            for (int row = 0; row < 8; row++) {
-                int low = frame[base + row * 2] & 0xFF;
-                int high = frame[base + row * 2 + 1] & 0xFF;
-                for (int bit = 7; bit >= 0; bit--) {
-                    histogram[((high >> bit & 1) << 1) | (low >> bit & 1)]++;
+        for (int row = firstRow; row <= lastRow; row++) {
+            for (int column = firstColumn; column <= lastColumn; column++) {
+                int base = ((row * 16) + column) * 16;
+                for (int pixelRow = 0; pixelRow < 8; pixelRow++) {
+                    int low = frame[base + pixelRow * 2] & 0xFF;
+                    int high = frame[base + pixelRow * 2 + 1] & 0xFF;
+                    for (int bit = 7; bit >= 0; bit--) {
+                        histogram[((high >> bit & 1) << 1) | (low >> bit & 1)]++;
+                    }
                 }
             }
         }
@@ -388,7 +432,12 @@ final class LiveAutoExposure {
      * so the total captured light stays constant.
      */
     static int nextToneBalance(Session session, int exposure, int gainIndex, byte[] frame) {
-        int[] histogram = toneHistogram(frame);
+        return nextToneBalance(session, exposure, gainIndex, frame, null);
+    }
+
+    static int nextToneBalance(Session session, int exposure, int gainIndex, byte[] frame,
+                               TileWindow window) {
+        int[] histogram = toneHistogram(frame, window);
         double entropy = toneEntropy(histogram);
         session.lastToneEntropy = entropy;
         session.toneGainAdjust = 0;

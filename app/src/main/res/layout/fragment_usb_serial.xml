@@ -719,6 +719,12 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:visibility="gone" />
+                <com.mraulio.gbcameramanager.ui.usbserial.LiveMeteringCircleView
+                    android:id="@+id/liveMeteringCircle"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone"
+                    android:contentDescription="@string/live_metering_circle" />
                 <include layout="@layout/live_camera_settings" />
                 <!--Brief white flash over the preview when a photo is captured-->
                 <View
