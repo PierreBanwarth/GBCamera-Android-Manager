@@ -101,7 +101,7 @@ public final class Telemetry {
 
     /**
      * Requests an opportunistic flush of the pending queue; WorkManager runs
-     * it as soon as an unmetered network is available. Called when the app
+     * it as soon as any network is available. Called when the app
      * goes to the background so light usage does not wait for the flush
      * threshold or the daily periodic flush. No-op when telemetry is off.
      */

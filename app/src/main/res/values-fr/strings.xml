@@ -35,11 +35,11 @@
     <string name="settings_section_telemetry">Statistiques anonymes</string>
     <string name="telemetry_enabled">Envoyer des statistiques d’utilisation anonymes (modèles de lecteurs, résultats de capture, version de l’app — jamais de photos ni de données personnelles)</string>
     <string name="telemetry_status_disabled">Désactivé — rien n’est collecté.</string>
-    <string name="telemetry_status_pending">Activé — %1$d événements en attente d’envoi en Wi-Fi.</string>
+    <string name="telemetry_status_pending">Activé — %1$d événements en attente d’envoi.</string>
     <string name="telemetry_reset_id">Réinitialiser mon identifiant anonyme</string>
     <string name="telemetry_reset_done">Un nouvel identifiant anonyme a été généré.</string>
     <string name="telemetry_consent_title">Aider à améliorer GBCamera Manager</string>
-    <string name="telemetry_consent_message">GBCamera Manager peut envoyer des statistiques d’utilisation anonymes pour aider le développeur : les modèles de lecteurs qui se connectent (marque, version de firmware, révision du PCB), la réussite ou l’échec des sessions de caméra en direct et à quelle étape, les plantages de l’app, et la version de l’app. Pas de photos, pas de localisation, pas de données personnelles ; un identifiant aléatoire relie les événements sans vous identifier. Les statistiques partent en Wi-Fi vers le serveur du développeur. Vous pouvez changer ce choix à tout moment dans les Réglages.</string>
+    <string name="telemetry_consent_message">GBCamera Manager peut envoyer des statistiques d’utilisation anonymes pour aider le développeur : les modèles de lecteurs qui se connectent (marque, version de firmware, révision du PCB), la réussite ou l’échec des sessions de caméra en direct et à quelle étape, les plantages de l’app, et la version de l’app. Pas de photos, pas de localisation, pas de données personnelles ; un identifiant aléatoire relie les événements sans vous identifier. Les statistiques partent vers le serveur du développeur. Vous pouvez changer ce choix à tout moment dans les Réglages.</string>
     <string name="telemetry_consent_accept">Accepter</string>
     <string name="telemetry_consent_decline">Refuser</string>
     <string name="live_camera_retry">Réessayer maintenant</string>

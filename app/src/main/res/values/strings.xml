@@ -162,11 +162,11 @@
     <string name="settings_section_telemetry">Anonymous statistics</string>
     <string name="telemetry_enabled">Send anonymous usage statistics (reader models, capture outcomes, app version — never photos or personal data)</string>
     <string name="telemetry_status_disabled">Disabled — nothing is collected.</string>
-    <string name="telemetry_status_pending">Enabled — %1$d events waiting to be sent over Wi-Fi.</string>
+    <string name="telemetry_status_pending">Enabled — %1$d events waiting to be sent.</string>
     <string name="telemetry_reset_id">Reset my anonymous identifier</string>
     <string name="telemetry_reset_done">A new anonymous identifier has been generated.</string>
     <string name="telemetry_consent_title">Help improve GBCamera Manager</string>
-    <string name="telemetry_consent_message">GBCamera Manager can send anonymous usage statistics to help the developer: which reader models connect (brand, firmware version, PCB revision), whether live camera sessions succeed or fail and at which step, app crashes, and the app version. No photos, no location, no personal data; a random identifier links the events without identifying you. Statistics are sent over Wi-Fi to the developer\'s server. You can change this choice anytime in Settings.</string>
+    <string name="telemetry_consent_message">GBCamera Manager can send anonymous usage statistics to help the developer: which reader models connect (brand, firmware version, PCB revision), whether live camera sessions succeed or fail and at which step, app crashes, and the app version. No photos, no location, no personal data; a random identifier links the events without identifying you. Statistics are sent to the developer\'s server. You can change this choice anytime in Settings.</string>
     <string name="telemetry_consent_accept">Accept</string>
     <string name="telemetry_consent_decline">Decline</string>
     <string name="live_camera_retry">Retry now</string>

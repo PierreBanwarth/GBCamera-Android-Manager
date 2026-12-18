@@ -5,6 +5,7 @@
 ### Fixed
 - Gallery crash reported by an external user: opening the gallery could crash with `IndexOutOfBoundsException` as soon as the first thumbnails finished loading, because a thumbnail callback whose photo had disappeared from the rebuilt timeline (filtered out or hidden as a panorama source) was applied with its stale position into the shorter photo list — the grid died before any thumbnail showed, leaving black squares. The callback is now dropped when its media is gone, and the adapter guards its bounds.
 - The in-app update detector now understands four-segment hotfix versions (1.9.3.1), so a hotfix release is correctly offered to users running the base version.
+- Telemetry events now flush over any network connection, not only Wi-Fi: users who are rarely on Wi-Fi (a reported case queued events that never left the phone) now send their batched events over mobile data too — a few KB per day at most, still opt-in only.
 
 ## v1.9.3 - 2026-12-18
 

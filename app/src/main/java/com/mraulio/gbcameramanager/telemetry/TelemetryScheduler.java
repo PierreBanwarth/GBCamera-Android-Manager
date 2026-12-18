@@ -21,7 +21,7 @@ public final class TelemetryScheduler {
     /** Daily safety flush for leftover events (the flush also runs on demand). */
     static void configurePeriodic(Context context) {
         Constraints constraints = new Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build();
         PeriodicWorkRequest request = new PeriodicWorkRequest.Builder(
                 TelemetryWorker.class, 1, TimeUnit.DAYS, 6, TimeUnit.HOURS)
@@ -31,10 +31,10 @@ public final class TelemetryScheduler {
                 .enqueueUniquePeriodicWork(PERIODIC_WORK, ExistingPeriodicWorkPolicy.UPDATE, request);
     }
 
-    /** Flushes the queue as soon as an unmetered network is available. */
+    /** Flushes the queue as soon as any network is available. */
     static void requestFlush(Context context) {
         Constraints constraints = new Constraints.Builder()
-                .setRequiredNetworkType(NetworkType.UNMETERED)
+                .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build();
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(TelemetryWorker.class)
                 .setConstraints(constraints)
