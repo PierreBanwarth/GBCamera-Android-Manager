@@ -126,3 +126,24 @@ dependencies {
     androidTestImplementation 'androidx.test.espresso:espresso-core:3.5.1'
     androidTestImplementation 'androidx.test.uiautomator:uiautomator:2.2.0'
 }
+
+// Preset Lab: pure-JVM harness that derives GB Camera live presets from the
+// owner's own photos (see app/src/test/java/com/mraulio/gbcameramanager/
+// presetlab/PresetLab.java for the full usage documentation). It runs from
+// the unit-test source set, sharing the app classes without any APK. The
+// input folder comes from PRESET_LAB_INPUT (default presetlab/input, resolved
+// from the repository root), the results land in PRESET_LAB_OUTPUT (default
+// presetlab/output); the process inherits the caller's environment, so the
+// variables set before ./gradlew are honoured.
+tasks.register('presetLab', JavaExec) {
+    group = 'preset lab'
+    description = 'Calibrates GB Camera live presets from the photos in PRESET_LAB_INPUT (default presetlab/input).'
+    mainClass = 'com.mraulio.gbcameramanager.presetlab.PresetLab'
+    workingDir = rootProject.projectDir
+    dependsOn 'compileDebugUnitTestJavaWithJavac'
+    // Runtime classpath of the unit tests (app classes, mockable android.jar,
+    // androidx and JUnit dependencies), resolved lazily from the AGP test task.
+    classpath.from(tasks.named('testDebugUnitTest').map { it.classpath })
+    environment 'PRESET_LAB_INPUT', System.getenv('PRESET_LAB_INPUT') ?: 'presetlab/input'
+    environment 'PRESET_LAB_OUTPUT', System.getenv('PRESET_LAB_OUTPUT') ?: 'presetlab/output'
+}

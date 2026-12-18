@@ -22,3 +22,6 @@ local.properties
 /bug_report
 /context
 telemetry-identities.json
+
+# Preset Lab input photos (owner personal photos) and generated results
+/presetlab
