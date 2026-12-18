@@ -164,3 +164,34 @@ unverified on hardware); no Operator hardware owned, so physical validation is
 (`identifyEpilogueOperator`, `LiveCameraAsyncTask` operator branch),
 `ui/usbserial/CameraUsbDevices.java`, `res/xml/usb_device_filter.xml`,
 `docs/knowledge/USB_PROTOCOLS.md` (Operator section).
+
+## 12. Entropy walk freezes at its best point in bimodal scenes (2026-12)
+
+**Decision:** the auto-exposure walk records its best point (entropy,
+exposure) and, after 8 consecutive model steps without a new best while a
+best is on record, stops following the slope model's predictions, returns to
+the best point with the usual bounded steps (recording ramp respected) and
+settles there with the regular flicker snap. Wake (a real scene change)
+invalidates the recorded best point.
+**Why:** in strongly bimodal scenes the scene mass crosses a tone threshold
+in one block; the slope model (slopes clamped at `SLOPE_MAGNITUDE_CAP`)
+predicts the step splits that block over two tones, so the predicted entropy
+gain never materializes and the walk inverts direction every frame — a
+permanent clipped-state strobe, reproduced on a real session (2026-12-18,
+phone-simulated source: dark room + LED strip + bright monitors, 24/88 saved
+photos single-tone, mean tone per frame swinging 0.02↔3.0). With the scene's
+entropy ceiling below `SETTLE_ENTROPY` the walk can never settle on its own;
+stability at the best point beats chasing an unreachable optimum.
+**Minimality:** purely additive (3 session fields, 1 constant, 1 method, 2
+insertion points); inert by construction in healthy walks (worst healthy
+stall measured across the existing scenarios: 6 steps) and in blind-scene
+recovery (the model branch is never reached). All 49 pre-existing
+`LiveAutoExposureTest` scenarios unchanged.
+**Evidence:** `gbxcart/LiveAutoExposure.java` (`WALK_STALL_LIMIT`,
+`freezeAtBest`, session fields `bestWalkEntropy`/`bestWalkExposure`/
+`walkStallFrames`), `LiveAutoExposureTest` (bimodal reproduction + freeze +
+120-frame stability + wake tests), real-session analysis in the 2026-12-18
+hardware checkpoint (88-photo burst from the owner's Fairphone, analyzed
+locally, not committed). Confidence: verified on JVM reproduction; hardware
+validation of the fix pending (phone-simulated source first, real M64282FP
+reader when available).

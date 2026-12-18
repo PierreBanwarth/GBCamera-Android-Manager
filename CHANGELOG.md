@@ -3,6 +3,7 @@
 ## Unreleased
 
 ### Added
+- Photo scene profiles: a quick-control "Profiles" button opens a selector of reusable setting bundles (sensor settings, palette, temporal effect, auto exposure). Applying a profile updates the live camera at once; "Save as profile" in the settings sheet snapshots the current settings under a chosen name. One built-in profile ships (Neutral, the factory default settings); photos taken with a profile selected carry its name in their metadata, which shows in the exported Exif UserComment.
 - Spot metering circle: the live preview gains a fixed-size circle, centered until dragged with a thumb. Once moved, the auto exposure meters only the zone under the circle so that zone keeps its detail; untouched, the default whole-frame lighting is unchanged. Double-tap the circle to recentre and return to the default. The windowed measurement is smoothed over a few frames with noise-scaled wake thresholds, so a stable zone settles instead of hunting.
 - Pinch to zoom on the live preview (phone camera source): the zoom applies to the phone sensor, survives exposure and torch changes, shows a ratio badge while pinching, and persists across sessions. Double-tap outside the circle resets to 1x. A real Game Boy Camera sensor keeps a fixed lens, so the gesture is a no-op there.
 - Palette search: the image editor gains a search box above the palette carousel, filtering by name or id live, and the palette cards now display the palette name under the swatch.
@@ -10,6 +11,7 @@
 
 ### Fixed
 - Live auto exposure: a failed discovery probe used to snap the whole probe distance back in a single frame — a visible brightness jump each time the controller settled. The return is now capped to a quarter stop per frame and settles on arrival; acquisition speed is unchanged.
+- Live auto exposure no longer strobes in strongly bimodal scenes (dark room with bright screens and a white desk, measured on a real session: frames clipping back and forth, a quarter of the saved photos single-tone). The slope model promised entropy gains the real frame never delivered, so the walk inverted direction every frame; it now records its best point and, after 8 fruitless model steps, returns there and freezes (regular anti-flicker snap kept). Healthy walks are untouched: their worst measured stall is 6 steps.
 
 ## v1.9.4.1 - 2026-12-18
 
