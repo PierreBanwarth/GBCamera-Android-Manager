@@ -303,6 +303,13 @@ final class LiveAutoExposure {
         double lastLogExposure = Double.NaN;
         /** Consecutive negligible-step frames; the walk settles after NEGLECT_STREAK of them. */
         int settleStreak;
+        /** Best tone entropy seen during the current walk, with the exposure that
+         *  produced it; the stall guard freezes the walk there when the model keeps
+         *  circling without progress. -1 before the first walking frame. */
+        double bestWalkEntropy = -1;
+        int bestWalkExposure;
+        /** Model steps in a row that brought no new entropy best. */
+        int walkStallFrames;
         /** Entropy before the current discovery probe; -1 when no probe is in flight. */
         double probeEntropy = -1;
         int probeStartExposure;
@@ -629,6 +636,11 @@ final class LiveAutoExposure {
             return constrainExposureRegister(exposure);
         }
         updateModel(session, fractions, logExposure, !session.toneSettled);
+        if (!session.toneSettled && entropy > session.bestWalkEntropy) {
+            session.bestWalkEntropy = entropy;
+            session.bestWalkExposure = exposure;
+            session.walkStallFrames = 0;
+        }
         if (session.toneSettled) {
             if (entropy >= session.settleEntropy - wakeDrop) {
                 session.wakeStreak = 0;
@@ -642,6 +654,10 @@ final class LiveAutoExposure {
             session.wakeStreak = 0;
             session.settleStreak = 0;
             session.probeEntropy = -1;
+            // The best point on record belongs to the old scene: the new walk
+            // must find its own instead of being pulled back to a stale hold.
+            session.bestWalkEntropy = -1;
+            session.walkStallFrames = 0;
         }
         if (entropy >= SETTLE_ENTROPY) {
             int snapped = settleSnap(exposure);
@@ -690,6 +706,11 @@ final class LiveAutoExposure {
         double[] modelGain = new double[1];
         double deltaLog = modelPredictiveStep(session, modelGain);
         if (modelGain[0] >= PREDICTED_GAIN_FLOOR && Math.abs(deltaLog) >= HOLD_DEADBAND_LOG2) {
+            if (session.bestWalkEntropy > 0
+                    && entropy <= session.bestWalkEntropy
+                    && ++session.walkStallFrames >= WALK_STALL_LIMIT) {
+                return freezeAtBest(session, exposure, entropy);
+            }
             session.settleStreak = 0;
             return stepExposure(session, exposure, deltaLog);
         }
@@ -795,6 +816,18 @@ final class LiveAutoExposure {
      *  the floor must stay well above the slope-measurement noise or the walk
      *  oscillates on plateaus. */
     private static final double PREDICTED_GAIN_FLOOR = 0.003;
+    /**
+     * Model steps in a row without a new entropy best after which the walk freezes
+     * at the best point found instead of following the model further. On a bimodal
+     * scene (one dark mass, one bright mass, thin mid tones) no exposure fills the
+     * four tones: the dominant mass crosses each tone threshold as one block, the
+     * clamped slope estimate then predicts that stepping back spreads that block
+     * over two tones, and the promised entropy gain is never delivered — the walk
+     * reverses every frame around the best point and the preview flickers between
+     * clipped dark and clipped bright. Stability beats optimization: the walk
+     * freezes at the best point it found and stays there until the scene changes.
+     */
+    private static final int WALK_STALL_LIMIT = 8;
 
     /** Best predicted entropy gain of a ladder step from the current position, written
      *  into {@code out[0]} (0 when every direction loses entropy). */
@@ -896,6 +929,23 @@ final class LiveAutoExposure {
             return Math.max(0x10, Math.min(0xFFFF, snapToFlickerSafe((int) next)));
         }
         return exposure;
+    }
+
+    /**
+     * The walk has stopped making progress: the model keeps promising entropy
+     * gains the scene cannot deliver and the best histogram is on record. Return
+     * to the best point found and freeze there, on a mains boundary like every
+     * settled hold — a frozen exposure is what keeps the picture from flickering.
+     */
+    private static int freezeAtBest(Session session, int exposure, double entropy) {
+        double deltaLog = Math.log((double) session.bestWalkExposure / exposure) / LN2;
+        if (Math.abs(deltaLog) < HOLD_DEADBAND_LOG2) {
+            // Arrived at the best point: freeze here, like any other settle.
+            settle(session, entropy);
+            return settleSnap(exposure);
+        }
+        return stepExposure(session, exposure,
+                Math.max(-TRACK_STEP_LOG2, Math.min(TRACK_STEP_LOG2, deltaLog)));
     }
 
     private static void settle(Session session, double entropy) {

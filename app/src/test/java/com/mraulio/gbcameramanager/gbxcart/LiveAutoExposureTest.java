@@ -823,4 +823,159 @@ public class LiveAutoExposureTest {
         assertTrue(result != 3000 || session.warmupDone);
     }
 
+    // ------------------------------------------------------------------
+    // Bimodal high-dynamic-range scene (2026-12-18 live flicker regression)
+    //
+    // A dark room with an LED strip, two bright screens and a white desk: the
+    // phone-camera pipeline tone-maps the huge dynamic range into a narrow luma
+    // band, so each doubling of the exposure raises every pixel's luma by a
+    // fixed amount instead of scaling it, and no exposure fills the four tones.
+
+    /**
+     * Luma shift per doubling of the exposure: the compressed response of a
+     * phone ISP tone mapping a high-dynamic-range scene.
+     */
+    private static final double BIMODAL_LUMA_PER_STOP = 160;
+    /** Register units of the 65.5 ms session start of the 2026-12-18 report (65536 us). */
+    private static final int BIMODAL_START_EXPOSURE = 4096;
+    /** The calibration gain of the session: index 4 = 20 dB. */
+    private static final int BIMODAL_GAIN_INDEX = GBxCartCommands.GAIN_CALIBRATION_INDEX;
+
+    /** Base luma at the start exposure: LED strip, two screens and white desk
+     *  on a dark room, with thin mid-tone reflections at the zone edges. */
+    private static int bimodalBaseLuma(int x, int y) {
+        if (y < 6) return 230;
+        if (y >= 24 && y < 56 && ((x >= 8 && x < 48) || (x >= 80 && x < 120))) return 228;
+        if (y >= 72) return 228;
+        if (y >= 6 && y < 24 && (x * 31 + y * 17) % 10 < 4) return 95 + (x * 5 + y) % 70;
+        if (y >= 56 && y < 72 && (x * 13 + y * 7) % 10 < 3) return 100 + (x * 3 + y) % 60;
+        return 40;
+    }
+
+    /** The same scene after the LED strip, the screens and the desk went off. */
+    private static int dimmedBaseLuma(int x, int y) {
+        if (y >= 6 && y < 24 && (x * 31 + y * 17) % 10 < 4) return 95 + (x * 5 + y) % 70;
+        if (y >= 56 && y < 72 && (x * 13 + y * 7) % 10 < 3) return 100 + (x * 3 + y) % 60;
+        boolean brightZone = y < 6
+                || (y >= 24 && y < 56 && ((x >= 8 && x < 48) || (x >= 80 && x < 120)))
+                || y >= 72;
+        return brightZone ? 100 : 40;
+    }
+
+    /**
+     * Frame of the bimodal scene at the given exposure, in the polarity of the
+     * real frame sources (tone 0 = white, like GbCameraFrameEncoder emits).
+     */
+    private static byte[] bimodalFrame(int exposure, boolean dimmed) {
+        byte[] frame = new byte[GBxCartCommands.CAMERA_LIVE_FRAME_SIZE];
+        double shift = BIMODAL_LUMA_PER_STOP
+                * (Math.log((double) exposure / BIMODAL_START_EXPOSURE) / Math.log(2));
+        for (int y = 0; y < FRAME_HEIGHT; y++) {
+            for (int x = 0; x < FRAME_WIDTH; x++) {
+                int base = dimmed ? dimmedBaseLuma(x, y) : bimodalBaseLuma(x, y);
+                int luma = (int) Math.round(Math.max(0, Math.min(255, base + shift)));
+                setPixel(frame, x, y, 3 - Math.min(3, luma / 64));
+            }
+        }
+        return frame;
+    }
+
+    /** Session with the polarity of the real GB Camera and phone-encoder frames. */
+    private static LiveAutoExposure.Session newRealPolaritySession() {
+        LiveAutoExposure.Session session = new LiveAutoExposure.Session();
+        session.toneBrightBin = 0;
+        return session;
+    }
+
+    @Test
+    public void bimodalSceneHasNoFourToneExposure() {
+        // Premise of the regression scene: two dominant tones with a thin mid
+        // band, and no exposure in the whole auto range that fills the four
+        // tones (the entropy never reaches the settle threshold).
+        double best = 0;
+        for (int exposure = 250; exposure <= LiveAutoExposure.MAX_AUTO_EXPOSURE_UNITS;
+                exposure = Math.max(exposure + 1, (int) (exposure * 1.07))) {
+            best = Math.max(best, entropyOf(bimodalFrame(exposure, false)));
+        }
+        assertTrue("the scene reaches a rich four-tone histogram: " + best, best < 0.85);
+        assertTrue("the scene is not bimodal: " + best, best >= 0.55);
+    }
+
+    @Test
+    public void bimodalSceneFreezesInsteadOfClippingBackAndForth() {
+        // Reproduction of the 2026-12-18 flicker: started at 65.5 ms and the
+        // 20 dB calibration gain on the static bimodal scene, the walk used to
+        // reverse across a tone threshold every frame, never settling, so the
+        // preview kept flipping between its clipped dark and clipped bright
+        // states. The controller must instead freeze at the best point found.
+        LiveAutoExposure.Session session = newRealPolaritySession();
+        int exposure = BIMODAL_START_EXPOSURE;
+        int changesAfterSettling = 0;
+        for (int frame = 0; frame < 60; frame++) {
+            int next = LiveAutoExposure.nextToneBalance(session, exposure,
+                    BIMODAL_GAIN_INDEX, bimodalFrame(exposure, false));
+            if (frame >= 30 && next != exposure) changesAfterSettling++;
+            exposure = next;
+        }
+        assertTrue("the walk never settled on the bimodal scene", session.toneSettled);
+        assertEquals("the exposure kept moving after settling", 0, changesAfterSettling);
+        assertTrue("the frozen exposure is not flicker-safe: " + exposure,
+                exposure % LiveAutoExposure.FLICKER_STEP_UNITS == 0);
+        assertTrue("froze against a register bound: " + exposure,
+                exposure > 0x10 && exposure < LiveAutoExposure.MAX_AUTO_EXPOSURE_UNITS);
+        assertTrue("froze at a poor point, entropy " + entropyOf(bimodalFrame(exposure, false)),
+                entropyOf(bimodalFrame(exposure, false)) >= 0.55);
+    }
+
+    @Test
+    public void bimodalHoldStaysFrozenOverALongRun() {
+        // Stability beats optimization: once the walk has frozen at the best
+        // point found, the held position does not move at all over a long run —
+        // the variance of the exposure position is zero and the hold survives.
+        LiveAutoExposure.Session session = newRealPolaritySession();
+        int exposure = BIMODAL_START_EXPOSURE;
+        for (int frame = 0; frame < 40; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure,
+                    BIMODAL_GAIN_INDEX, bimodalFrame(exposure, false));
+        }
+        assertTrue(session.toneSettled);
+        int frozen = exposure;
+        for (int frame = 0; frame < 120; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure,
+                    BIMODAL_GAIN_INDEX, bimodalFrame(exposure, false));
+        }
+        assertEquals("the hold drifted over 120 frames", frozen, exposure);
+        assertTrue(session.toneSettled);
+    }
+
+    @Test
+    public void frozenBimodalHoldWakesOnARealSceneChange() {
+        // The freeze must not deafen the controller: when the scene really
+        // changes (the LED strip, the screens and the desk lamp go off), the
+        // hold wakes, walks to the new balance and freezes again there.
+        LiveAutoExposure.Session session = newRealPolaritySession();
+        int exposure = BIMODAL_START_EXPOSURE;
+        for (int frame = 0; frame < 40; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure,
+                    BIMODAL_GAIN_INDEX, bimodalFrame(exposure, false));
+        }
+        assertTrue("never froze on the bimodal scene", session.toneSettled);
+        int frozenOnFirstScene = exposure;
+        for (int frame = 0; frame < 60; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure,
+                    BIMODAL_GAIN_INDEX, bimodalFrame(exposure, true));
+        }
+        assertTrue("the scene change did not wake the hold", exposure != frozenOnFirstScene);
+        assertTrue("the walk did not re-freeze after the scene change", session.toneSettled);
+        assertTrue("refrozen at a poor point, entropy "
+                        + entropyOf(bimodalFrame(exposure, true)),
+                entropyOf(bimodalFrame(exposure, true)) >= 0.4);
+        int refrozen = exposure;
+        for (int frame = 0; frame < 20; frame++) {
+            exposure = LiveAutoExposure.nextToneBalance(session, exposure,
+                    BIMODAL_GAIN_INDEX, bimodalFrame(exposure, true));
+        }
+        assertEquals("the new hold does not stay frozen", refrozen, exposure);
+    }
+
 }
