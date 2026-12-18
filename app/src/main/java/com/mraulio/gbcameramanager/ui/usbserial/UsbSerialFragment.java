@@ -4607,7 +4607,19 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
             @Override
             protected void onPostExecute(Void unused) {
-                new GBxCartCommands.ReadPHOTORomAsyncTask(UsbSerialLink.wrap(port), getContext(), tv, fullRomFileList, fullRomFileBytes).bindToLifecycle(UsbSerialFragment.this).execute();
+                // Same listener wiring as the RAM dump: the protocol layer
+                // reports text, the fragment owns the view it lands on.
+                new GBxCartCommands.ReadPHOTORomAsyncTask(UsbSerialLink.wrap(port), getContext(), new GBxCartCommands.ProgressListener() {
+                    @Override
+                    public void onStatus(String message) {
+                        tv.setText(message);
+                    }
+
+                    @Override
+                    public void onMessage(String message) {
+                        tv.append(message);
+                    }
+                }, fullRomFileList, fullRomFileBytes).bindToLifecycle(UsbSerialFragment.this).execute();
             }
 
             @Override

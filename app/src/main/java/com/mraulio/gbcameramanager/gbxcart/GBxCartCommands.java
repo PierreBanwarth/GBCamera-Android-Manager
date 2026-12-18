@@ -11,7 +11,6 @@ import android.graphics.Bitmap;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import android.os.Build;
 import android.util.Log;
-import android.widget.TextView;
 import com.mraulio.gbcameramanager.gbxcart.SerialLink;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
@@ -2637,15 +2636,15 @@ public class GBxCartCommands {
 
     public static class ReadPHOTORomAsyncTask extends AppTask<Void, Integer, Void> {
         private Context context;
-        private TextView tv;
+        private ProgressListener progress;
         private SerialLink port;
         List<File> fullRomFileList;
         List<byte[]> fullRomFileBytes;
 
-        public ReadPHOTORomAsyncTask(SerialLink port, Context context, TextView tv, List<File> fullRomFileList, List<byte[]> fullRomFileBytes) {
+        public ReadPHOTORomAsyncTask(SerialLink port, Context context, ProgressListener progress, List<File> fullRomFileList, List<byte[]> fullRomFileBytes) {
             this.port = port;
             this.context = context;
-            this.tv = tv;
+            this.progress = progress;
             this.fullRomFileList = fullRomFileList;
             this.fullRomFileBytes = fullRomFileBytes;
         }
@@ -2789,28 +2788,28 @@ public class GBxCartCommands {
             int progress = values[0];
             int finishedExtracting = values[1];
             if (finishedExtracting == 0)
-                tv.setText(context.getString(R.string.dumping_rom_wait) + "\n" + progress + "%");
+                this.progress.onStatus(context.getString(R.string.dumping_rom_wait) + "\n" + progress + "%");
             else if (finishedExtracting == 1) {
-                tv.append("\n" + context.getString(R.string.analyzing));
+                this.progress.onMessage("\n" + context.getString(R.string.analyzing));
             }
         }
 
         @Override
         protected void onPostExecute(Void aVoid) {
             super.onPostExecute(aVoid);
-            tv.append("\n" + context.getString(R.string.done_analyzing));
-            tv.append("\n" + tv.getContext().getString(R.string.done_dumping_photo));
+            progress.onMessage("\n" + context.getString(R.string.done_analyzing));
+            progress.onMessage("\n" + context.getString(R.string.done_dumping_photo));
             UsbSerialFragment.readRomSavs();
-            tv.append("\n" + context.getString(R.string.photo_flash_read_hint));
+            progress.onMessage("\n" + context.getString(R.string.photo_flash_read_hint));
             if (fullRomFileList.isEmpty()) {
-                tv.append("\n" + context.getString(R.string.photo_no_flash_rolls));
+                progress.onMessage("\n" + context.getString(R.string.photo_no_flash_rolls));
             }
         }
 
         @Override
         protected void onError(Throwable error) {
             Log.e(TAG, "PHOTO! ROM dump failed", error);
-            tv.append("\nPHOTO! ROM: " + error);
+            progress.onMessage("\nPHOTO! ROM: " + error);
             Utils.toast(context, "PHOTO! ROM: " + error.getMessage());
         }
     }
