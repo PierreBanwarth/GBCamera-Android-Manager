@@ -427,3 +427,25 @@ l'arrivée des premières données 1.9.2 (ratios, plages capteur, lens).
 - La release signée (clé release via secrets CI, pas debug) — diffusable
   sur Discord. Prochaine matière de boucle : les premières données 1.9.2
   (lens, phone_exposure_us, camera_capabilities, install_id).
+
+### Boucle #5 (suite) — Détection de release dans l'app (après demande de Pierre)
+- Constat : les copies sideloadées (Discord/GitHub) n'ont aucun moyen de
+  savoir qu'une nouvelle version existe — l'adoption des mises à jour
+  dépend du hasard des re-posts.
+- Correctif : UpdateChecker — au lancement, une fois par 24h max, GET
+  public sur l'API GitHub releases/latest (aucune donnée envoyée),
+  comparaison numérique des versions (1.10.0 > 1.9.9, suffixes ignorés),
+  dialogue « Mise à jour disponible » dont le bouton ouvre l'APK signé
+  dans le navigateur. Garde-fous : silencieux hors ligne, un dialogue
+  par process, et désactivation automatique si l'installateur est
+  Google Play ou F-Droid (politique Play : pas d'update hors store).
+  Télémétrie update_offered/accepted/dismissed pour mesurer l'adoption
+  côté admin. Chaînes EN + FR.
+- Incident mineur : apostrophes non échappées dans les chaînes FR (merge
+  des ressources cassé) — corrigées en \', build re-vérifié vert.
+- Vérification : assembleDebug + testDebugUnitTest verts (8 nouveaux
+  tests de comparaison de versions) ; APK réinstallé ; poussé.
+- Note : la 1.9.2 publiée ce soir ne contient PAS ce mécanisme — il sera
+  dans la 1.9.3 ; les utilisateurs 1.9.2 ne le verront donc qu'après une
+  dernière mise à jour manuelle.
+- Temps : ~25 min.
