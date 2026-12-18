@@ -383,3 +383,36 @@ boucle #3 ne sont pas versionnées), finitions admin, UX toasts.
    autre install fera de la 1.9.2 la référence).
 9. Backlog #4 vide, aucune itération laissée en échec.
 10. Poussé sur origin main.
+
+# Journal — Boucle #5 : gel de release (vérification, aucun changement de code)
+
+Déclencheur : re-post du prompt boucle #2 alors que les boucles #2-#4 sont
+closes. Décision : à ce stade, ajouter du code à un build prêt pour Discord
+augmente le risque de régression sans valeur — cette boucle est une passe
+de vérification complète du gel de la 1.9.2, sans commit de code sauf
+défectueux constaté.
+
+## Contrôles (tous verts)
+
+- Dépôt : propre, main == origin/main (d5e6d89).
+- App : assembleDebug + assembleRelease + testDebugUnitTest ->
+  BUILD SUCCESSFUL ; APK release = 1.9.2 / versionCode 42.
+- Serveur : pytest 38 passed ; md5 main.py local == déployé CT 200
+  (97a86d58…) ; service actif, healthz ok.
+- Admin en ligne : /admin/, /reports, /events, /photos, /installs, /live
+  tous en 200 ; /admin/ en 401 attendu depuis l'extérieur via l'URL
+  publique ; healthz public ok ; GitHub Pages (pierrebanwarth.com) 200.
+- Téléphone : versionCode 42 / versionName 1.9.2 installée (dumpsys).
+- Sécurité : le mot de passe admin n'apparaît nulle part dans le dépôt
+  (uniquement placeholders dans server/README.md) ; le jeton d'ingestion
+  est présent une seule fois, dans l'app — modèle public accepté et
+  documenté (limitation de débit + validation de schéma côté serveur).
+
+## Conclusion
+
+Release 1.9.2 gelée et prête. Aucun défaut constaté, aucun commit de code.
+Action restante (publication, décision de Pierre) :
+  git tag v1.9.2 && git push origin v1.9.2
+La CI produit l'APK signé et la GitHub Release ; ensuite poster sur
+Discord. Les boucles suivantes n'ont plus de backlog dérivé utile avant
+l'arrivée des premières données 1.9.2 (ratios, plages capteur, lens).
