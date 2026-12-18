@@ -39,8 +39,14 @@ public final class TelemetryScheduler {
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(TelemetryWorker.class)
                 .setConstraints(constraints)
                 .build();
+        // REPLACE, not KEEP: a pending request enqueued by an older app
+        // version (e.g. still constrained to unmetered networks) must be
+        // replaced with the current constraints, or it would keep waiting
+        // for Wi-Fi forever. Worst case REPLACE cancels a running flush
+        // mid-upload; the queue only drops events on success, so the
+        // events are simply sent again (a few harmless duplicates).
         WorkManager.getInstance(context.getApplicationContext())
-                .enqueueUniqueWork(FLUSH_WORK, ExistingWorkPolicy.KEEP, request);
+                .enqueueUniqueWork(FLUSH_WORK, ExistingWorkPolicy.REPLACE, request);
     }
 
     static void cancel(Context context) {

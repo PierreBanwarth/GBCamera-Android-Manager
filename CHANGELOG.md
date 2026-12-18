@@ -4,6 +4,7 @@
 
 ### Changed
 - The in-app update check now runs at every app launch (at most once an hour) instead of once a day, so a freshly announced release is offered the same day to users who open the app, not the next day.
+- A telemetry flush left pending by an older app version is replaced with the current network constraint (REPLACE instead of KEEP), so a user who upgraded from the Wi-Fi-only build gets their queued events out over mobile data instead of the stale pending job waiting for Wi-Fi forever.
 
 ## v1.9.4 - 2026-12-18
 
