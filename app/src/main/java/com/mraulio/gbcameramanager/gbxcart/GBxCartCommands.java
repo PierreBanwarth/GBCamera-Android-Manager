@@ -3,12 +3,6 @@ package com.mraulio.gbcameramanager.gbxcart;
 import androidx.media3.common.util.UnstableApi;
 
 import static com.mraulio.gbcameramanager.utils.StaticValues.dateLocale;
-import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.btnAddImages;
-import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.btnDelSav;
-import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.cbDeleted;
-import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.cbLastSeen;
-import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.layoutCb;
-import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialFragment.showImages;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.magicIsReal;
 import static com.mraulio.gbcameramanager.ui.usbserial.UsbSerialUtils.hasPhotoRollMagic;
 
