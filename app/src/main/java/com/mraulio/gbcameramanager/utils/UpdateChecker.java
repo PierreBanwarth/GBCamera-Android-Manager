@@ -25,9 +25,10 @@ import java.util.concurrent.Executors;
 /**
  * In-app release detection for the sideloaded distribution channels
  * (GitHub Releases / Discord). Checks the public GitHub "latest release"
- * API at most once a day and offers the new APK in a dialog whose download
- * button simply opens the release asset in the browser — no silent
- * download, the user stays in control of what gets installed.
+ * API at every launch (at most once an hour) and offers the new APK in a
+ * dialog whose download button simply opens the release asset in the
+ * browser — no silent download, the user stays in control of what gets
+ * installed.
  *
  * <p>Store-installed copies skip the check entirely: Google Play forbids
  * apps from steering users to non-Play updates, and F-Droid clients
@@ -39,7 +40,9 @@ public final class UpdateChecker {
 
     private static final String LATEST_RELEASE_API =
             "https://api.github.com/repos/PierreBanwarth/GBCamera-Android-Manager/releases/latest";
-    private static final long CHECK_INTERVAL_MS = 24L * 60 * 60 * 1000;
+    /** Throttle between checks: every app launch checks, but reopenings
+     * within the hour skip the API call. */
+    private static final long CHECK_INTERVAL_MS = 60L * 60 * 1000;
     private static final String PREFS = "UpdateChecker";
     private static final String PREF_LAST_CHECK = "last_check_ms";
     /** One dialog per process: orientation changes must not re-offer. */

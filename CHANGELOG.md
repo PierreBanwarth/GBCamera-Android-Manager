@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The in-app update check now runs at every app launch (at most once an hour) instead of once a day, so a freshly announced release is offered the same day to users who open the app, not the next day.
+
 ## v1.9.4 - 2026-12-18
 
 ### Fixed
