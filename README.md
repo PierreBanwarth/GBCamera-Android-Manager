@@ -10,9 +10,9 @@
 |:---:|:---:|:---:|
 | ![Live camera](screenshots/live-camera.png) | ![Gallery](screenshots/gallery.png) | ![Photo viewer](screenshots/photo-viewer.png) |
 
-| Palettes | Frames | Save manager |
-|:---:|:---:|:---:|
-| ![Palettes](screenshots/palettes.png) | ![Frames](screenshots/frames.png) | ![Save manager](screenshots/save-manager.png) |
+| Palettes | Frames |
+|:---:|:---:|
+| ![Palettes](screenshots/palettes.png) | ![Frames](screenshots/frames.png) |
 
 > **Hardware compatibility warning (FlashGBX v5.2.1):** FlashGBX's Game Boy Camera live viewer requires firmware L16 or newer and a physically connected CLK pin. Its release notes also state that GBxCart RW v1.3 is no longer supported because of technical limitations. These are FlashGBX requirements, not a guarantee of compatibility with this Android app: USB detection or standard cartridge access does not confirm live-view support. Check the board revision, firmware and CLK connection; a firmware update or a bodge-wire modification for v1.3 has not been verified. See the [FlashGBX release notes](https://github.com/Lesserkuma/FlashGBX/blob/5b2398bb36a0c2de0acbea9982fe65869317b02d/CHANGES.md) and its [live-view requirements](https://github.com/Lesserkuma/FlashGBX/blob/5b2398bb36a0c2de0acbea9982fe65869317b02d/FlashGBX/PocketCamera.py).
 
@@ -37,10 +37,6 @@ Photos and live videos share one newest-first gallery grid. Video frames are enc
 3. Use the controls above the preview for the framing grid, dither pattern and edge mode. Select a palette and open **Settings** for exposure, automatic adjustment and video effects.
 4. Tap the white shutter for a photo, or the red shutter to start and stop video recording. Enable the microphone in **Settings** before recording if you want sound.
 5. Open **Gallery** to view photos and live videos, edit photos or extract an image from a video.
-
-| The camera view | Import files | Settings |
-|:---:|:---:|:---:|
-| ![Camera view](screenshots/live-camera.png) | ![Import](screenshots/import.png) | ![Settings](screenshots/settings.png) |
 
 Capture speed depends on exposure, the reader and USB transfer. The framing grid is only an overlay and does not appear in saved media. Automatic reader detection uses shared USB identifiers and cannot guarantee that a connected device is a GBxCart.
 
