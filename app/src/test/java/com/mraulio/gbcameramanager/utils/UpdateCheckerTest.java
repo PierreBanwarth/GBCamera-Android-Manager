@@ -40,6 +40,14 @@ public class UpdateCheckerTest {
     }
 
     @Test
+    public void hotfixSegmentIsCompared() {
+        assertTrue(UpdateChecker.isNewer("1.9.3", "1.9.3.1"));
+        assertFalse(UpdateChecker.isNewer("1.9.3.1", "1.9.3"));
+        assertFalse(UpdateChecker.isNewer("1.9.3.1", "1.9.3.1"));
+        assertTrue(UpdateChecker.isNewer("1.9.3.1", "1.9.4"));
+    }
+
+    @Test
     public void suffixIsIgnored() {
         assertTrue(UpdateChecker.isNewer("1.9.2-rc1", "1.9.3"));
         assertFalse(UpdateChecker.isNewer("1.9.3", "1.9.3-beta"));

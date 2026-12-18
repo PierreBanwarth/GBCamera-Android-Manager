@@ -168,17 +168,17 @@ public final class UpdateChecker {
     static boolean isNewer(String current, String latest) {
         int[] a = versionParts(current);
         int[] b = versionParts(latest);
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             if (b[i] != a[i]) return b[i] > a[i];
         }
         return false;
     }
 
     private static int[] versionParts(String version) {
-        int[] parts = {0, 0, 0};
+        int[] parts = {0, 0, 0, 0};
         if (version == null) return parts;
         String[] split = version.split("[.-]");
-        for (int i = 0; i < 3 && i < split.length; i++) {
+        for (int i = 0; i < 4 && i < split.length; i++) {
             try {
                 parts[i] = Integer.parseInt(split[i]);
             } catch (NumberFormatException ignored) {
