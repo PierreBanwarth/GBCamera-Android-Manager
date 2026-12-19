@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.9.5 - 2026-12-19
 
 ### Changed
 - New launcher icon: the four Game Boy grayscale tones as rounded quadrants, with a thin lens-ring overlay whose four arcs each carry the color of the opposite quadrant (a lens inverts the image). The adaptive icon keeps the ring inside the launcher's safe zone; legacy (pre-Android 8) icons render the same rounded-square design (the round variant uses the same art).

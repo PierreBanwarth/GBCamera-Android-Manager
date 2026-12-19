@@ -24,7 +24,7 @@ Facts about hardware and USB protocols carry an explicit confidence level — se
 | Language | Java (source/target compatibility Java 17) |
 | Build | Gradle 9.4.1 (wrapper), Android Gradle Plugin 9.2.1 |
 | SDK | compileSdk 36, minSdk 23, targetSdk 35 |
-| Version | 1.7.0 (versionCode 37) — `gradle.properties` (`app.versionName`, `app.versionCode`) |
+| Version | 1.9.5 (versionCode 53) — `gradle.properties` (`app.versionName`, `app.versionCode`) |
 | CI JDK | Temurin 21 (`.github/workflows/android-release.yml`) |
 | Persistence | Room 2.5.0, database version 10 (`db/AppDatabase.java`), schemas in `app/schemas/` |
 | USB serial | `com.github.mik3y:usb-serial-for-android:3.10.0` (JitPack) |
