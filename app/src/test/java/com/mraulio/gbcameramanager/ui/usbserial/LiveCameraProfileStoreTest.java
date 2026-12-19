@@ -332,4 +332,36 @@ public class LiveCameraProfileStoreTest {
         }
         assertEquals("Name|with\\pipes", names.get(0));
     }
+
+    @Test
+    public void updateCustomReplacesTheEntryInPlace() {
+        LiveCameraProfileStore store = new LiveCameraProfileStore(new MemoryBackend());
+        String first = store.saveCustom(profile("Old"));
+        String second = store.saveCustom(profile("Keeper"));
+        // Edit: same id, new values and name; the entry keeps its position.
+        LiveCameraProfile edited = new LiveCameraProfile("Renamed",
+                4096, 6, -992, 2, true, 7, 0, 0, true, 16, 9, true,
+                "custom-1", 1, 25, false, true);
+        store.updateCustom(first, edited);
+        assertEquals(edited, store.getCustom(first));
+        List<LiveCameraProfileStore.CustomEntry> customs = store.getCustoms();
+        assertEquals(2, customs.size());
+        assertEquals(first, customs.get(0).id);
+        assertEquals("Renamed", customs.get(0).profile.name);
+        assertEquals(second, customs.get(1).id);
+        assertEquals("Keeper", customs.get(1).profile.name);
+        // No fresh id was allocated: the numbering stays put.
+        assertEquals("custom_3", store.saveCustom(profile("Third")));
+    }
+
+    @Test
+    public void updateCustomIgnoresUnknownOrForeignIds() {
+        LiveCameraProfileStore store = new LiveCameraProfileStore(new MemoryBackend());
+        String id = store.saveCustom(profile("Only"));
+        store.updateCustom("custom_99", profile("Ghost"));
+        store.updateCustom(LiveCameraProfileStore.BUILTIN_NEUTRAL_ID, profile("Built-in"));
+        store.updateCustom(null, profile("Null"));
+        assertEquals(1, store.getCustoms().size());
+        assertEquals("Only", store.getCustom(id).name);
+    }
 }

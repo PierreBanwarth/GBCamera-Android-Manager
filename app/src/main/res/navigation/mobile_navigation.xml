@@ -31,6 +31,11 @@
         android:label="@string/menu_palettes"
         tools:layout="@layout/fragment_palettes" />
     <fragment
+        android:id="@+id/nav_profile_manager"
+        android:name="com.mraulio.gbcameramanager.ui.profiles.ProfileManagerFragment"
+        android:label="@string/live_camera_profiles"
+        tools:layout="@layout/fragment_profile_manager" />
+    <fragment
         android:id="@+id/nav_frames"
         android:name="com.mraulio.gbcameramanager.ui.frames.FramesFragment"
         android:label="@string/menu_frames"
