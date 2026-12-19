@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- gbcamera-design : quadrants pleine surface, anneau a l'echelle de la fenetre visible (72dp) -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#ffffff" android:pathData="M0,0h54v54h-54z"/>
+    <path android:fillColor="#aaaaaa" android:pathData="M54,0h54v54h-54z"/>
+    <path android:fillColor="#555555" android:pathData="M0,54h54v54h-54z"/>
+    <path android:fillColor="#000000" android:pathData="M54,54h54v54h-54z"/>
+    <path android:fillColor="#000000" android:pathData="M31.78,54.0 A22.22,22.22 0 0 1 54.0,31.78 L54.0,35.02 A18.98,18.98 0 0 0 35.02,54.0 Z"/>
+    <path android:fillColor="#555555" android:pathData="M54.0,31.78 A22.22,22.22 0 0 1 76.22,54.0 L72.98,54.0 A18.98,18.98 0 0 0 54.0,35.02 Z"/>
+    <path android:fillColor="#ffffff" android:pathData="M76.22,54.0 A22.22,22.22 0 0 1 54.0,76.22 L54.0,72.98 A18.98,18.98 0 0 0 72.98,54.0 Z"/>
+    <path android:fillColor="#aaaaaa" android:pathData="M54.0,76.22 A22.22,22.22 0 0 1 31.78,54.0 L35.02,54.0 A18.98,18.98 0 0 0 54.0,72.98 Z"/>
+</vector>
