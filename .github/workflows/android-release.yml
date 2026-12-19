@@ -10,7 +10,41 @@ permissions:
   contents: write
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            *.gradle*
+            app/*.gradle*
+            gradle/**/*.properties
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;35.0.0"
+
+      - name: Make Gradle executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest
+
   build:
+    needs: test
     runs-on: ubuntu-latest
 
     steps:
@@ -66,6 +100,38 @@ jobs:
           echo "release_version=$release_version" >> "$GITHUB_OUTPUT"
           echo "release_name=$release_name" >> "$GITHUB_OUTPUT"
           echo "artifact_name=$artifact_name" >> "$GITHUB_OUTPUT"
+
+      - name: Check version consistency (tag vs gradle.properties)
+        id: version_check
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ steps.release_meta.outputs.release_version }}
+        run: |
+          props_version="$(grep '^app.versionName=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
+          props_code="$(grep '^app.versionCode=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
+
+          if [[ -z "$props_version" || -z "$props_code" ]]; then
+            echo "gradle.properties must define both app.versionName and app.versionCode." >&2
+            exit 1
+          fi
+
+          if ! [[ "$props_code" =~ ^[0-9]+$ ]]; then
+            echo "app.versionCode in gradle.properties is not a positive integer: '$props_code'" >&2
+            exit 1
+          fi
+
+          if [[ "$RELEASE_VERSION" != "$props_version" ]]; then
+            {
+              echo "Version gate failed: tag v$RELEASE_VERSION does not match gradle.properties."
+              echo "  tag → expected app.versionName: $RELEASE_VERSION"
+              echo "  gradle.properties app.versionName: $props_version (app.versionCode: $props_code)"
+              echo "Update gradle.properties so app.versionName matches the tag (and bump app.versionCode) before tagging a release."
+            } >&2
+            exit 1
+          fi
+
+          echo "Version gate passed: tag v$RELEASE_VERSION matches app.versionName (versionCode $props_code)."
+          echo "version_code=$props_code" >> "$GITHUB_OUTPUT"
 
       - name: Prepare signing config
         shell: bash
@@ -128,6 +194,36 @@ jobs:
           name: gbcamera-manager-release-apk
           path: release-artifacts/${{ steps.release_meta.outputs.artifact_name }}
 
+      - name: Build release notes from fastlane changelogs
+        shell: bash
+        env:
+          VERSION_CODE: ${{ steps.version_check.outputs.version_code }}
+        run: |
+          notes_file="release-notes.md"
+          en_notes="fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt"
+          fr_notes="fastlane/metadata/android/fr/changelogs/${VERSION_CODE}.txt"
+
+          if [[ -f "$en_notes" ]]; then
+            cat "$en_notes" > "$notes_file"
+          else
+            echo "::warning::Missing $en_notes — the release will only carry GitHub-generated notes."
+            echo "No changelog found for versionCode ${VERSION_CODE} (expected $en_notes)." > "$notes_file"
+          fi
+
+          if [[ -f "$fr_notes" ]]; then
+            {
+              echo ""
+              echo "## Notes en français"
+              echo ""
+              cat "$fr_notes"
+            } >> "$notes_file"
+          else
+            echo "::warning::Missing $fr_notes — the French changelog will not appear in the release notes."
+          fi
+
+          echo "--- release-notes.md ---"
+          cat "$notes_file"
+
       - name: Publish GitHub Release
         if: ${{ github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/') }}
         uses: softprops/action-gh-release@v2
@@ -136,5 +232,6 @@ jobs:
           target_commitish: ${{ github.sha }}
           name: ${{ steps.release_meta.outputs.release_name }}
           files: release-artifacts/${{ steps.release_meta.outputs.artifact_name }}
+          body_path: release-notes.md
           generate_release_notes: true
           overwrite_files: true
