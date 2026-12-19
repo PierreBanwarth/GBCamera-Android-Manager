@@ -78,6 +78,9 @@ public final class SimulatedReader implements SerialLink {
          * The parameter registers (5 bytes, as written at 0xA001) and dither
          * threshold registers (48 bytes, as written at 0xA006) let the source
          * apply the exposure/gain/dither settings the app selected.
+         * Throwing a RuntimeException fails the capture instead of stalling
+         * the session: the error propagates to the live camera loop, which
+         * reports it and offers the manual retry.
          */
         byte[] nextFrame(byte[] parameterRegisters, byte[] ditherRegisters);
     }
@@ -439,7 +442,11 @@ public final class SimulatedReader implements SerialLink {
             try {
                 frame = source.nextFrame(parameters, dither);
             } catch (RuntimeException error) {
-                frame = null;
+                // A failing source must fail the capture: swallowing the error
+                // left the live preview frozen on the last exposed frame with
+                // the session apparently healthy.
+                throw new IllegalStateException("Camera frame source failed: "
+                        + error.getMessage(), error);
             }
         } else if (!cameraFrames.isEmpty()) {
             frame = cameraFrames.get(nextFrameIndex % cameraFrames.size());

@@ -5,6 +5,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import com.google.gson.Gson;
 import com.google.gson.annotations.SerializedName;
@@ -400,6 +401,23 @@ public class SimulatedReaderTest {
         frame = readExact(reader, 3584);
         assertArrayEquals("each trigger must expose the next captured frame",
                 secondFrame, frame);
+    }
+
+    @Test
+    public void frameSourceFailureFailsTheTriggerWrite() throws IOException {
+        // A camera source that dies (PhoneCameraSimulator stall after a HAL
+        // failure) must fail the capture loudly: the error propagates out of
+        // the trigger write so the live loop reports it and offers the retry,
+        // instead of freezing the preview on the last exposed frame.
+        reader.setCameraFrameSource((parameters, dither) -> {
+            throw new IllegalStateException("Phone camera stalled: no frame for 3042 ms");
+        });
+        try {
+            triggerExposure(reader);
+            fail("the trigger write must fail when the frame source throws");
+        } catch (IllegalStateException expected) {
+            assertTrue(expected.getMessage().contains("Camera frame source failed"));
+        }
     }
 
     @Test

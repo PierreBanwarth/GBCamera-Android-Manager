@@ -74,6 +74,14 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             java.util.Collections.emptyMap();
     /** Re-arm the manual request when the wanted exposure moved by more than this. */
     private static final int EXPOSURE_REAPPLY_TOLERANCE_US = 50;
+    /**
+     * A phone camera delivering no frame for this long is dead (HAL stall,
+     * device error), not slow: even the darkest manual exposure produces a
+     * frame every {@link #MAX_PHONE_EXPOSURE_US} and auto-exposure convergence
+     * after a torch or lens change stays well under a second. Past this the
+     * capture fails loudly instead of freezing the preview on the last frame.
+     */
+    private static final long STALL_NO_FRAME_MS = 3000L;
 
     private final Object lock = new Object();
     private final int lensFacing;
@@ -108,6 +116,8 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
     private volatile boolean torchActive;
     /** Zoom wanted on the phone camera (1.0 = none); every request includes it. */
     private volatile float zoomRatio = 1f;
+    /** Wall clock of the last frame the ImageReader delivered; 0 until the session is configured. */
+    private volatile long lastFrameDeliveredMs;
 
     public PhoneCameraSimulator() {
         this(android.hardware.camera2.CameraMetadata.LENS_FACING_BACK);
@@ -174,6 +184,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
                                         applyZoom(builder);
                                         captureSession.setRepeatingRequest(builder.build(), null, handlerRef);
                                         started = true;
+                                        lastFrameDeliveredMs = System.currentTimeMillis();
                                     } catch (Exception error) {
                                         failed = true;
                                     }
@@ -205,6 +216,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
 
     public void stop() {
         started = false;
+        lastFrameDeliveredMs = 0L;
         manualExposureFailed = false;
         phoneExposureUs = 0;
         torchRequested = false;
@@ -261,6 +273,22 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             }
             current = luma;
             capturedExposureUs = lumaExposureUs;
+        }
+        // A dead camera must fail the session loudly: returning the stale
+        // luma forever left the preview frozen on the last frame with no
+        // error anywhere (telemetry showed whole afternoons of frozen
+        // sessions with zero live_camera_failed events).
+        if (failed) {
+            throw new IllegalStateException("Phone camera failed; restart the live camera");
+        }
+        long nowMs = System.currentTimeMillis();
+        if (started && nowMs - lastFrameDeliveredMs >= STALL_NO_FRAME_MS) {
+            failed = true;
+            String message = "Phone camera stalled: no frame for "
+                    + (nowMs - lastFrameDeliveredMs) + " ms";
+            DiagnosticSession.recordLog(TAG, message);
+            Log.w(TAG, message);
+            throw new IllegalStateException(message);
         }
         if (current == null) return null;
         long now = System.currentTimeMillis();
@@ -668,6 +696,7 @@ public final class PhoneCameraSimulator implements SimulatedReader.CameraFrameSo
             luma = downsampled;
             lumaExposureUs = phoneExposureUs;
             lumaGeneration++;
+            lastFrameDeliveredMs = System.currentTimeMillis();
             lock.notifyAll();
         }
     }
