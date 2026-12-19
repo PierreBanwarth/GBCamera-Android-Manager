@@ -24,7 +24,7 @@ Facts about hardware and USB protocols carry an explicit confidence level — se
 | Language | Java (source/target compatibility Java 17) |
 | Build | Gradle 9.4.1 (wrapper), Android Gradle Plugin 9.2.1 |
 | SDK | compileSdk 36, minSdk 23, targetSdk 35 |
-| Version | 1.9.5 (versionCode 53) — `gradle.properties` (`app.versionName`, `app.versionCode`) |
+| Version | 1.9.5.1 (versionCode 54) — `gradle.properties` (`app.versionName`, `app.versionCode`) |
 | CI JDK | Temurin 21 (`.github/workflows/android-release.yml`) |
 | Persistence | Room 2.5.0, database version 10 (`db/AppDatabase.java`), schemas in `app/schemas/` |
 | USB serial | `com.github.mik3y:usb-serial-for-android:3.10.0` (JitPack) |
@@ -178,20 +178,20 @@ Key source roots (under `app/src/main/java/com/mraulio/gbcameramanager/`):
 
 ## 9. Presentation deck (conference)
 
-- `presentation/` — standalone HTML deck ("Retour d'experience Mistral"),
-  self-contained (no build): `index.html` + `img/` + `js/`.
+- The deck ("Retour d'experience Mistral") moved OUT of this repo in the
+  2026-12-19 split: it now lives in the `personnal-website` repo under
+  `public/presentation/` (local clone:
+  `C:\Users\Pierre\Pictures\GB Camera\dev\android dev\website`, branch
+  `master`, GitHub PierreBanwarth/personnal-website).
 - **Publication convention (owner decision, 2026-12):** the deck is served
-  from the personal website at `https://pierrebanwarth.com/presentation/`
-  through the `personnal-website` repo (local clone:
-  `C:\Users\Pierre\Pictures\GB Camera\dev\website`, branch `master`).
-  Do NOT publish the deck via GitHub Pages of this repository;
-  `.github/workflows/presentation-pages.yml` stays dormant unless the owner
-  explicitly asks for it.
+  from `https://pierrebanwarth.com/presentation/` by the website repo's
+  `deploy.yml`. Do NOT publish the deck via GitHub Pages of this
+  repository; `presentation-pages.yml` no longer exists here.
 - Website work (integration, deployment) is delegated to a dedicated child
   agent spawned for the website repo; never mix website commits with app
   repo commits.
-- NEVER copy `presentation/img/photos_raw/` anywhere public: it holds raw
-  extraction material including the real telemetry database.
-- Regeneration of embedded assets: see `presentation/README.md`
-  (`tools/extract_photos.py`, `tools/extract_telemetry.py`,
-  `tools/make_icon_kit.py`).
+- Deck tooling (`tools/extract_photos.py`, `tools/extract_telemetry.py`,
+  `tools/make_icon_kit.py`) moved with the deck to the website repo
+  (`tools/presentation/tools/`).
+- NEVER copy raw extraction material (`photos_raw`, telemetry exports)
+  anywhere public: it includes the real telemetry database.
