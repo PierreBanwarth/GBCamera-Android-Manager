@@ -53,12 +53,15 @@ jobs:
   # `palettes-changed`) au lieu d'attendre le cron hebdomadaire.
   # Necessite un PAT avec acces au repo design dans le secret PAT_CROSS_REPO ;
   # sans le secret, le dispatch est saute avec un warning (le cron hebdo reste
-  # le secours). NB: le contexte `secrets` n'est pas disponible dans un `if`
-  # au niveau job — la verification vit au niveau step.
+  # le secours). NB: le contexte `secrets` n'est disponible ni dans un `if` de
+  # job ni de step — le secret transite par l'env du job, et les `if` testent
+  # env.PAT_CROSS_REPO.
   notify-palette-sync:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     needs: test
     runs-on: ubuntu-latest
+    env:
+      PAT_CROSS_REPO: ${{ secrets.PAT_CROSS_REPO }}
     steps:
       - name: Checkout (last two commits)
         uses: actions/checkout@v5
@@ -77,16 +80,16 @@ jobs:
           fi
 
       - name: Trigger gbcamera-design palette sync
-        if: steps.changed.outputs.changed == 'true' && secrets.PAT_CROSS_REPO != ''
+        if: steps.changed.outputs.changed == 'true' && env.PAT_CROSS_REPO != ''
         run: |
           curl -fSs --max-time 30 -X POST \
-            -H "Authorization: Bearer ${{ secrets.PAT_CROSS_REPO }}" \
+            -H "Authorization: Bearer $PAT_CROSS_REPO" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/PierreBanwarth/gbcamera-design/dispatches" \
             -d '{"event_type": "palettes-changed"}'
           echo "Palette change dispatched to gbcamera-design."
 
       - name: Warn when a palette change cannot be dispatched
-        if: steps.changed.outputs.changed == 'true' && secrets.PAT_CROSS_REPO == ''
+        if: steps.changed.outputs.changed == 'true' && env.PAT_CROSS_REPO == ''
         run: |
           echo "::warning::palettes.json changed but PAT_CROSS_REPO is not configured — gbcamera-design will only pick it up on the weekly cron."

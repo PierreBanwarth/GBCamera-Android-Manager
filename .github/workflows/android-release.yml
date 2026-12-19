@@ -243,16 +243,19 @@ jobs:
   # collecteur, dont le workflow tag-mirror.yml pose le tag miroir sur la
   # revision du collecteur en ligne (contrat gbcamera-knowledge/docs/ecosystem.md).
   # Necessite un PAT avec acces au repo telemetry dans le secret PAT_CROSS_REPO ;
-  # sans le secret, le dispatch est saute avec un warning (le tagging manuel
-  # via workflow_dispatch reste possible). NB: le contexte `secrets` n'est pas
-  # disponible dans un `if` au niveau job — la verification vit au niveau step.
+  # sans le secret, le dispatch est saute avec un warning (tagging manuel
+  # toujours possible via workflow_dispatch). NB: le contexte `secrets` n'est
+  # disponible ni dans un `if` de job ni de step — le secret transite par
+  # l'env du job, et le `if` du step teste env.PAT_CROSS_REPO.
   notify-collector-mirror:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
     needs: build
     runs-on: ubuntu-latest
+    env:
+      PAT_CROSS_REPO: ${{ secrets.PAT_CROSS_REPO }}
     steps:
       - name: Dispatch app-release to gbcamera-telemetry
-        if: secrets.PAT_CROSS_REPO != ''
+        if: env.PAT_CROSS_REPO != ''
         env:
           RELEASE_VERSION: ${{ needs.build.outputs.release_version }}
         run: |
@@ -261,13 +264,13 @@ jobs:
             exit 1
           fi
           curl -fSs --max-time 30 -X POST \
-            -H "Authorization: Bearer ${{ secrets.PAT_CROSS_REPO }}" \
+            -H "Authorization: Bearer $PAT_CROSS_REPO" \
             -H "Accept: application/vnd.github+json" \
             "https://api.github.com/repos/PierreBanwarth/gbcamera-telemetry/dispatches" \
             -d "{\"event_type\": \"app-release\", \"client_payload\": {\"version\": \"$RELEASE_VERSION\"}}"
           echo "Release $RELEASE_VERSION dispatched to gbcamera-telemetry (mirror tag)."
 
       - name: Warn when the mirror tag cannot be dispatched
-        if: secrets.PAT_CROSS_REPO == ''
+        if: env.PAT_CROSS_REPO == ''
         run: |
           echo "::warning::PAT_CROSS_REPO is not configured — the collector mirror tag must be created manually (tag-mirror.yml workflow_dispatch)."
