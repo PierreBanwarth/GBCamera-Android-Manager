@@ -17,6 +17,47 @@ from .ratelimit import FixedWindowLimiter
 from .storage import Storage
 
 
+# ---- Brand: the "Y2" logo — a rounded square split into the 4 Game Boy
+# tones, ringed by a continuous circle of 4 arcs, each arc carrying the
+# opposite quadrant's color (a lens inverts the image). Shared by the
+# admin favicon and the dashboard title mark. --------------------------
+
+_LOGO_PATHS = (
+    "<defs><clipPath id='logo-clip'><rect x='3' y='3' width='102' height='102' rx='24'/></clipPath></defs>"
+    "<g clip-path='url(#logo-clip)'>"
+    "<rect x='3' y='3' width='54' height='54' fill='#FFFFFF'/>"
+    "<rect x='57' y='3' width='54' height='54' fill='#AAAAAA'/>"
+    "<rect x='3' y='57' width='54' height='54' fill='#555555'/>"
+    "<rect x='57' y='57' width='54' height='54' fill='#000000'/>"
+    "</g>"
+    "<g fill='none' stroke-width='4.9'>"
+    "<path d='M21.6,54 A32.4,32.4 0 0 1 54,21.6' stroke='#000000'/>"
+    "<path d='M54,21.6 A32.4,32.4 0 0 1 86.4,54' stroke='#555555'/>"
+    "<path d='M86.4,54 A32.4,32.4 0 0 1 54,86.4' stroke='#FFFFFF'/>"
+    "<path d='M54,86.4 A32.4,32.4 0 0 1 21.6,54' stroke='#AAAAAA'/>"
+    "</g>"
+)
+
+_FAVICON_LINK = (
+    "<link rel='icon' type='image/svg+xml' href='data:image/svg+xml,"
+    + quote(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'>"
+        + _LOGO_PATHS + "</svg>"
+    )
+    + "'>"
+)
+
+
+def _logo_mark(size: int = 24) -> str:
+    """The brand mark inline; decorative, the adjacent title names the product."""
+    return (
+        f"<svg viewBox='0 0 108 108' width='{size}' height='{size}' aria-hidden='true' "
+        f"style='vertical-align:-{round(size / 6)}px;margin-right:.4rem'>"
+        + _LOGO_PATHS
+        + "</svg>"
+    )
+
+
 def create_app(config: Config | None = None) -> FastAPI:
     config = config or Config.from_env()
     if not config.ingest_token:
@@ -87,15 +128,15 @@ def create_app(config: Config | None = None) -> FastAPI:
     @app.middleware("http")
     async def admin_security_headers(request: Request, call_next):
         """Admin pages are self-contained HTML (inline style and script,
-        same-origin fetch and SSE), so the CSP can stay closed to every
-        other origin."""
+        same-origin fetch and SSE, favicon as an inline data URI), so the
+        CSP can stay closed to every other origin."""
         response = await call_next(request)
         if request.url.path == "/admin" or request.url.path.startswith("/admin/"):
             response.headers["X-Content-Type-Options"] = "nosniff"
             response.headers["X-Frame-Options"] = "DENY"
             response.headers["Content-Security-Policy"] = (
                 "default-src 'none'; style-src 'unsafe-inline'; "
-                "script-src 'unsafe-inline'; connect-src 'self'"
+                "script-src 'unsafe-inline'; connect-src 'self'; img-src data:"
             )
         return response
 
@@ -311,7 +352,7 @@ def create_app(config: Config | None = None) -> FastAPI:
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GBCamera Collector</title>
-<style>
+""" + _FAVICON_LINK + """<style>
 body{font-family:system-ui,sans-serif;margin:2rem;color:#222}
 table{border-collapse:collapse;margin:1rem 0}
 td,th{border:1px solid #ccc;padding:.35rem .6rem;text-align:left;font-size:.95rem}
@@ -379,7 +420,7 @@ document.addEventListener("DOMContentLoaded", function () {
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GBCamera Collector — Live</title>
-<style>
+""" + _FAVICON_LINK + """<style>
 body{font-family:system-ui,sans-serif;margin:1rem;color:#222;background:#fafafa}
 nav{margin-bottom:1rem}nav a{margin-right:1rem}
 h1{font-size:1.4rem}
@@ -688,7 +729,7 @@ setInterval(loadSummary, 15000);
         )
         return HTMLResponse(
             _PAGE
-            + "<h1>GBCamera Collector</h1>"
+            + "<h1>" + _logo_mark(24) + "GBCamera Collector</h1>"
             + "<div class='pcards'>"
             + card(reports_total, "Reports", "/admin/reports")
             + card(events_total, "Events (total)", "/admin/events")

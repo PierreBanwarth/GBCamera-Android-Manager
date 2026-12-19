@@ -344,6 +344,27 @@ def test_admin_dashboard_links_to_detail_pages(client):
     assert "<a href='/admin/live'>Live dashboard</a>" in response.text
 
 
+def test_admin_pages_carry_the_brand(client):
+    # Every admin page ships the Y2 logo as an SVG data-URI favicon, and
+    # the dashboard also shows the mark next to its title.
+    for path in (
+        "/admin/",
+        "/admin/live",
+        "/admin/reports",
+        "/admin/events",
+        "/admin/photos",
+        "/admin/installs",
+    ):
+        response = client.get(path, auth=("admin", ADMIN_PASSWORD))
+        assert response.status_code == 200
+        assert "<link rel='icon' type='image/svg+xml' href='data:image/svg+xml," in response.text
+    dashboard = client.get("/admin/", auth=("admin", ADMIN_PASSWORD))
+    assert "<h1><svg viewBox='0 0 108 108' width='24' height='24'" in dashboard.text
+    # The mark is the logo itself: quadrant tones plus the inverted ring.
+    assert dashboard.text.count("A32.4,32.4 0 0 1") == 4
+    assert "#AAAAAA" in dashboard.text
+
+
 def test_live_dashboard_requires_auth(client):
     response = client.get("/admin/live")
     assert response.status_code == 401
