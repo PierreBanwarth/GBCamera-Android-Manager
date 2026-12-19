@@ -169,3 +169,23 @@ Key source roots (under `app/src/main/java/com/mraulio/gbcameramanager/`):
 - Never claim a hardware test was performed if it was not. State explicitly what
   was verified in code, what was tested on real hardware, and what remains
   unknown.
+
+## 9. Presentation deck (conference)
+
+- `presentation/` — standalone HTML deck ("Retour d'experience Mistral"),
+  self-contained (no build): `index.html` + `img/` + `js/`.
+- **Publication convention (owner decision, 2026-12):** the deck is served
+  from the personal website at `https://pierrebanwarth.com/presentation/`
+  through the `personnal-website` repo (local clone:
+  `C:\Users\Pierre\Pictures\GB Camera\dev\website`, branch `master`).
+  Do NOT publish the deck via GitHub Pages of this repository;
+  `.github/workflows/presentation-pages.yml` stays dormant unless the owner
+  explicitly asks for it.
+- Website work (integration, deployment) is delegated to a dedicated child
+  agent spawned for the website repo; never mix website commits with app
+  repo commits.
+- NEVER copy `presentation/img/photos_raw/` anywhere public: it holds raw
+  extraction material including the real telemetry database.
+- Regeneration of embedded assets: see `presentation/README.md`
+  (`tools/extract_photos.py`, `tools/extract_telemetry.py`,
+  `tools/make_icon_kit.py`).
