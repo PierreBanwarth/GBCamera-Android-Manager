@@ -160,6 +160,12 @@ Key source roots (under `app/src/main/java/com/mraulio/gbcameramanager/`):
 - `bug_report/` — archive of captured diagnostic reports, grouped by date,
   indexed in `bug_report/INDEX.md`. New reports go in a dated subfolder and
   follow the existing naming scheme; update the index when adding one.
+- Cross-project knowledge — `gbcamera-knowledge` (local clone:
+  `..\gbcamera-knowledge`, sibling of this repo): ecosystem map, per-repo
+  history deep dives, cross-project lessons, the agent working method, and
+  the vendored skills library (`agents/skills/`, moved from this repo's
+  `.agents/` on 2026-12-19). Read it before touching another ecosystem repo
+  (telemetry, website, design).
 
 ## 8. Communication with the owner
 
