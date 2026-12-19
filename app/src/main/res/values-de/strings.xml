@@ -291,7 +291,6 @@
     <string name="live_camera_self_timer_off">Selbstauslöser aus</string>
     <string name="live_camera_self_timer_set">Selbstauslöser: %1$d s</string>
     <string name="live_camera_profile_applied">%1$s angewendet</string>
-    <string name="live_camera_save_profile">Als Profil speichern</string>
     <string name="live_camera_save_profile_title">Profilname</string>
     <string name="live_camera_save_profile_empty_name">Gib einen Namen ein, um das Profil zu speichern</string>
     <string name="live_camera_profile_saved">%1$s gespeichert</string>

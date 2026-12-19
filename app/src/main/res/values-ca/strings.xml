@@ -291,7 +291,6 @@
     <string name="live_camera_self_timer_off">Autodisparador desactivat</string>
     <string name="live_camera_self_timer_set">Autodisparador: %1$d s</string>
     <string name="live_camera_profile_applied">%1$s aplicat</string>
-    <string name="live_camera_save_profile">Desa com a perfil</string>
     <string name="live_camera_save_profile_title">Nom del perfil</string>
     <string name="live_camera_save_profile_empty_name">Introdueix un nom per desar el perfil</string>
     <string name="live_camera_profile_saved">%1$s desat</string>

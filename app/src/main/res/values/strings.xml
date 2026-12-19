@@ -71,7 +71,6 @@
     <string name="live_camera_self_timer_off">Self-timer off</string>
     <string name="live_camera_self_timer_set">Self-timer: %1$d s</string>
     <string name="live_camera_profile_applied">%1$s applied</string>
-    <string name="live_camera_save_profile">Save as profile</string>
     <string name="live_camera_save_profile_title">Profile name</string>
     <string name="live_camera_save_profile_empty_name">Enter a name to save the profile</string>
     <string name="live_camera_profile_saved">%1$s saved</string>

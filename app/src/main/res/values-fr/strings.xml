@@ -181,7 +181,6 @@
     <string name="live_camera_self_timer_off">Retardateur désactivé</string>
     <string name="live_camera_self_timer_set">Retardateur : %1$d s</string>
     <string name="live_camera_profile_applied">%1$s appliqué</string>
-    <string name="live_camera_save_profile">Enregistrer comme profil</string>
     <string name="live_camera_save_profile_title">Nom du profil</string>
     <string name="live_camera_save_profile_empty_name">Saisis un nom pour enregistrer le profil</string>
     <string name="live_camera_profile_saved">%1$s enregistré</string>

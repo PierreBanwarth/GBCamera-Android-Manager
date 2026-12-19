@@ -950,7 +950,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 }
             } catch (Exception e) {
                 tv.setText(getString(R.string.btn_add_error, e.toString()));
-                e.printStackTrace();
+                Log.e("UsbSerial", "Could not add the extracted images", e);
             }
         });
 
@@ -966,11 +966,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             try {
                 extractHexImages(tv.getText().toString());
             } catch (NoSuchAlgorithmException e) {
-                e.printStackTrace();
+                Log.e("UsbSerial", "Could not decode the captured data", e);
             } catch (RuntimeException e) {
                 // Truncated or malformed capture data (zero-height image,
                 // short PRINT line) must not crash the decode button.
-                e.printStackTrace();
+                Log.e("UsbSerial", "Could not decode the captured data", e);
                 tv.setText(getString(R.string.btn_add_error, e.toString()));
                 return;
             }

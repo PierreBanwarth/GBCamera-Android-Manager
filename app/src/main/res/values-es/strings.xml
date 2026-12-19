@@ -292,7 +292,6 @@
     <string name="live_camera_self_timer_off">Temporizador desactivado</string>
     <string name="live_camera_self_timer_set">Temporizador: %1$d s</string>
     <string name="live_camera_profile_applied">%1$s aplicado</string>
-    <string name="live_camera_save_profile">Guardar como perfil</string>
     <string name="live_camera_save_profile_title">Nombre del perfil</string>
     <string name="live_camera_save_profile_empty_name">Introduce un nombre para guardar el perfil</string>
     <string name="live_camera_profile_saved">%1$s guardado</string>

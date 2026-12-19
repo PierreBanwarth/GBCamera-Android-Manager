@@ -1056,7 +1056,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                     line = bufferedReader.readLine();
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                Log.e("MainActivity", "Could not load the default palettes", e);
             }
             return (List<GbcPalette>) JsonReader.jsonCheck(stringBuilder.toString());
         }
@@ -1075,7 +1075,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
 
         @Override
         protected void onError(Throwable throwable) {
-            throwable.printStackTrace();
+            Log.e("MainActivity", "Startup data loading failed", throwable);
             if (mLoadDialog != null && mLoadDialog.isShowing()) {
                 mLoadDialog.dismissDialog();
             }
