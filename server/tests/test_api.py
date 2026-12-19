@@ -322,13 +322,52 @@ def test_admin_requires_auth(client):
     assert response.status_code == 401
 
 
-def test_admin_pages_follow_the_system_color_scheme(client):
-    # The static admin pages must ship the same dark scheme as the live page,
-    # otherwise navigating between them flashes a bright page.
+def test_admin_pages_use_the_deck_theme(client):
+    # The admin pages carry the conference deck's visual DNA: the 4 Game
+    # Boy grays and the DMG green accent on an always-dark theme. There is
+    # no system-scheme switch anymore — the palette picker retints the
+    # CSS variables live.
     for path in ("/admin/", "/admin/reports", "/admin/events", "/admin/installs"):
         response = client.get(path, auth=("admin", ADMIN_PASSWORD))
         assert response.status_code == 200
-        assert "prefers-color-scheme: dark" in response.text
+        assert "--gb-white:#ffffff" in response.text
+        assert "--gb-light:#aaaaaa" in response.text
+        assert "--gb-dark:#555555" in response.text
+        assert "--gb-black:#0d0d0d" in response.text
+        assert "--dmg:#9bbc0f" in response.text
+        assert "--bg:#0b0e0c" in response.text
+        assert "background:var(--card)" in response.text
+        assert "border-left:6px solid var(--dmg)" in response.text
+        assert "prefers-color-scheme" not in response.text
+
+
+def test_admin_pages_ship_the_palette_selector(client):
+    # All admin pages carry the floating phone button, the picker panel
+    # and the 57 in-app palettes as JS data; the choice persists in
+    # localStorage under "gbpal", like the deck.
+    for path in (
+        "/admin/",
+        "/admin/live",
+        "/admin/reports",
+        "/admin/events",
+        "/admin/photos",
+        "/admin/installs",
+    ):
+        response = client.get(path, auth=("admin", ADMIN_PASSWORD))
+        assert response.status_code == 200
+        assert "id='palbtn'" in response.text
+        assert "id='palpopGrid'" in response.text
+        # The 57 palettes as embedded JS data.
+        assert response.text.count('"n":') == 57
+        assert '"Black & White"' in response.text
+        assert 'localStorage.setItem("gbpal"' in response.text
+        # Derived colors follow the deck's mix() recipe.
+        assert "mix(c[3], c[1], .16)" in response.text
+        assert "mix(c[3], c[1], .30)" in response.text
+        assert "mix(c[1], c[0], .30)" in response.text
+        assert "mix(c[3], c[1], .45)" in response.text
+        # The bw palette keeps the DMG green accent, like the deck.
+        assert 'p.n === "bw" ? "#9bbc0f" : c[0]' in response.text
 
 
 def test_admin_dashboard_links_to_detail_pages(client):
@@ -345,8 +384,9 @@ def test_admin_dashboard_links_to_detail_pages(client):
 
 
 def test_admin_pages_carry_the_brand(client):
-    # Every admin page ships the Y2 logo as an SVG data-URI favicon, and
-    # the dashboard also shows the mark next to its title.
+    # Every admin page ships the Y2 logo as an SVG data-URI favicon (the
+    # palette script re-generates it from the active tones), and the
+    # dashboard also shows the mark next to its title.
     for path in (
         "/admin/",
         "/admin/live",
@@ -357,12 +397,14 @@ def test_admin_pages_carry_the_brand(client):
     ):
         response = client.get(path, auth=("admin", ADMIN_PASSWORD))
         assert response.status_code == 200
-        assert "<link rel='icon' type='image/svg+xml' href='data:image/svg+xml," in response.text
+        assert "<link id='favlink' rel='icon' type='image/svg+xml' href='data:image/svg+xml," in response.text
     dashboard = client.get("/admin/", auth=("admin", ADMIN_PASSWORD))
     assert "<h1><svg viewBox='0 0 108 108' width='24' height='24'" in dashboard.text
-    # The mark is the logo itself: quadrant tones plus the inverted ring.
-    assert dashboard.text.count("A32.4,32.4 0 0 1") == 4
-    assert "#AAAAAA" in dashboard.text
+    # The mark is the logo itself: quadrant tones plus the inverted ring,
+    # riding the CSS variables so it follows the active palette.
+    assert dashboard.text.count("A32.4,32.4 0 0 1") >= 4
+    assert "fill='var(--gb-white)'" in dashboard.text
+    assert "stroke='var(--gb-black)'" in dashboard.text
 
 
 def test_live_dashboard_requires_auth(client):

@@ -19,43 +19,282 @@ from .storage import Storage
 
 # ---- Brand: the "Y2" logo — a rounded square split into the 4 Game Boy
 # tones, ringed by a continuous circle of 4 arcs, each arc carrying the
-# opposite quadrant's color (a lens inverts the image). Shared by the
-# admin favicon and the dashboard title mark. --------------------------
+# opposite quadrant's color (a lens inverts the image). The geometry is
+# shared; the colors are injected per use: fixed hex for the favicon data
+# URI, CSS variables for the inline mark so it follows the palette. ----
 
-_LOGO_PATHS = (
-    "<defs><clipPath id='logo-clip'><rect x='3' y='3' width='102' height='102' rx='24'/></clipPath></defs>"
-    "<g clip-path='url(#logo-clip)'>"
-    "<rect x='3' y='3' width='54' height='54' fill='#FFFFFF'/>"
-    "<rect x='57' y='3' width='54' height='54' fill='#AAAAAA'/>"
-    "<rect x='3' y='57' width='54' height='54' fill='#555555'/>"
-    "<rect x='57' y='57' width='54' height='54' fill='#000000'/>"
-    "</g>"
-    "<g fill='none' stroke-width='4.9'>"
-    "<path d='M21.6,54 A32.4,32.4 0 0 1 54,21.6' stroke='#000000'/>"
-    "<path d='M54,21.6 A32.4,32.4 0 0 1 86.4,54' stroke='#555555'/>"
-    "<path d='M86.4,54 A32.4,32.4 0 0 1 54,86.4' stroke='#FFFFFF'/>"
-    "<path d='M54,86.4 A32.4,32.4 0 0 1 21.6,54' stroke='#AAAAAA'/>"
-    "</g>"
+_LOGO_HEX = {"white": "#ffffff", "light": "#aaaaaa", "dark": "#555555", "black": "#000000"}
+_LOGO_QUADS = ((3, 3), (57, 3), (3, 57), (57, 57))  # TL, TR, BL, BR
+_LOGO_ARCS = (
+    "M21.6,54 A32.4,32.4 0 0 1 54,21.6",
+    "M54,21.6 A32.4,32.4 0 0 1 86.4,54",
+    "M86.4,54 A32.4,32.4 0 0 1 54,86.4",
+    "M54,86.4 A32.4,32.4 0 0 1 21.6,54",
 )
+_LOGO_ARC_TONES = ("black", "dark", "white", "light")  # opposite quadrant's tone
 
+
+def _logo_body(color) -> str:
+    """The Y2 logo body; color(tone) returns the CSS color of the Game Boy
+    tone 'white'/'light'/'dark'/'black'."""
+    quads = "".join(
+        f"<rect x='{x}' y='{y}' width='54' height='54' fill='{color(tone)}'/>"
+        for (x, y), tone in zip(_LOGO_QUADS, ("white", "light", "dark", "black"))
+    )
+    arcs = "".join(
+        f"<path d='{path}' fill='none' stroke='{color(tone)}' stroke-width='4.9'/>"
+        for path, tone in zip(_LOGO_ARCS, _LOGO_ARC_TONES)
+    )
+    return (
+        "<defs><clipPath id='logo-clip'>"
+        "<rect x='3' y='3' width='102' height='102' rx='24'/></clipPath></defs>"
+        f"<g clip-path='url(#logo-clip)'>{quads}</g>"
+        f"<g fill='none' stroke-width='4.9'>{arcs}</g>"
+    )
+
+
+# Static default (bw palette); the palette script re-targets the link and
+# regenerates the href from the active tones on every change.
 _FAVICON_LINK = (
-    "<link rel='icon' type='image/svg+xml' href='data:image/svg+xml,"
+    "<link id='favlink' rel='icon' type='image/svg+xml' href='data:image/svg+xml,"
     + quote(
         "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 108 108'>"
-        + _LOGO_PATHS + "</svg>"
+        + _logo_body(_LOGO_HEX.__getitem__) + "</svg>"
     )
     + "'>"
 )
 
 
 def _logo_mark(size: int = 24) -> str:
-    """The brand mark inline; decorative, the adjacent title names the product."""
+    """The brand mark inline; decorative, the adjacent title names the
+    product. Tones ride the CSS variables, so the mark follows the
+    active palette."""
     return (
         f"<svg viewBox='0 0 108 108' width='{size}' height='{size}' aria-hidden='true' "
         f"style='vertical-align:-{round(size / 6)}px;margin-right:.4rem'>"
-        + _LOGO_PATHS
+        + _logo_body(lambda tone: f"var(--gb-{tone})")
         + "</svg>"
     )
+
+
+# ---- The 57 base palettes of the app (res/raw/palettes.json), embedded as
+# data so the admin carries the same palette selector as the conference
+# deck. c = [white, light, dark, black] tones. ---------------------------
+
+_PALS = [
+    ("bw", "Black & White", "#ffffff", "#aaaaaa", "#555555", "#000000"),
+    ("dmg", "Original Game Boy", "#9bbc0f", "#77a112", "#306230", "#0f380f"),
+    ("gbpocket", "Game Boy Pocket", "#c4cfa1", "#8b956d", "#4d533c", "#1f1f1f"),
+    ("bgb", "BGB Emulator", "#e0f8d0", "#88c070", "#346856", "#081820"),
+    ("gbli", "Game Boy Light", "#1ddece", "#19c7b3", "#16a596", "#0b7a6d"),
+    ("grafixkidgray", "Grafixkid Gray", "#e0dbcd", "#a89f94", "#706b66", "#2b2b26"),
+    ("grafixkidgreen", "Grafixkid Green", "#dbf4b4", "#abc396", "#7b9278", "#4c625a"),
+    ("blackzero", "Game Boy (Black Zero)", "#7e8416", "#577b46", "#385d49", "#2e463d"),
+    ("gbcjp", "GBC Splash Up (PocketCamera, JP)", "#ffffff", "#ffad63", "#833100", "#000000"),
+    ("gbcua", "GBC Splash Up+A", "#ffffff", "#ff8f84", "#943a3a", "#000000"),
+    ("gbcub", "GBC Splash Up+B", "#ffe7c5", "#ce9c85", "#846b29", "#5b3109"),
+    ("gbcl", "GBC Splash Left", "#ffffff", "#65a49b", "#0000fe", "#000000"),
+    ("gbcla", "GBC Splash Left+A", "#ffffff", "#8b8cde", "#53528c", "#000000"),
+    ("gbclb", "GBC Splash Left+B", "#ffffff", "#a5a5a5", "#525252", "#000000"),
+    ("gbcd", "GBC Splash Down", "#ffffa5", "#fe9494", "#9394fe", "#000000"),
+    ("gbcda", "GBC Splash Down+A", "#ffffff", "#ffff00", "#fe0000", "#000000"),
+    ("gbcdb", "GBC Splash Down+B", "#ffffff", "#ffff00", "#7d4900", "#000000"),
+    ("gbcr", "GBC Splash Right", "#ffffff", "#51ff00", "#ff4200", "#000000"),
+    ("gbceuus", "GBC Splash Right+A (Camera, EU/US)", "#ffffff", "#7bff30", "#0163c6", "#000000"),
+    ("gbcrb", "GBC Splash Right+B", "#000000", "#008486", "#ffde00", "#ffffff"),
+    ("cybl", "Cyanide Blues", "#9efbe3", "#21aff5", "#1e4793", "#0e1e3d"),
+    ("aqpp", "Audi Quattro Pikes Peak", "#ebeee7", "#868779", "#fa2b25", "#2a201e"),
+    ("wtfp", "Waterfront Plaza", "#cecece", "#6f9edf", "#42678e", "#102533"),
+    ("chig", "Childhood in Greenland", "#d0d058", "#a0a840", "#708028", "#405010"),
+    ("rcs", "Rusted City Sign", "#edb4a1", "#a96868", "#764462", "#2c2137"),
+    ("fsil", "Floyd Steinberg in Love", "#eaf5fa", "#5fb1f5", "#d23c4e", "#4c1c2d"),
+    ("shzol", "Space Haze Overload", "#f8e3c4", "#cc3495", "#6b1fb1", "#0b0630"),
+    ("tdoyc", "The death of Yung Columbus", "#b5ff32", "#ff2261", "#462917", "#1d1414"),
+    ("cfp", "Caramel Fudge Paranoia", "#cf9255", "#cf7163", "#b01553", "#3f1711"),
+    ("sfh", "Sunflower Holidays", "#ffff55", "#ff5555", "#881400", "#000000"),
+    ("dhg", "Deep Haze Green", "#a1d909", "#467818", "#27421f", "#000000"),
+    ("yirl", "Youth Ikarus reloaded", "#cef7f7", "#f78e50", "#9e0000", "#1e0000"),
+    ("cctr", "Candy Cotton Tower Raid", "#e6aec4", "#e65790", "#8f0039", "#380016"),
+    ("d2kr", "Dune 2000 remastered", "#fbf1cd", "#c09e7d", "#725441", "#000000"),
+    ("shmgy", "Super Hyper Mega Gameboy", "#f7e7c6", "#d68e49", "#a63725", "#331e50"),
+    ("llawk", "Links late Awakening", "#ffffb5", "#7bc67b", "#6b8c42", "#5a3921"),
+    ("cga1", "CGA Palette Crush 1", "#ffffff", "#55ffff", "#ff55ff", "#000000"),
+    ("cga2", "CGA Palette Crush 2", "#ffffff", "#55ffff", "#ff5555", "#000000"),
+    ("marmx", "Metroid Aran remixed", "#aedf1e", "#047e60", "#b62558", "#2c1700"),
+    ("slmem", "Starlit Memories", "#869ad9", "#6d53bd", "#6f2096", "#4f133f"),
+    ("datn", "Drowning at night", "#a9b0b3", "#586164", "#20293f", "#030c22"),
+    ("tsk", "The starry knight", "#f5db37", "#37cae5", "#0f86b6", "#123f77"),
+    ("ppr", "Purple Rain", "#adfffc", "#8570b2", "#ff0084", "#68006a"),
+    ("cmyk", "CMYKeystone", "#ffff00", "#0be8fd", "#fb00fa", "#373737"),
+    ("vb85", "Virtual Boy 1985", "#ff0000", "#db0000", "#520000", "#000000"),
+    ("azc", "Azure Clouds", "#47ff99", "#32b66d", "#124127", "#000000"),
+    ("gelc", "Golden Elephant Curry", "#ff9c00", "#c27600", "#4f3000", "#000000"),
+    ("roga", "Romero’s Garden", "#ebc4ab", "#649a57", "#574431", "#323727"),
+    ("kditw", "Knee-Deep in the Wood", "#fffe6e", "#d5690f", "#3c3ca9", "#2c2410"),
+    ("dimwm", "Dies ist meine Wassermelone", "#ffdbcb", "#f27d7a", "#558429", "#222903"),
+    ("spezi", "My Friend from Bavaria", "#feda1b", "#df7925", "#b60077", "#382977"),
+    ("ffs", "Flowerfeldstraße", "#e9d9cc", "#c5c5ce", "#75868f", "#171f62"),
+    ("banana", "There’s always money", "#fdfe0a", "#fed638", "#977b25", "#221a09"),
+    ("hipster", "Artistic Caffeinated Lactose", "#fdfef5", "#dea963", "#9e754f", "#241606"),
+    ("nc", "Nortorious Comandante", "#fcfe54", "#54fefc", "#04aaac", "#0402ac"),
+    ("glmo", "Glowing Mountains", "#ffbf98", "#a1a8b8", "#514f6c", "#2f1c35"),
+    ("tpa", "Tramonto al Parco degli Acquedotti", "#f3c677", "#e64a4e", "#912978", "#0c0a3e"),
+]
+_PALS_JSON = json.dumps(
+    [{"n": n, "name": name, "c": [a, b, c, d]} for n, name, a, b, c, d in _PALS],
+    ensure_ascii=False,
+)
+
+
+# ---- Admin theme: the conference deck's DNA — the 4 Game Boy grays, the
+# DMG green accent, dark cards with a colored left border. The palette
+# picker retints every variable live. Shared by all admin pages. --------
+
+_ADMIN_THEME_CSS = '''/* Deck theme: 4 Game Boy grays + DMG green accent on dark cards. */
+:root{--gb-white:#ffffff;--gb-light:#aaaaaa;--gb-dark:#555555;--gb-black:#0d0d0d;--dmg:#9bbc0f;--bg:#0b0e0c;--card:#171a17;--line:#2a2e2a;--text:#cfcfcf;--hint:#3a3f3a}
+body{font-family:system-ui,sans-serif;background:var(--bg);color:var(--text)}
+a{color:var(--dmg)}
+nav a{margin-right:1rem;color:var(--gb-light);text-decoration:none}
+nav a:hover{color:var(--dmg)}
+.kicker{font-size:.78rem;letter-spacing:4px;text-transform:uppercase;color:var(--dmg);font-weight:600;margin-bottom:.3rem}
+h1{font-size:1.4rem;color:var(--gb-white)}
+h2{font-size:1.1rem;margin-top:2rem;color:var(--gb-white)}
+code,pre{font-family:Consolas,"Cascadia Mono",ui-monospace,monospace}
+code{color:var(--dmg)}
+input,select,button{background:var(--card);border:1px solid var(--line);color:var(--text);border-radius:6px;padding:.3rem .5rem;font:inherit}
+button{cursor:pointer;color:var(--dmg)}
+button:hover{border-color:var(--dmg)}
+details summary{cursor:pointer;color:var(--gb-light)}
+details summary:hover{color:var(--dmg)}
+/* Palette picker: the floating phone button and its panel, like the deck */
+#palbtn{position:fixed;right:18px;bottom:40px;z-index:15;width:44px;height:44px;display:flex;align-items:center;justify-content:center;border-width:2px;border-radius:10px}
+#palbtn svg{width:24px;height:24px}
+#palpop{position:fixed;right:18px;bottom:96px;z-index:15;display:none;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:14px;width:380px;max-height:52vh}
+#palpop.on{display:block}
+#palpop h4{color:var(--dmg);font-size:13px;letter-spacing:2px;text-transform:uppercase;margin-bottom:10px}
+#palpop .palgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;overflow-y:auto;max-height:calc(52vh - 60px);padding-right:10px}
+#palpop .palgrid::-webkit-scrollbar{width:8px}
+#palpop .palgrid::-webkit-scrollbar-thumb{background:var(--line);border-radius:4px}
+.pal{display:flex;align-items:center;gap:12px;background:var(--card);border:2px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;text-align:left;color:inherit;font:inherit}
+.pal:hover,.pal.sel{border-color:var(--dmg)}
+.pal .sw{display:flex;width:64px;height:24px;border-radius:5px;overflow:hidden;flex:0 0 auto}
+.pal .sw i{flex:1}
+.pal .nm{font-size:14px;color:var(--gb-light);line-height:1.25}
+.pal.sel .nm{color:var(--gb-white)}
+'''
+
+# Small-caps eyebrow above every admin page title, like the deck's kicker.
+_KICKER = "<div class='kicker'>GBCamera Collector</div>\n"
+
+# The floating phone button + palette panel (markup shared by all pages).
+_PAL_PICKER_HTML = """<button id='palbtn' type='button' title='Changer la palette' aria-label='Changer la palette'>
+<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>
+<rect x='7' y='2' width='10' height='20' rx='2'></rect>
+<line x1='10.5' y1='18.5' x2='13.5' y2='18.5'></line>
+</svg>
+</button>
+<div id='palpop'>
+<h4>Palette du thème</h4>
+<div id='palpopGrid' class='palgrid'></div>
+</div>
+"""
+
+# The palette engine: same logic as the deck's applyPal/mix/updateFavicon.
+_PALETTE_SCRIPT = """<script>
+(function () {
+  var PALS = """ + _PALS_JSON + """;
+  var favlink = document.getElementById("favlink");
+  function hex2rgb(h) {
+    return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  }
+  function mix(a, b, t) {
+    var A = hex2rgb(a), B = hex2rgb(b);
+    function p(x) { var s = x.toString(16); return s.length < 2 ? "0" + s : s; }
+    return "#" + p(Math.round(A[0] + (B[0] - A[0]) * t))
+                + p(Math.round(A[1] + (B[1] - A[1]) * t))
+                + p(Math.round(A[2] + (B[2] - A[2]) * t));
+  }
+  function cssVar(name) {
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+  /* Favicon: the Y2 mark (quadrants + inverted-arc ring), re-generated in
+     SVG from the active tones on every palette change. */
+  function updateFavicon() {
+    if (!favlink) return;
+    var c = ["--gb-white", "--gb-light", "--gb-dark", "--gb-black"].map(cssVar);
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">'
+      + '<defs><clipPath id="r"><rect x="3" y="3" width="102" height="102" rx="24"/></clipPath></defs>'
+      + '<g clip-path="url(#r)">'
+      + '<rect x="3" y="3" width="54" height="54" fill="' + c[0] + '"/>'
+      + '<rect x="57" y="3" width="54" height="54" fill="' + c[1] + '"/>'
+      + '<rect x="3" y="57" width="54" height="54" fill="' + c[2] + '"/>'
+      + '<rect x="57" y="57" width="54" height="54" fill="' + c[3] + '"/>'
+      + '</g>'
+      + '<path d="M21.6,54 A32.4,32.4 0 0 1 54,21.6" fill="none" stroke="' + c[3] + '" stroke-width="4.9"/>'
+      + '<path d="M54,21.6 A32.4,32.4 0 0 1 86.4,54" fill="none" stroke="' + c[2] + '" stroke-width="4.9"/>'
+      + '<path d="M86.4,54 A32.4,32.4 0 0 1 54,86.4" fill="none" stroke="' + c[0] + '" stroke-width="4.9"/>'
+      + '<path d="M54,86.4 A32.4,32.4 0 0 1 21.6,54" fill="none" stroke="' + c[1] + '" stroke-width="4.9"/>'
+      + '</svg>';
+    favlink.href = "data:image/svg+xml," + encodeURIComponent(svg);
+  }
+  function applyPal(p, save) {
+    var c = p.c, r = document.documentElement.style;
+    r.setProperty("--gb-white", c[0]);
+    r.setProperty("--gb-light", c[1]);
+    r.setProperty("--gb-dark", c[2]);
+    r.setProperty("--gb-black", c[3]);
+    r.setProperty("--bg", c[3]);
+    /* The bw palette keeps the DMG green accent, like the deck. */
+    r.setProperty("--dmg", p.n === "bw" ? "#9bbc0f" : c[0]);
+    r.setProperty("--card", mix(c[3], c[1], .16));
+    r.setProperty("--line", mix(c[3], c[1], .30));
+    r.setProperty("--text", mix(c[1], c[0], .30));
+    r.setProperty("--hint", mix(c[3], c[1], .45));
+    Array.prototype.forEach.call(document.querySelectorAll(".pal"), function (el) {
+      el.classList.toggle("sel", el.dataset.pal === p.n);
+    });
+    updateFavicon();
+    if (save !== false) { try { localStorage.setItem("gbpal", p.n); } catch (e) {} }
+  }
+  var pop = document.getElementById("palpop");
+  var grid = document.getElementById("palpopGrid");
+  var btn = document.getElementById("palbtn");
+  if (grid) PALS.forEach(function (p) {
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "pal"; b.dataset.pal = p.n; b.title = p.name;
+    var sw = document.createElement("span"); sw.className = "sw";
+    p.c.forEach(function (col) {
+      var i = document.createElement("i"); i.style.background = col; sw.appendChild(i);
+    });
+    var nm = document.createElement("span"); nm.className = "nm"; nm.textContent = p.name;
+    b.appendChild(sw); b.appendChild(nm);
+    b.addEventListener("click", function (e) {
+      e.stopPropagation();
+      applyPal(p);
+      pop.classList.remove("on");
+    });
+    grid.appendChild(b);
+  });
+  if (btn) btn.addEventListener("click", function (e) {
+    e.stopPropagation();
+    pop.classList.toggle("on");
+  });
+  document.addEventListener("click", function (e) {
+    if (!pop.classList.contains("on")) return;
+    if (e.target.closest("#palpop") || e.target.closest("#palbtn")) return;
+    pop.classList.remove("on");
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") pop.classList.remove("on");
+  });
+  /* Re-apply the persisted choice (saved under "gbpal", like the deck). */
+  var saved = null;
+  try { saved = localStorage.getItem("gbpal"); } catch (e) {}
+  var init = PALS.filter(function (x) { return x.n === saved; })[0];
+  if (init) applyPal(init, false);
+})();
+</script>
+"""
 
 
 def create_app(config: Config | None = None) -> FastAPI:
@@ -353,53 +592,36 @@ def create_app(config: Config | None = None) -> FastAPI:
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GBCamera Collector</title>
 """ + _FAVICON_LINK + """<style>
-body{font-family:system-ui,sans-serif;margin:2rem;color:#222}
+""" + _ADMIN_THEME_CSS + """body{margin:2rem}
 table{border-collapse:collapse;margin:1rem 0}
-td,th{border:1px solid #ccc;padding:.35rem .6rem;text-align:left;font-size:.95rem}
-nav a{margin-right:1rem}
-h1{font-size:1.4rem}h2{font-size:1.1rem;margin-top:2rem}
-code,pre{font-family:ui-monospace,monospace}
-pre{background:#f4f4f4;padding:1rem;overflow-x:auto;border-radius:6px}
-td pre{max-width:36rem;font-size:.8rem}
+td,th{border:1px solid var(--line);padding:.35rem .6rem;text-align:left;font-size:.95rem}
+th{color:var(--gb-light)}
+tr:hover td{background:var(--card)}
+pre{background:var(--card);border:1px solid var(--line);padding:1rem;overflow-x:auto;border-radius:10px}
+td pre{max-width:36rem;font-size:.8rem;background:var(--bg);border:none;padding:.2rem}
 .pcards{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
-.pcard{background:#fff;border:1px solid #ddd;border-radius:8px;padding:.6rem 1rem;min-width:9rem}
-.pcard .num{font-size:1.5rem;font-weight:600}
-.pcard .lbl{font-size:.8rem;color:#666}
+.pcard{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--dmg);border-radius:10px;padding:.6rem 1rem;min-width:9rem}
+.pcard .num{font-size:1.5rem;font-weight:600;color:var(--dmg)}
+.pcard .lbl{font-size:.8rem;color:var(--gb-light)}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(21rem,1fr));gap:1rem;margin:1rem 0}
-.panel{background:#fff;border:1px solid #ddd;border-radius:10px;padding:.8rem 1rem}
+.panel{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--dmg);border-radius:10px;padding:.8rem 1rem}
 .panel h2{font-size:1rem;margin:.2rem 0 .6rem}
-.note{color:#888;font-size:.78rem;margin:.4rem 0 0}
-.nodata{color:#888}
-.range{color:#666}
-.sbar{display:inline-block;background:#eee;border-radius:3px;height:.8rem;min-width:8rem;vertical-align:middle}
-.sbar span{display:inline-block;background:#5b8def;height:.8rem;border-radius:3px}
+.note{color:var(--hint);font-size:.78rem;margin:.4rem 0 0}
+.nodata{color:var(--hint)}
+.range{color:var(--gb-light)}
+.sbar{display:inline-block;background:var(--line);border-radius:3px;height:.8rem;min-width:8rem;vertical-align:middle}
+.sbar span{display:inline-block;background:var(--dmg);height:.8rem;border-radius:3px}
 table.settings{margin:.2rem 0 .8rem}
 table.settings td,table.settings th{border:none;padding:.15rem .4rem .15rem 0;font-size:.85rem}
 table.kv td,table.kv th{border:none;padding:.15rem .4rem .15rem 0;font-size:.9rem}
-table.kv th{color:#666;white-space:nowrap;vertical-align:top}
-.chip{display:inline-block;background:#eee;border-radius:12px;padding:.15rem .7rem;margin-right:.4rem;font-size:.85rem}
-.chip.ok{background:#e6f4ea;color:#1e7e34}
-.chip.warn{background:#fdf1e2;color:#b0640a}
+table.kv th{color:var(--gb-light);white-space:nowrap;vertical-align:top}
+.chip{display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:.15rem .7rem;margin-right:.4rem;font-size:.85rem}
+.chip.ok{color:var(--dmg);border-color:var(--dmg)}
+.chip.warn{color:#f0b45e;border-color:#6e5326}
 ul.logs,ul.exceptions{list-style:none;padding:0;max-height:22rem;overflow-y:auto;margin:1rem 0}
-ul.logs li,ul.exceptions li{font-family:ui-monospace,monospace;font-size:.78rem;padding:.35rem .6rem;border-radius:4px;margin-bottom:.2rem;white-space:pre-wrap;word-break:break-word}
-ul.logs li{background:#f4f4f4}
-ul.exceptions li{background:#fdecea;color:#a12622}
-@media (prefers-color-scheme: dark) {
-body{background:#141414;color:#e4e4e4}
-nav a{color:#8ab4f8}
-td,th{border-color:#3a3a3a}
-pre{background:#262626}
-.pcard,.panel{background:#1e1e1e;border-color:#3a3a3a}
-.pcard .lbl,.range{color:#999}
-.note,.nodata{color:#999}
-.sbar{background:#3a3a3a}
-table.kv th{color:#999}
-.chip{background:#3a3a3a}
-.chip.ok{background:#14361f;color:#7ddb8f}
-.chip.warn{background:#3d2c10;color:#f0b45e}
-ul.logs li{background:#262626}
-ul.exceptions li{background:#3d1517;color:#f08c86}
-}
+ul.logs li,ul.exceptions li{font-family:Consolas,"Cascadia Mono",ui-monospace,monospace;font-size:.78rem;padding:.35rem .6rem;border-radius:4px;margin-bottom:.2rem;white-space:pre-wrap;word-break:break-word}
+ul.logs li{background:var(--card);border:1px solid var(--line)}
+ul.exceptions li{background:#2d1517;border:1px solid #4a2326;color:#f08c86}
 </style>
 <script>
 // <time class="ts"> cells carry raw UTC ISO stamps; render them in the
@@ -414,65 +636,55 @@ document.addEventListener("DOMContentLoaded", function () {
 </head><body>
 <nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/photos">Photos</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
+""" + _KICKER + """
 """
+
+    # Every admin page ends with the palette picker and its script.
+    _PAGE_FOOT = _PAL_PICKER_HTML + _PALETTE_SCRIPT + "</body></html>"
 
     _LIVE_PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>GBCamera Collector — Live</title>
 """ + _FAVICON_LINK + """<style>
-body{font-family:system-ui,sans-serif;margin:1rem;color:#222;background:#fafafa}
-nav{margin-bottom:1rem}nav a{margin-right:1rem}
-h1{font-size:1.4rem}
+""" + _ADMIN_THEME_CSS + """body{margin:1rem}
+nav{margin-bottom:1rem}
+h2{font-size:1.05rem;margin:.5rem 0}
 .cards{display:flex;flex-wrap:wrap;gap:.75rem;margin:1rem 0}
-.card{background:#fff;border:1px solid #ddd;border-radius:8px;padding:.6rem 1rem;min-width:9rem}
-.card .num{font-size:1.5rem;font-weight:600}
-.card .lbl{font-size:.8rem;color:#666}
+.card{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--dmg);border-radius:10px;padding:.6rem 1rem;min-width:9rem}
+.card .num{font-size:1.5rem;font-weight:600;color:var(--dmg)}
+.card .lbl{font-size:.8rem;color:var(--gb-light)}
 .cols{display:flex;gap:1.5rem;align-items:flex-start;flex-wrap:wrap}
 .col-left{flex:1 1 22rem;min-width:22rem}
 .col-right{flex:1 1 26rem;min-width:22rem}
-h2{font-size:1.05rem;margin:.5rem 0}
 #status{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;background:#d9534f;margin-right:.4rem}
 #status.live{background:#28a745}
 #feed{list-style:none;margin:0;padding:0}
-#feed li{background:#fff;border:1px solid #ddd;border-radius:6px;padding:.45rem .6rem;margin-bottom:.4rem;font-size:.85rem}
+#feed li{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--dmg);border-radius:10px;padding:.45rem .6rem;margin-bottom:.4rem;font-size:.85rem}
 #feed .meta{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}
-#feed .t{color:#888;font-family:ui-monospace,monospace}
-#feed .name{font-weight:600;font-family:ui-monospace,monospace}
-#feed .app{color:#666;font-size:.75rem}
+#feed .t{color:var(--hint);font-family:Consolas,"Cascadia Mono",ui-monospace,monospace}
+#feed .name{font-weight:600;font-family:Consolas,"Cascadia Mono",ui-monospace,monospace}
+#feed .app{color:var(--gb-light);font-size:.75rem}
 #feed details{margin-top:.2rem}
-#feed pre{background:#f4f4f4;padding:.4rem;border-radius:4px;font-size:.75rem;overflow-x:auto}
-#chart{display:flex;align-items:flex-end;gap:2px;height:6rem;background:#fff;border:1px solid #ddd;border-radius:8px;padding:.5rem}
-#chart .bar{flex:1;background:#5b8def;border-radius:2px 2px 0 0;min-height:1px;position:relative}
-#chart .bar span{position:absolute;bottom:-1.3rem;left:50%;transform:translateX(-50%);font-size:.6rem;color:#888}
+#feed pre{background:var(--bg);border:1px solid var(--line);padding:.4rem;border-radius:6px;font-size:.75rem;overflow-x:auto}
+#chart{display:flex;align-items:flex-end;gap:2px;height:6rem;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.5rem}
+#chart .bar{flex:1;background:var(--dmg);border-radius:2px 2px 0 0;min-height:1px;position:relative}
+#chart .bar span{position:absolute;bottom:-1.3rem;left:50%;transform:translateX(-50%);font-size:.6rem;color:var(--hint)}
 .toprow{display:flex;align-items:center;gap:.5rem;margin:.25rem 0;font-size:.85rem}
-.toprow .bar{background:#5b8def;border-radius:3px;height:1rem;min-width:2px}
-.toprow .nm{font-family:ui-monospace,monospace;white-space:nowrap}
-.toprow .ct{color:#666}
+.toprow .bar{background:var(--dmg);border-radius:3px;height:1rem;min-width:2px}
+.toprow .nm{font-family:Consolas,"Cascadia Mono",ui-monospace,monospace;white-space:nowrap}
+.toprow .ct{color:var(--gb-light)}
 .toprow{cursor:pointer}
 .toprow a{font-size:.75rem;margin-left:.4rem}
-#retention-note{color:#888;font-size:.75rem;margin:-.5rem 0 .5rem}
+#retention-note{color:var(--hint);font-size:.75rem;margin:-.5rem 0 .5rem}
 #controls{display:flex;gap:.5rem;align-items:center;margin:.4rem 0;flex-wrap:wrap}
-#controls input{padding:.3rem .5rem;border:1px solid #ccc;border-radius:6px;font-size:.85rem}
-#controls select{padding:.3rem .4rem;border:1px solid #ccc;border-radius:6px;font-size:.85rem}
-#controls button{padding:.3rem .8rem;border:1px solid #ccc;border-radius:6px;background:#fff;font-size:.85rem;cursor:pointer}
-#controls button.paused{background:#f0ad4e;border-color:#eea236}
-#missed{color:#888;font-size:.8rem}
-@media (prefers-color-scheme: dark) {
-body{background:#141414;color:#e4e4e4}
-nav a{color:#8ab4f8}
-.card,#feed li,#chart{background:#1e1e1e;border-color:#3a3a3a}
-.card .lbl{color:#999}
-#feed pre{background:#262626}
-#feed .t{color:#888}
-.toprow .ct,#feed .app{color:#aaa}
-#controls input,#controls select,#controls button{background:#1e1e1e;color:#e4e4e4;border-color:#3a3a3a}
-#chart .bar,.toprow .bar{background:#4a7bd4}
-}
+#controls button.paused{background:#f0ad4e;border-color:#eea236;color:#222}
+#missed{color:var(--hint);font-size:.8rem}
 </style></head><body>
 <nav><a href="/admin/">Dashboard</a><a href="/admin/live">Live</a><a href="/admin/photos">Photos</a><a href="/admin/reports">Reports</a><a href="/admin/events">Events</a><a href="/admin/installs">Installs</a>
 <a href="/admin/export/events">Export events (JSON)</a><a href="/admin/export/database">Export database (SQLite)</a></nav>
-<h1>Live telemetry <span id="status"></span><small id="conn" style="font-size:.8rem;color:#888"></small></h1>
+""" + _KICKER + """
+<h1>Live telemetry <span id="status"></span><small id="conn" style="font-size:.8rem;color:var(--hint)"></small></h1>
 <div class="cards">
 <div class="card"><div class="num" id="c-total">–</div><div class="lbl">Events (total)</div></div>
 <div class="card"><div class="num" id="c-24h">–</div><div class="lbl">Events (24 h)</div></div>
@@ -683,7 +895,7 @@ loadRecent();
 connectStream();
 setInterval(loadSummary, 15000);
 </script>
-</body></html>
+""" + _PAL_PICKER_HTML + _PALETTE_SCRIPT + """</body></html>
 """
 
     @app.get("/admin/", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
@@ -714,7 +926,7 @@ setInterval(loadSummary, 15000);
             points.append(f"{x},{y}")
         spark = (
             "<svg viewBox='0 0 " + str(width) + " " + str(height) + "' width='100%' role='img'>"
-            + "<polyline fill='none' stroke='#5b8def' stroke-width='2' "
+            + "<polyline fill='none' style='stroke:var(--dmg)' stroke-width='2' "
             f"points='{' '.join(points)}'/>"
             + f"<text x='0' y='{height - 2}' font-size='10' fill='#888'>7 days ago</text>"
             + f"<text x='{width}' y='{height - 2}' font-size='10' fill='#888' text-anchor='end'>now</text>"
@@ -745,7 +957,7 @@ setInterval(loadSummary, 15000);
             + (f"<table><tr><th>Event</th><th>Count</th></tr>{rows}</table>" if rows else "<p>No events yet.</p>")
             + "<p>Real-time metrics live on the <a href='/admin/live'>Live dashboard</a>, "
               "photo image analysis on the <a href='/admin/photos'>Photo analysis</a> page.</p>"
-            + "</body></html>"
+            + _PAGE_FOOT
         )
 
     @app.get("/admin/reports", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
@@ -771,7 +983,7 @@ setInterval(loadSummary, 15000);
                f"<th>Reader</th><th>Install</th><th></th></tr>{rows}</table>"
                if rows
                else "<p>No reports yet.</p>")
-            + "</body></html>"
+            + _PAGE_FOOT
         )
 
     def _kv_rows(section: dict) -> str:
@@ -899,7 +1111,7 @@ setInterval(loadSummary, 15000);
             + f"<h1>Report #{report_id}</h1>"
             + f"<p><a href='/admin/reports/{report_id}/download'>Download raw JSON</a></p>"
             + body
-            + "</body></html>"
+            + _PAGE_FOOT
         )
 
     @app.get("/admin/reports/{report_id}/download", dependencies=[Depends(require_admin)])
@@ -972,7 +1184,7 @@ setInterval(loadSummary, 15000);
             + (f"<table><tr><th>Received</th><th>Install</th><th>App</th><th>Event</th><th>Payload</th></tr>{rows}</table>"
                if rows
                else "<p>No events yet.</p>")
-            + "</body></html>"
+            + _PAGE_FOOT
         )
 
     # ---- Live dashboard (real-time reading of the metrics) -----------------
@@ -1221,7 +1433,7 @@ setInterval(loadSummary, 15000);
             y = height - bar_height
             parts.append(
                 f"<rect x='{x:.1f}' y='{y}' width='{bucket_width - 1:.1f}' "
-                f"height='{bar_height}' fill='#5b8def' rx='1'/>"
+                f"height='{bar_height}' style='fill:var(--dmg)' rx='1'/>"
             )
             if value:
                 parts.append(
@@ -1248,8 +1460,8 @@ setInterval(loadSummary, 15000);
             parts.append(
                 f"<text x='{label_w - 8}' y='{y + row_height - 7}' font-size='10' "
                 f"text-anchor='end' fill='#888'>band {i}</text>"
-                f"<rect x='{label_w}' y='{y}' width='{chart_w}' height='{row_height}' fill='#eee' rx='2'/>"
-                f"<rect x='{label_w}' y='{y}' width='{bar_width}' height='{row_height}' fill='#5b8def' rx='2'/>"
+                f"<rect x='{label_w}' y='{y}' width='{chart_w}' height='{row_height}' style='fill:var(--line)' rx='2'/>"
+                f"<rect x='{label_w}' y='{y}' width='{bar_width}' height='{row_height}' style='fill:var(--dmg)' rx='2'/>"
                 f"<text x='{label_w + chart_w + 6}' y='{y + row_height - 7}' font-size='10' fill='#888'>{band}</text>"
             )
         return (
@@ -1260,18 +1472,19 @@ setInterval(loadSummary, 15000);
     def _svg_vals_mix(vals_pct: list) -> str:
         if not vals_pct:
             return "<p class='nodata'>No data yet.</p>"
-        grays = ["#3d3d3d", "#6f6f6f", "#a3a3a3", "#d6d6d6"]
+        # The four Game Boy sensor values, rendered with the active tones.
+        tones = ("var(--gb-black)", "var(--gb-dark)", "var(--gb-light)", "var(--gb-white)")
         width, height = 340, 34
         parts, x = [], 0
         for i, pct in enumerate(vals_pct):
             segment = round(width * pct / 100)
             parts.append(
-                f"<rect x='{x}' y='6' width='{max(segment, 1)}' height='22' fill='{grays[i % 4]}'/>"
+                f"<rect x='{x}' y='6' width='{max(segment, 1)}' height='22' style='fill:{tones[i % 4]}'/>"
             )
             if pct >= 6:
                 parts.append(
                     f"<text x='{x + segment / 2:.0f}' y='21' font-size='10' "
-                    f"text-anchor='middle' fill='{'#fff' if i < 2 else '#333'}'>{pct}%</text>"
+                    f"text-anchor='middle' style='fill:{tones[3 - i % 4]}'>{pct}%</text>"
                 )
             x += segment
         parts.append(
@@ -1468,7 +1681,7 @@ setInterval(loadSummary, 15000);
             + "<p class='note'>" + tiles_note + "</p>"
             + "</div>"
             + "</div>"
-            + "</body></html>"
+            + _PAGE_FOOT
         )
 
     def _version_key(version: str | None) -> tuple:
@@ -1512,7 +1725,7 @@ setInterval(loadSummary, 15000);
                 if rows
                 else "<p>No events yet.</p>"
             )
-            + "</body></html>"
+            + _PAGE_FOOT
         )
 
     @app.get("/admin/live", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
