@@ -34,8 +34,11 @@ import java.util.List;
  *     the scroll has settled on a snap position ("settle"), which debounces
  *     the profile application away from the fling;
  * <li>a tap on an off-center item recentres it (the settle then applies);
+ * <li>the watcher parks itself once the strip has settled (no idle polling)
+ *     and restarts on touch or programmatic moves;
  * <li>the last item is a small edit button that opens the profile manager
- *     page through {@link OnSceneProfileListener#onEditRequested()}.
+ *     page through {@link OnSceneProfileListener#onEditRequested()}; it is a
+ *     valid resting position but applies no profile.
  * </ul>
  *
  * The settle geometry lives in {@link SceneProfileSnapMath} (pure, JVM-tested).
@@ -89,8 +92,11 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
     private final Runnable settleWatcher = new Runnable() {
         @Override
         public void run() {
-            if (getViewTreeObserver() == null || !isAttachedToWindow()) return;
-            if (touching || items.isEmpty()) {
+            if (!isAttachedToWindow() || items.isEmpty()) {
+                // Detached or empty strip: nothing to watch; stay parked.
+                return;
+            }
+            if (touching) {
                 // Finger down: follow the drag live, never settle or apply.
                 lastObservedScroll = -1;
                 updateHighlight(getScrollX());
@@ -116,16 +122,28 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
                 postDelayed(this, FRAME_DELAY_MS);
                 return;
             }
+            // Settled: refresh the highlight, report a newly centered
+            // profile (the edit item applies nothing), then park until
+            // the next touch or programmatic move restarts the watcher.
             updateHighlight(scrollX);
             if (index != lastSettledIndex) {
                 lastSettledIndex = index;
-                if (listener != null && index >= 0) {
+                if (listener != null && index < items.size()) {
                     listener.onProfileSettled(items.get(index).id);
                 }
             }
-            postDelayed(this, FRAME_DELAY_MS);
         }
     };
+
+    /**
+     * (Re)starts the settle watcher: on attachment, on touch-down and before
+     * every programmatic move. The watcher parks itself once the strip has
+     * settled, so an idle strip costs no handler wake-ups.
+     */
+    private void startSettleWatcher() {
+        removeCallbacks(settleWatcher);
+        post(settleWatcher);
+    }
 
     public SceneProfileCarouselView(Context context) {
         super(context);
@@ -210,6 +228,7 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
         if (index < 0 || getWidth() <= 0) {
             return;
         }
+        startSettleWatcher();
         smoothScrollTo(SceneProfileSnapMath.snapPosition(index, getWidth(),
                 leadingSpacerWidth(), itemWidth, itemStep, items.size()), 0);
     }
@@ -251,6 +270,7 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
             if (index >= 0 && index != centered) {
                 // A tap on an off-center item just recentres it; the settle
                 // applies the profile through the normal path.
+                startSettleWatcher();
                 smoothScrollTo(SceneProfileSnapMath.snapPosition(index, getWidth(),
                         leadingSpacerWidth(), itemWidth, itemStep, items.size()), 0);
             }
@@ -327,7 +347,7 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
     @Override
     protected void onAttachedToWindow() {
         super.onAttachedToWindow();
-        post(settleWatcher);
+        startSettleWatcher();
     }
 
     @Override
@@ -341,6 +361,7 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 touching = true;
+                startSettleWatcher();
                 break;
             case MotionEvent.ACTION_UP:
             case MotionEvent.ACTION_CANCEL:
