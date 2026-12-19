@@ -31,7 +31,17 @@ qui raconte le developpement de GBCamera Android Manager avec un agent Mistral.
 - `tools/extract_photos.py` : re-extrait les photos depuis la base de l'app sur le
   telephone via adb et regenere `img/photos.js` (+ PNG de reference dans
   `img/photos_raw/`, non versionnes).
+- `tools/extract_telemetry.py` : regenere `js/telemetry.js` depuis un export de la
+  base du collecteur (`GET /admin/export/database`, fichier `collector.sqlite3`
+  place dans `img/photos_raw/` ou `~/Downloads`). Le slide « Le tableau de bord »
+  affiche ces vraies donnees via `js/gbcharts.js`.
 - `tools/make_icon_kit.py` : regenere le kit d'icones Y2 (icone Android, favicons
   du site, icone du deck `img/icon-512.png`).
 
-Les scripts necessitent Python avec Pillow et adb.
+Les scripts necessitent Python avec Pillow et adb (sauf `extract_telemetry.py`,
+Python standard suffit).
+
+- `js/gbcharts.js` : lib de graphiques SVG zero dependance (histogramme, barres,
+  sparkline, palettes). Les couleurs passent par les variables CSS du theme :
+  changer de palette re-skinne les graphiques. Concue pour etre reutilisee par
+  les pages admin du collecteur.
