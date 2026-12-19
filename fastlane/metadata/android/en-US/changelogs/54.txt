@@ -1,0 +1,1 @@
+Live camera: the app now fails loudly with a clear error when the phone camera stalls mid-session, instead of leaving the viewfinder silently frozen.

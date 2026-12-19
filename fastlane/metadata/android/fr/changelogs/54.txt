@@ -1,0 +1,1 @@
+Camera en direct : l'app affiche désormais une erreur claire quand la caméra du téléphone se bloque en pleine session, au lieu de laisser le viseur figé sans explication.
