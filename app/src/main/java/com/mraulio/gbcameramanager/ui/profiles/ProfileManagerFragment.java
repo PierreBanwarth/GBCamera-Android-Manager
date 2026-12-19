@@ -65,6 +65,10 @@ public class ProfileManagerFragment extends Fragment {
     private LiveCameraProfileStore store;
     private OnBackPressedCallback editorBackCallback;
 
+    /** Rename or delete dialog currently shown, null when none is open. */
+    @Nullable
+    private AlertDialog activeDialog;
+
     // List state
     private ScrollView listScroll;
     private LinearLayout listRows;
@@ -129,6 +133,17 @@ public class ProfileManagerFragment extends Fragment {
                         getString(R.string.profile_editor_new_title)));
         rebuildList();
         return view;
+    }
+
+    @Override
+    public void onDestroyView() {
+        // A rename/delete dialog must never outlive the view it was built
+        // from (window leak, callbacks on a detached fragment).
+        if (activeDialog != null) {
+            activeDialog.dismiss();
+            activeDialog = null;
+        }
+        super.onDestroyView();
     }
 
     private void bindViews(View view) {
@@ -293,15 +308,20 @@ public class ProfileManagerFragment extends Fragment {
 
     /** Writes the exposure field trio (label, slider, numeric input). */
     private void setExposureField(int microseconds, boolean fromSlider) {
+        // Typed content may sit outside the sensor bounds: the label and the
+        // slider only ever show an in-range exposure, the save refuses the
+        // typed value instead.
+        int bounded = Math.max(LiveCameraProfile.MIN_EXPOSURE_MICROSECONDS,
+                Math.min(LiveCameraProfile.MAX_EXPOSURE_MICROSECONDS, microseconds));
         exposureLabel.setText(getString(R.string.live_camera_exposure,
-                LiveExposureFormat.format(microseconds)));
+                LiveExposureFormat.format(bounded)));
         if (fromSlider) {
             updatingEditorFields = true;
-            exposureInput.setText(String.valueOf(microseconds));
+            exposureInput.setText(String.valueOf(bounded));
             updatingEditorFields = false;
         } else {
             updatingEditorFields = true;
-            exposureSlider.setProgress(ExposureLogScale.microsecondsToProgress(microseconds));
+            exposureSlider.setProgress(ExposureLogScale.microsecondsToProgress(bounded));
             updatingEditorFields = false;
         }
     }
@@ -423,10 +443,13 @@ public class ProfileManagerFragment extends Fragment {
         container.setPadding(padding, 0, padding, 0);
         container.addView(input, new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-        new AlertDialog.Builder(requireContext())
+        activeDialog = new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.profile_action_rename)
                 .setView(container)
                 .setPositiveButton(R.string.profile_editor_save, (dialog, which) -> {
+                    if (!isAdded()) {
+                        return;
+                    }
                     String name = input.getText().toString().trim();
                     if (name.isEmpty()) {
                         toast(getString(R.string.live_camera_save_profile_empty_name));
@@ -443,10 +466,13 @@ public class ProfileManagerFragment extends Fragment {
     }
 
     private void confirmDelete(@Nullable String customId, LiveCameraProfile profile) {
-        new AlertDialog.Builder(requireContext())
+        activeDialog = new AlertDialog.Builder(requireContext())
                 .setTitle(R.string.profile_delete_title)
                 .setMessage(getString(R.string.profile_delete_message, profile.name))
                 .setPositiveButton(R.string.profile_action_delete, (dialog, which) -> {
+                    if (!isAdded()) {
+                        return;
+                    }
                     store.deleteCustom(customId);
                     if (customId != null && customId.equals(store.getSelectedId())) {
                         // The deleted profile was the applied one: photo
@@ -540,6 +566,13 @@ public class ProfileManagerFragment extends Fragment {
         }
         Integer exposure = parseExposureInput();
         if (exposure == null) {
+            if (!exposureInput.getText().toString().trim().isEmpty()) {
+                // Unparsable typed content must not silently save the slider
+                // position behind the user's back.
+                showEditorError(getString(R.string.profile_invalid_value,
+                        exposureInput.getText().toString().trim()));
+                return;
+            }
             // Empty numeric field: fall back to the slider position.
             exposure = ExposureLogScale.progressToMicroseconds(exposureSlider.getProgress());
         }
