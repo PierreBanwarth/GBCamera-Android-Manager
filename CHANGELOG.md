@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Changed
+- New launcher icon: the four Game Boy grayscale tones as rounded quadrants, with a thin lens-ring overlay whose four arcs each carry the color of the opposite quadrant (a lens inverts the image). The adaptive icon keeps the ring inside the launcher's safe zone; legacy (pre-Android 8) icons render the same design as a rounded square and as a circle.
+
 ### Added
 - Four built-in scene profiles in the photo-profile selector: Neutral (the factory default settings, auto exposure on) plus Indoor, Bright and Dark, three presets calibrated on real photos by the internal preset-calibration harness. The calibrated presets keep the manual exposure their calibration dictates (auto off — the Auto toggle stays next to them to re-enable it) and, like Neutral, follow the current palette, so applying one changes only the sensor settings. Their values ship as GBCP1 lines decoded by the same code path as saved profiles, were validated against the sensor bounds and on the simulated source first, and field validation on real hardware is still in progress. Display names are localized (English, French, Spanish, German, Brazilian Portuguese, Catalan) while the selection keeps stable ids across language changes.
 - Photo scene profiles: a quick-control "Profiles" button opens a selector of reusable setting bundles (sensor settings, palette, temporal effect, auto exposure). Applying a profile updates the live camera at once; "Save as profile" in the settings sheet snapshots the current settings under a chosen name. One built-in profile ships (Neutral, the factory default settings); photos taken with a profile selected carry its name in their metadata, which shows in the exported Exif UserComment.
