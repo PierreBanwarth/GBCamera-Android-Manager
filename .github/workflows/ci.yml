@@ -47,3 +47,31 @@ jobs:
 
       - name: Run unit tests
         run: ./gradlew testDebugUnitTest
+
+  # Lien cross-repo app -> gbcamera-design : quand res/raw/palettes.json
+  # change sur main, prevenir la lib design immediatement (repository_dispatch
+  # `palettes-changed`) au lieu d'attendre le cron hebdomadaire.
+  # Necessite un PAT avec acces au repo design dans le secret PAT_CROSS_REPO ;
+  # sans le secret, le job s'ignore proprement (le cron hebdo reste le secours).
+  notify-palette-sync:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && secrets.PAT_CROSS_REPO != ''
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check if palettes.json changed in this push
+        id: changed
+        uses: dorny/paths-filter@v3
+        with:
+          filters: |
+            palettes:
+              - 'app/src/main/res/raw/palettes.json'
+
+      - name: Trigger gbcamera-design palette sync
+        if: steps.changed.outputs.palettes == 'true'
+        run: |
+          curl -fSs --max-time 30 -X POST \
+            -H "Authorization: Bearer ${{ secrets.PAT_CROSS_REPO }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/PierreBanwarth/gbcamera-design/dispatches" \
+            -d '{"event_type": "palettes-changed"}'
+          echo "Palette change dispatched to gbcamera-design."

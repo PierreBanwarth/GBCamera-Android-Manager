@@ -45,6 +45,8 @@ jobs:
 
   build:
     needs: test
+    outputs:
+      release_version: ${{ steps.release_meta.outputs.release_version }}
     runs-on: ubuntu-latest
 
     steps:
@@ -235,3 +237,29 @@ jobs:
           body_path: release-notes.md
           generate_release_notes: true
           overwrite_files: true
+
+  # Lien cross-repo app -> gbcamera-telemetry : miroir des releases.
+  # Envoie un repository_dispatch (`app-release`, payload {version}) au
+  # collecteur, dont le workflow tag-mirror.yml pose le tag miroir sur la
+  # revision du collecteur en ligne (contrat gbcamera-knowledge/docs/ecosystem.md).
+  # Necessite un PAT avec acces au repo telemetry dans le secret PAT_CROSS_REPO ;
+  # sans le secret, le job s'ignore proprement (le tagging manuel reste possible).
+  notify-collector-mirror:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/') && secrets.PAT_CROSS_REPO != ''
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dispatch app-release to gbcamera-telemetry
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.release_version }}
+        run: |
+          if [[ -z "$RELEASE_VERSION" ]]; then
+            echo "No release_version output from build job — skipping." >&2
+            exit 1
+          fi
+          curl -fSs --max-time 30 -X POST \
+            -H "Authorization: Bearer ${{ secrets.PAT_CROSS_REPO }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/PierreBanwarth/gbcamera-telemetry/dispatches" \
+            -d "{\"event_type\": \"app-release\", \"client_payload\": {\"version\": \"$RELEASE_VERSION\"}}"
+          echo "Release $RELEASE_VERSION dispatched to gbcamera-telemetry (mirror tag)."
