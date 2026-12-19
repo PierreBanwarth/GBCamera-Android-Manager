@@ -14,13 +14,14 @@ import java.util.concurrent.Executors;
 
 /**
  * Uploads a diagnostic report JSON to the GBCamera telemetry collector
- * (server/ in this repository). The upload happens on a background thread;
+ * ( gbcamera-telemetry, a sibling repository). The upload happens on a background thread;
  * callbacks run on the main thread.
  */
 public final class DiagnosticReportUpload {
 
     /**
-     * Base URL of the deployed collector (see server/README.md). Shared
+     * Base URL of the deployed collector (see the gbcamera-telemetry
+     * repository). Shared
      * with the telemetry upload worker.
      */
     public static final String SERVER_BASE_URL = "https://gbcam.pierrebanwarth.com";
