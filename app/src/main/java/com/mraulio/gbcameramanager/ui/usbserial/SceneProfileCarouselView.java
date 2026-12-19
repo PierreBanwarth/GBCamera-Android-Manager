@@ -357,6 +357,41 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
     }
 
     @Override
+    protected void onScrollChanged(int l, int t, int oldl, int oldt) {
+        super.onScrollChanged(l, t, oldl, oldt);
+        if (isAttachedToWindow() && !items.isEmpty()) {
+            // Every movement source restarts the parked watcher: a drag that
+            // starts on a child view never reaches onTouchEvent, but every
+            // drag, fling and programmatic scroll passes through here. The
+            // watcher parks itself again once the strip settles.
+            startSettleWatcher();
+        }
+    }
+
+    @Override
+    public boolean onInterceptTouchEvent(MotionEvent event) {
+        boolean intercepted = super.onInterceptTouchEvent(event);
+        // A touch that starts on an item or the edit button is consumed by
+        // the child: the strip then steals the stream mid-drag and
+        // onTouchEvent never sees that ACTION_DOWN. onInterceptTouchEvent is
+        // called for every event of every stream, so the touching flag is
+        // tracked here to stay accurate for child-started drags too.
+        switch (event.getActionMasked()) {
+            case MotionEvent.ACTION_DOWN:
+                touching = true;
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                touching = false;
+                lastObservedScroll = -1;
+                break;
+            default:
+                break;
+        }
+        return intercepted;
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
