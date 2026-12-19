@@ -1062,7 +1062,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             Telemetry.record("framing_grid_toggled", telemetryPayload);
         });
         view.findViewById(R.id.btnGbxCartLivePalette).setOnClickListener(v -> showLivePalettePicker());
-        view.findViewById(R.id.btnLiveCameraProfiles).setOnClickListener(v -> showLiveCameraProfilePicker());
+        setupSceneProfileSelector(view);
         // Self-timer quick control: cycles OFF -> 3 s -> 10 s and persists.
         btnLiveCameraSelfTimer = view.findViewById(R.id.btnLiveCameraSelfTimer);
         liveSelfTimerCountdown = view.findViewById(R.id.liveSelfTimerCountdown);
@@ -3841,7 +3841,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             sbGbxCartLiveCameraSelfieSensitivity.setProgress(SELFIE_SENSITIVITY_DEFAULT_PROGRESS);
             toast(requireContext(), getString(R.string.live_camera_default_preset_applied));
         });
-        view.findViewById(R.id.btnLiveCameraSaveProfile).setOnClickListener(v -> showSaveProfileDialog());
         setupSelfieSensitivityControl();
         updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
     }
@@ -4093,119 +4092,73 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
-    /** One-line settings summary shown under the profile name in the picker. */
-    private String describeLiveCameraProfile(LiveCameraProfile profile) {
-        StringBuilder summary = new StringBuilder(getString(R.string.live_camera_profiles_summary,
-                LiveExposureFormat.format(profile.exposureMicroseconds),
-                GBxCartCommands.getGainLabel(profile.gainIndex),
-                profile.voltageOutMillivolts,
-                profile.contrastLevel,
-                profile.ditherPattern));
-        if (profile.effectModeOrdinal != 0) {
-            summary.append(" · ").append(getString(profile.effectModeOrdinal == 1
-                    ? R.string.live_effect_fade
-                    : profile.effectModeOrdinal == 2 ? R.string.live_effect_trail
-                    : R.string.live_effect_luma));
-        }
-        if (profile.autoEnabled) {
-            summary.append(" · ").append(getString(R.string.live_camera_auto));
-        }
-        return summary.toString();
-    }
-
-    /** Profile picker: built-ins first, then saved customs; a tap applies immediately. */
-    private void showLiveCameraProfilePicker() {
-        String currentPaletteId = livePreferences.values().getString("palette", "bw");
-        List<String> labels = new ArrayList<>();
-        final List<String> ids = new ArrayList<>();
-        final List<LiveCameraProfile> profiles = new ArrayList<>();
+    /**
+     * Scene-profile selector (owner's UX decision): a compact magnetic
+     * carousel at the top of the live view replaces the "Profiles" button
+     * and its dialog. Built-ins first, then customs, in store order; the
+     * strip centers the selected profile (Neutral when nothing is selected,
+     * without applying it: the first launch keeps the profile-less
+     * behaviour). Only the settle of the magnetic snap applies a profile,
+     * through the same applyProfile path the dialog used.
+     */
+    private void setupSceneProfileSelector(View view) {
+        SceneProfileCarouselView carousel = view.findViewById(R.id.liveSceneProfileCarousel);
+        List<SceneProfileCarouselView.SceneItem> items = new ArrayList<>();
         for (String builtinId : LiveCameraProfileStore.builtinIds()) {
-            LiveCameraProfile profile = liveCameraProfileStore.getBuiltin(builtinId, currentPaletteId);
-            if (profile == null) {
-                continue;
+            String name = liveCameraProfileStore.getBuiltinName(builtinId);
+            if (name != null) {
+                items.add(new SceneProfileCarouselView.SceneItem(builtinId, name, true));
             }
-            labels.add(profile.name + "\n" + describeLiveCameraProfile(profile));
-            ids.add(builtinId);
-            profiles.add(profile);
         }
         for (LiveCameraProfileStore.CustomEntry entry : liveCameraProfileStore.getCustoms()) {
-            labels.add(entry.profile.name + "\n" + describeLiveCameraProfile(entry.profile));
-            ids.add(entry.id);
-            profiles.add(entry.profile);
+            items.add(new SceneProfileCarouselView.SceneItem(entry.id, entry.profile.name, false));
         }
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.live_camera_profiles)
-                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
-                    LiveCameraProfile profile = profiles.get(which);
-                    selectedProfileId = ids.get(which);
-                    liveCameraProfileStore.setSelectedId(selectedProfileId);
-                    applyProfile(profile);
-                    JSONObject telemetryPayload = new JSONObject();
-                    try {
-                        telemetryPayload.put("id", selectedProfileId);
-                        telemetryPayload.put("name", profile.name.length() > 60
-                                ? profile.name.substring(0, 60) : profile.name);
-                        telemetryPayload.put("builtin",
-                                LiveCameraProfileStore.isBuiltinId(selectedProfileId));
-                    } catch (JSONException ignored) {
-                    }
-                    Telemetry.record("camera_profile_applied", telemetryPayload);
-                    toast(requireContext(), getString(R.string.live_camera_profile_applied, profile.name));
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+        carousel.setProfiles(items, selectedProfileId, new SceneProfileCarouselView.OnSceneProfileListener() {
+            @Override
+            public void onProfileSettled(String profileId) {
+                applySceneProfile(profileId);
+            }
+
+            @Override
+            public void onEditRequested() {
+                // The strip's trailing edit button opens the profile manager
+                // page (creation, edit, rename, duplicate, delete moved there).
+                NavHostFragment.findNavController(UsbSerialFragment.this)
+                        .navigate(R.id.nav_profile_manager);
+            }
+        });
     }
 
-    /** Snapshot of the current live-camera state as a profile (for "Save as profile"). */
-    private LiveCameraProfile currentLiveCameraProfile(String name) {
-        GBxCartCommands.LiveCameraSettings settings = gbxCartLiveCameraSettings.constrain();
-        String paletteId = livePalette != null ? livePalette.id
-                : livePreferences.values().getString("palette", "bw");
-        return new LiveCameraProfile(name,
-                settings.exposureMicroseconds, settings.gainIndex, settings.voltageOutMillivolts,
-                settings.edgeOperation, settings.edgeExclusive, settings.edgeRatioIndex,
-                settings.voltageReferenceIndex, settings.zeroPointIndex, settings.invertOutput,
-                settings.contrastLevel, settings.ditherPattern, settings.ditherHighLight,
-                paletteId, liveEffect.mode.ordinal(), liveEffect.strength,
-                gbxCartLiveCameraAuto, cbGbxCartLiveCameraExposureSnap.isChecked());
-    }
-
-    /** "Save as profile": asks for a name and stores the current settings as a custom profile. */
-    private void showSaveProfileDialog() {
-        EditText input = new EditText(requireContext());
-        input.setHint(R.string.live_camera_save_profile_title);
-        int padding = Math.round(20 * getResources().getDisplayMetrics().density);
-        FrameLayout container = new FrameLayout(requireContext());
-        container.setPadding(padding, 0, padding, 0);
-        container.addView(input, new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT));
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.live_camera_save_profile_title)
-                .setView(container)
-                .setPositiveButton(R.string.live_camera_save_profile, (dialog, which) -> {
-                    String name = input.getText().toString().trim();
-                    if (name.isEmpty()) {
-                        toast(requireContext(), getString(R.string.live_camera_save_profile_empty_name));
-                        return;
-                    }
-                    LiveCameraProfile profile = currentLiveCameraProfile(name);
-                    selectedProfileId = liveCameraProfileStore.saveCustom(profile);
-                    // The saved profile IS the current state: selecting it keeps
-                    // the photo tagging accurate without changing any setting.
-                    liveCameraProfileStore.setSelectedId(selectedProfileId);
-                    JSONObject telemetryPayload = new JSONObject();
-                    try {
-                        telemetryPayload.put("id", selectedProfileId);
-                        telemetryPayload.put("name", name.length() > 60
-                                ? name.substring(0, 60) : name);
-                        telemetryPayload.put("builtin", false);
-                    } catch (JSONException ignored) {
-                    }
-                    Telemetry.record("camera_profile_saved", telemetryPayload);
-                    toast(requireContext(), getString(R.string.live_camera_profile_saved, name));
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+    /**
+     * Applies the profile the magnetic selector settled on: the exact path
+     * the removed picker dialog used (selection persistence, applyProfile,
+     * camera_profile_applied telemetry with the same payload, toast).
+     */
+    private void applySceneProfile(String profileId) {
+        if (profileId == null || profileId.equals(selectedProfileId)) {
+            return;
+        }
+        String currentPaletteId = livePreferences.values().getString("palette", "bw");
+        LiveCameraProfile profile = LiveCameraProfileStore.isBuiltinId(profileId)
+                ? liveCameraProfileStore.getBuiltin(profileId, currentPaletteId)
+                : liveCameraProfileStore.getCustom(profileId);
+        if (profile == null) {
+            return;
+        }
+        selectedProfileId = profileId;
+        liveCameraProfileStore.setSelectedId(profileId);
+        applyProfile(profile);
+        JSONObject telemetryPayload = new JSONObject();
+        try {
+            telemetryPayload.put("id", profileId);
+            telemetryPayload.put("name", profile.name.length() > 60
+                    ? profile.name.substring(0, 60) : profile.name);
+            telemetryPayload.put("builtin",
+                    LiveCameraProfileStore.isBuiltinId(profileId));
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("camera_profile_applied", telemetryPayload);
+        toast(requireContext(), getString(R.string.live_camera_profile_applied, profile.name));
     }
 
     /** Name of the selected profile for photo tagging, or null when none applies.

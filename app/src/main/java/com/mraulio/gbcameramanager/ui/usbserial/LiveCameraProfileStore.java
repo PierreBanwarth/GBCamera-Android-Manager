@@ -329,6 +329,18 @@ public final class LiveCameraProfileStore {
         return id;
     }
 
+    /**
+     * Updates an existing custom profile in place (same "custom_&lt;id&gt;" key,
+     * same position in the creation order) — the profile manager's "Edit"
+     * and "Rename" paths. Non-custom or absent ids are ignored.
+     */
+    public void updateCustom(String id, LiveCameraProfile profile) {
+        if (id == null || !id.startsWith(CUSTOM_KEY_PREFIX) || backend.read(id) == null) {
+            return;
+        }
+        backend.write(id, profile.encode());
+    }
+
     /** Removes the custom profile for the id; other ids are ignored. */
     public void deleteCustom(String id) {
         if (id != null && id.startsWith(CUSTOM_KEY_PREFIX)) {

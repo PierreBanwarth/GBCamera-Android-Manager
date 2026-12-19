@@ -1,11 +1,6 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
-import static androidx.test.espresso.Espresso.onView;
-import static androidx.test.espresso.assertion.ViewAssertions.matches;
-import static androidx.test.espresso.matcher.RootMatchers.isDialog;
-import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
-import static androidx.test.espresso.matcher.ViewMatchers.withText;
-
+import static androidx.test.platform.app.InstrumentationRegistry.getInstrumentation;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -15,12 +10,14 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.SystemClock;
 
+import androidx.navigation.NavController;
+import androidx.navigation.Navigation;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.platform.app.InstrumentationRegistry;
 
 import com.mraulio.gbcameramanager.MainActivity;
 import com.mraulio.gbcameramanager.R;
+import com.mraulio.gbcameramanager.ui.profiles.ProfileManagerFragment;
 
 import org.junit.Ignore;
 import org.junit.Test;
@@ -29,10 +26,10 @@ import org.junit.runner.RunWith;
 import java.util.Map;
 
 /**
- * Instrumented flow test for the photo-profile picker and "Save as profile"
- * (wave 2): the picker must list the Neutral built-in, apply it immediately and
- * persist the selection; "Save as profile" must store the current settings as a
- * custom entry.
+ * Instrumented flow test for the magnetic scene selector (wave 3) and the
+ * profile manager page: the selector must apply the Neutral built-in when it
+ * settles on it and persist the selection; the manager page's "New profile
+ * from current settings" must keep the store intact while the name is empty.
  *
  * DELIVERED BUT NOT RUN in this wave: every method is {@link Ignore}d. The
  * orchestrator decides when to run them on an emulator (never on the owner's
@@ -47,7 +44,7 @@ public class LiveCameraProfilesInstrumentedTest {
 
     /** Snapshot + clear the profile store, run the body, restore the snapshot. */
     private static void withClearedProfileStore(Runnable body) {
-        Context context = InstrumentationRegistry.getInstrumentation().getTargetContext();
+        Context context = getInstrumentation().getTargetContext();
         SharedPreferences preferences = context.getSharedPreferences(
                 LiveCameraProfileStore.PREFERENCES_NAME, Context.MODE_PRIVATE);
         Map<String, ?> snapshot = preferences.getAll();
@@ -72,7 +69,7 @@ public class LiveCameraProfilesInstrumentedTest {
         SystemClock.sleep(3_000);
     }
 
-    @Ignore("Wave 2 deliverable, not run: needs an emulator with a camera; "
+    @Ignore("Wave 3 deliverable, not run: needs an emulator with a camera; "
             + "the orchestrator decides when connected tests execute")
     @Test
     public void neutralProfileAppliesAndPersistsSelection() {
@@ -80,22 +77,19 @@ public class LiveCameraProfilesInstrumentedTest {
             try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
                 awaitLiveView(scenario);
                 LiveCameraProfileStore store = LiveCameraProfileStore.create(
-                        InstrumentationRegistry.getInstrumentation().getTargetContext());
-                // First launch: nothing is selected, Neutral is not pre-selected.
+                        getInstrumentation().getTargetContext());
+                // First launch: nothing is selected; the strip centers Neutral
+                // without applying it.
                 assertNull(store.getSelectedId());
 
+                // Recentre the strip on Neutral; the magnetic settle applies
+                // the profile through the live view's existing path.
                 scenario.onActivity(activity -> {
-                    activity.findViewById(R.id.btnLiveCameraProfiles).performClick();
+                    SceneProfileCarouselView carousel =
+                            activity.findViewById(R.id.liveSceneProfileCarousel);
+                    carousel.selectProfile(LiveCameraProfileStore.BUILTIN_NEUTRAL_ID);
                 });
-                SystemClock.sleep(500);
-                // The picker lists the Neutral built-in; tapping it applies the
-                // profile immediately and persists the selection.
-                onView(withText(LiveCameraProfileStore.BUILTIN_NEUTRAL_NAME))
-                        .inRoot(isDialog()).check(matches(isDisplayed()));
-                onView(withText(LiveCameraProfileStore.BUILTIN_NEUTRAL_NAME))
-                        .inRoot(isDialog()).perform(androidx.test.espresso.action.ViewActions.click());
-
-                SystemClock.sleep(1_000);
+                SystemClock.sleep(2_000);
                 assertEquals(LiveCameraProfileStore.BUILTIN_NEUTRAL_ID, store.getSelectedId());
                 LiveCameraProfile selected = store.findSelectedProfile("bw");
                 assertNotNull(selected);
@@ -103,7 +97,7 @@ public class LiveCameraProfilesInstrumentedTest {
                 // Applied sensor defaults: 65.5 ms exposure, calibration gain 4.
                 assertEquals(LiveCameraProfile.defaultProfile("Neutral", "bw").encode(),
                         selected.encode());
-                SharedPreferences live = InstrumentationRegistry.getInstrumentation()
+                SharedPreferences live = getInstrumentation()
                         .getTargetContext().getSharedPreferences("LiveCamera", Context.MODE_PRIVATE);
                 assertEquals(0x10000, live.getInt("exposure", -1));
                 assertEquals(4, live.getInt("gain", -1));
@@ -112,27 +106,39 @@ public class LiveCameraProfilesInstrumentedTest {
         });
     }
 
-    @Ignore("Wave 2 deliverable, not run: needs an emulator with a camera; "
+    @Ignore("Wave 3 deliverable, not run: needs an emulator with a camera; "
             + "the orchestrator decides when connected tests execute")
     @Test
-    public void saveAsProfileStoresCurrentSettingsAsCustom() {
+    public void managerPageKeepsTheStoreIntactOnEmptyName() {
         withClearedProfileStore(() -> {
             try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
                 awaitLiveView(scenario);
                 LiveCameraProfileStore store = LiveCameraProfileStore.create(
-                        InstrumentationRegistry.getInstrumentation().getTargetContext());
+                        getInstrumentation().getTargetContext());
                 assertTrue(store.getCustoms().isEmpty());
 
+                // Open the profile manager page, then the editor with a
+                // snapshot of the current settings.
                 scenario.onActivity(activity -> {
-                    // Open the settings sheet, then "Save as profile".
-                    activity.findViewById(R.id.btnGbxCartLiveSettings).performClick();
-                    SystemClock.sleep(300);
-                    activity.findViewById(R.id.btnLiveCameraSaveProfile).performClick();
+                    NavController navController = Navigation.findNavController(
+                            activity, R.id.nav_host_fragment_content_main);
+                    navController.navigate(R.id.nav_profile_manager);
                 });
                 SystemClock.sleep(1_000);
-
-                // A real run would type a name in the dialog; the flow check
-                // here only verifies the empty-name guard keeps the store intact.
+                scenario.onActivity(activity -> {
+                    ProfileManagerFragment manager = (ProfileManagerFragment)
+                            activity.getSupportFragmentManager().findFragmentById(
+                                    R.id.nav_host_fragment_content_main)
+                                    .getChildFragmentManager().getPrimaryNavigationFragment();
+                    manager.requireView().findViewById(R.id.btnProfileNewFromCurrent)
+                            .performClick();
+                    SystemClock.sleep(300);
+                    // The name is still empty: the editor's validation must
+                    // keep the store intact.
+                    manager.requireView().findViewById(R.id.btnProfileEditorSave)
+                            .performClick();
+                });
+                SystemClock.sleep(1_000);
                 assertTrue(store.getCustoms().isEmpty());
                 assertNull(store.getSelectedId());
             }

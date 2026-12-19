@@ -17,19 +17,14 @@
                 android:orientation="horizontal"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content">
+                <!--"Save as profile" moved to the profile manager page
+                    (creation now happens there, from the current settings).-->
                 <Button
                     android:id="@+id/btnLiveCameraDefaultPreset"
                     android:layout_width="0dp"
                     android:layout_height="wrap_content"
                     android:layout_weight="1"
                     android:text="@string/live_camera_default_preset" />
-                <Button
-                    android:id="@+id/btnLiveCameraSaveProfile"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:layout_marginStart="8dp"
-                    android:text="@string/live_camera_save_profile" />
             </LinearLayout>
             <Button
                 android:id="@+id/btnLiveCameraCopyJournal"

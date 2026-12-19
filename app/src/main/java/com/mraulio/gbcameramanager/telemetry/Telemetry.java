@@ -14,7 +14,7 @@ import java.io.File;
  *
  * Every event is appended to a local JSON-Lines queue (never sent one by
  * one); a WorkManager job flushes batches to the collector
- * ({@code /api/v1/events}, see server/ in this repository). Nothing is
+ * ({@code /api/v1/events}, see the gbcamera-telemetry sibling repository). Nothing is
  * recorded before the user accepts the consent dialog, and the queue is
  * wiped when telemetry is turned off.
  */

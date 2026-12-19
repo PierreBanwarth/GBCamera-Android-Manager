@@ -702,6 +702,18 @@
                 android:layout_weight="1"
                 android:orientation="vertical">
 
+            <!--Magnetic scene-profile selector (owner's UX decision): a fine
+                strip of profile names above the preview, snapped to the
+                center item; the trailing pencil opens the profile manager
+                page. Inside the stage it follows the portrait/landscape
+                reflow without any re-parenting.-->
+            <com.mraulio.gbcameramanager.ui.usbserial.SceneProfileCarouselView
+                android:id="@+id/liveSceneProfileCarousel"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:background="#B3000000"
+                android:contentDescription="@string/live_camera_profiles" />
+
             <FrameLayout
                 android:id="@+id/livePreviewFrame"
                 android:layout_width="match_parent"
@@ -899,7 +911,9 @@
                     <!--Quick-row order follows the measured usage ranking
                         (telemetry, live screen interactions): palette first,
                         auto exposure, lens switch, torch, then the rare
-                        controls; stop stays last, away from the shutter.-->
+                        controls; stop stays last, away from the shutter.
+                        The "Profiles" button moved to the magnetic scene
+                        strip above the preview (scene profile carousel).-->
                     <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnGbxCartLiveAuto"
                         android:layout_width="48dp"
@@ -935,17 +949,6 @@
                         android:contentDescription="@string/live_camera_show_settings"
                         android:padding="12dp"
                         android:src="@drawable/ic_live_settings" />
-                    <androidx.appcompat.widget.AppCompatImageButton
-                        android:id="@+id/btnLiveCameraProfiles"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
-                        android:layout_marginStart="8dp"
-                        android:background="@drawable/live_control_button"
-                        android:stateListAnimator="@animator/live_shutter_press"
-                        android:backgroundTint="@null"
-                        android:contentDescription="@string/live_camera_profiles"
-                        android:padding="12dp"
-                        android:src="@drawable/ic_live_profiles" />
                     <!--Self-timer duration selector: cycles Off -> 3 s -> 10 s,
                         the label is refreshed from the persisted preference-->
                     <androidx.appcompat.widget.AppCompatButton

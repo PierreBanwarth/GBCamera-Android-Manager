@@ -252,7 +252,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         showPendingCrashReport();
 
         //Opt-in usage telemetry: consent dialog on first launch, then the
-        //anonymous events queue (see telemetry/ and server/).
+        //anonymous events queue (see telemetry/ here and the gbcamera-telemetry repo).
         Telemetry.init(getApplicationContext());
         Telemetry.maybeShowConsent(this);
         if (Telemetry.isEnabled(this)) {
