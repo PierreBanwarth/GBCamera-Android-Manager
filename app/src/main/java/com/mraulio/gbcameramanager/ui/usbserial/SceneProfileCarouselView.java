@@ -1,8 +1,6 @@
 package com.mraulio.gbcameramanager.ui.usbserial;
 
 import android.content.Context;
-import android.graphics.Canvas;
-import android.graphics.Paint;
 import android.graphics.drawable.Drawable;
 import android.util.AttributeSet;
 import android.view.Gravity;
@@ -29,7 +27,6 @@ import java.util.List;
  *
  * <ul>
  * <li>the centered item is the selected one (scale + alpha + accent color);
- * <li>a fixed small marker under the strip points at it;
  * <li>nothing happens while the strip moves — the listener fires only when
  *     the scroll has settled on a snap position ("settle"), which debounces
  *     the profile application away from the fling;
@@ -76,7 +73,6 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
     private final Space trailingSpacer = new Space(getContext());
     private final List<TextView> itemViews = new ArrayList<>();
     private final List<SceneItem> items = new ArrayList<>();
-    private final Paint markerPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     // Not final: assigned in initialize(), which every constructor calls.
     private int itemWidth;
     private int itemStep;
@@ -165,7 +161,6 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
         itemStep = itemWidth + dp(ITEM_SPACING_DP);
         selectedAccentColor = getContext().getColor(R.color.selection_teal);
         idleTextColor = 0xFFFFFFFF;
-        markerPaint.setColor(selectedAccentColor);
         setFillViewport(false);
         setClipToPadding(false);
         setHorizontalScrollBarEnabled(false);
@@ -407,18 +402,6 @@ public final class SceneProfileCarouselView extends HorizontalScrollView {
                 break;
         }
         return super.onTouchEvent(event);
-    }
-
-    /** Fixed central marker (a small line) under the active item. */
-    @Override
-    protected void dispatchDraw(Canvas canvas) {
-        super.dispatchDraw(canvas);
-        float markerWidth = dp(22);
-        float markerHeight = dp(3);
-        float left = getWidth() / 2f - markerWidth / 2f;
-        float top = getHeight() - markerHeight - dp(3);
-        canvas.drawRoundRect(left, top, left + markerWidth, top + markerHeight,
-                markerHeight / 2f, markerHeight / 2f, markerPaint);
     }
 
     private int dp(int value) {
