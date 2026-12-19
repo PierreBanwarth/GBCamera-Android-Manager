@@ -64,16 +64,15 @@ public final class Telemetry {
     /**
      * Records an event. Safe to call from any thread and from code without
      * a Context (protocol layer); no-op when telemetry is off or not
-     * initialized. {@code payload} may be null.
+     * initialized. {@code payload} may be null. The queue file is written
+     * on a single background thread (strict recording order), so this
+     * never does disk I/O on the calling thread; only crash events, which
+     * must reach the disk before the process dies, are written synchronously.
      */
     public static void record(String name, JSONObject payload) {
         Context context = appContext;
         if (context == null || !TelemetryPrefs.isEnabled(context)) {
             return;
-        }
-        TelemetryQueue telemetryQueue = queue(context);
-        if (telemetryQueue.size() >= MAX_QUEUED_EVENTS) {
-            telemetryQueue.removeFirst(telemetryQueue.size() - MAX_QUEUED_EVENTS + 1);
         }
         JSONObject event = new JSONObject();
         try {
@@ -83,11 +82,23 @@ public final class Telemetry {
         } catch (org.json.JSONException ignored) {
             return;
         }
-        telemetryQueue.append(event.toString());
-        if (telemetryQueue.size() >= FLUSH_THRESHOLD
-                || "live_camera_failed".equals(name)
-                || "crash".equals(name)) {
-            TelemetryScheduler.requestFlush(context);
+        String line = event.toString();
+        Runnable append = () -> {
+            TelemetryQueue telemetryQueue = queue(context);
+            if (telemetryQueue.size() >= MAX_QUEUED_EVENTS) {
+                telemetryQueue.removeFirst(telemetryQueue.size() - MAX_QUEUED_EVENTS + 1);
+            }
+            telemetryQueue.append(line);
+            if (telemetryQueue.size() >= FLUSH_THRESHOLD
+                    || "live_camera_failed".equals(name)
+                    || "crash".equals(name)) {
+                TelemetryScheduler.requestFlush(context);
+            }
+        };
+        if ("crash".equals(name)) {
+            TelemetryIo.submitAndWait(append);
+        } else {
+            TelemetryIo.post(append);
         }
     }
 
@@ -107,7 +118,10 @@ public final class Telemetry {
      */
     public static void requestFlush(Context context) {
         if (TelemetryPrefs.isEnabled(context)) {
-            TelemetryScheduler.requestFlush(context.getApplicationContext());
+            Context applicationContext = context.getApplicationContext();
+            // Posted on the I/O thread so the flush is requested after any
+            // event already recorded (queued appends run first there).
+            TelemetryIo.post(() -> TelemetryScheduler.requestFlush(applicationContext));
         }
     }
 
@@ -132,7 +146,7 @@ public final class Telemetry {
         return TelemetryPrefs.isEnabled(context) ? TelemetryPrefs.installId(context) : null;
     }
 
-    static TelemetryQueue queue(Context context) {
+    static synchronized TelemetryQueue queue(Context context) {
         if (queue == null) {
             File file = new File(context.getApplicationContext().getFilesDir(),
                     "telemetry_queue.jsonl");
