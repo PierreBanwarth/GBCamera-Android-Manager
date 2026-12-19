@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.9.5.1 - 2026-12-19
+
+### Fixed
+- Live camera (phone camera source): a phone camera that dies mid-session no longer freezes the preview forever on its last frame, with no error and no way out except killing the app. The simulator now detects a stalled camera (no frame delivered for 3 s, or a Camera2 device/session error) and fails the capture loudly: the live loop reports the error, the retry button appears, and the failure reaches the `live_camera_failed` telemetry (field data: an entire afternoon of frozen monochrome sessions on a Fairphone FP4 with zero failure events). Root cause: `SimulatedReader` silently swallowed frame-source errors and kept re-serving the last frame. The stall threshold is conservative — the darkest manual exposure still produces a frame every 250 ms and torch/lens auto-exposure convergence stays under a second.
+
 ## v1.9.5 - 2026-12-19
 
 ### Changed
