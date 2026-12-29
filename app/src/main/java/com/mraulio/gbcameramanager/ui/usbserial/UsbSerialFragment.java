@@ -1726,29 +1726,37 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     };
 
-    /** Zoom target of the wheel's animated ramp; always starts from what is on screen. */
+    /**
+     * Zoom glide driven by the Flow's zoom wheel. The ratio interpolates in
+     * log space over a fixed duration, so every camera update is the same
+     * multiplicative step: the low-frame-rate preview reads as one even
+     * glide instead of the uneven "30% of the remaining distance" jumps.
+     */
+    private static final long GIMBAL_ZOOM_GLIDE_MS = 300L;
     private float gimbalZoomTarget = 1f;
+    private float gimbalZoomStartRatio = 1f;
+    private long gimbalZoomStartMs;
     private boolean gimbalZoomAnimating = false;
     private final Runnable gimbalZoomTick = new Runnable() {
         @Override
         public void run() {
             gimbalZoomAnimating = false;
             if (simulatedPhoneCamera == null || !simulatedPhoneCamera.zoomAvailable()) return;
-            float current = simulatedPhoneCamera.getZoomRatio();
-            float next = current + (gimbalZoomTarget - current) * 0.3f;
-            if (Math.abs(gimbalZoomTarget - next) < 0.02f) {
-                next = gimbalZoomTarget;
+            float progress = Math.min(1f,
+                    (android.os.SystemClock.uptimeMillis() - gimbalZoomStartMs)
+                            / (float) GIMBAL_ZOOM_GLIDE_MS);
+            // Even multiplicative steps: interpolate the log of the ratio.
+            double startLog = Math.log(Math.max(gimbalZoomStartRatio, 1f));
+            double targetLog = Math.log(Math.max(gimbalZoomTarget, 1f));
+            float ratio = (float) Math.exp(startLog + (targetLog - startLog) * progress);
+            if (progress >= 1f) ratio = gimbalZoomTarget;
+            simulatedPhoneCamera.setZoomRatio(ratio);
+            if (liveMeteringCircle != null) liveMeteringCircle.setZoomRatio(ratio);
+            if (progress >= 1f) {
+                livePreferences.values().edit().putFloat("zoom_ratio", ratio).apply();
             } else {
-                // The preview runs at Game Boy frame rates: the interpolated
-                // ramp reads much smoother than one jump per wheel detent.
                 gimbalZoomAnimating = true;
-            }
-            simulatedPhoneCamera.setZoomRatio(next);
-            if (liveMeteringCircle != null) liveMeteringCircle.setZoomRatio(next);
-            if (gimbalZoomAnimating) {
                 mainHandler.postDelayed(this, 50L);
-            } else {
-                livePreferences.values().edit().putFloat("zoom_ratio", next).apply();
             }
         }
     };
@@ -1759,10 +1767,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         // sensor has a fixed lens.
         if (simulatedPhoneCamera == null || !simulatedPhoneCamera.zoomAvailable()) return;
         // A pinch may have changed the zoom since the last wheel event: the
-        // ramp always starts from the ratio currently on screen.
-        if (!gimbalZoomAnimating) gimbalZoomTarget = simulatedPhoneCamera.getZoomRatio();
+        // glide always starts from the ratio currently on screen.
+        if (!gimbalZoomAnimating) {
+            gimbalZoomTarget = simulatedPhoneCamera.getZoomRatio();
+            gimbalZoomStartRatio = simulatedPhoneCamera.getZoomRatio();
+            gimbalZoomStartMs = android.os.SystemClock.uptimeMillis();
+        }
         gimbalZoomTarget = Math.max(1f, Math.min(simulatedPhoneCamera.maxZoomRatio(),
-                gimbalZoomTarget * (zoomIn ? 1.25f : 0.8f)));
+                gimbalZoomTarget * (zoomIn ? 1.15f : 0.87f)));
         mainHandler.removeCallbacks(gimbalZoomTick);
         mainHandler.post(gimbalZoomTick);
     }
