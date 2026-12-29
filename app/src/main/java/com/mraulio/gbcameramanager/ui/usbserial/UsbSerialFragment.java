@@ -1713,6 +1713,44 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         public void onGimbalZoom(boolean zoomIn) {
             applyGimbalZoomStep(zoomIn);
         }
+
+        @Override
+        public void onGimbalTogglePhotoVideo() {
+            if (gbxCartLiveCameraTask == null) return;
+            // Panorama keeps its own flow: the toggle only flips photo <-> video.
+            if (liveCaptureMode == LIVE_CAPTURE_MODE_PHOTO) {
+                setLiveCaptureMode(LIVE_CAPTURE_MODE_VIDEO);
+            } else if (liveCaptureMode == LIVE_CAPTURE_MODE_VIDEO) {
+                setLiveCaptureMode(LIVE_CAPTURE_MODE_PHOTO);
+            }
+        }
+    };
+
+    /** Zoom target of the wheel's animated ramp; always starts from what is on screen. */
+    private float gimbalZoomTarget = 1f;
+    private boolean gimbalZoomAnimating = false;
+    private final Runnable gimbalZoomTick = new Runnable() {
+        @Override
+        public void run() {
+            gimbalZoomAnimating = false;
+            if (simulatedPhoneCamera == null || !simulatedPhoneCamera.zoomAvailable()) return;
+            float current = simulatedPhoneCamera.getZoomRatio();
+            float next = current + (gimbalZoomTarget - current) * 0.3f;
+            if (Math.abs(gimbalZoomTarget - next) < 0.02f) {
+                next = gimbalZoomTarget;
+            } else {
+                // The preview runs at Game Boy frame rates: the interpolated
+                // ramp reads much smoother than one jump per wheel detent.
+                gimbalZoomAnimating = true;
+            }
+            simulatedPhoneCamera.setZoomRatio(next);
+            if (liveMeteringCircle != null) liveMeteringCircle.setZoomRatio(next);
+            if (gimbalZoomAnimating) {
+                mainHandler.postDelayed(this, 50L);
+            } else {
+                livePreferences.values().edit().putFloat("zoom_ratio", next).apply();
+            }
+        }
     };
 
     /** One Insta360 Flow zoom-wheel step on the phone camera (verified 2026-12-29). */
@@ -1720,12 +1758,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         // The zoom only exists on the phone camera; a real Game Boy Camera
         // sensor has a fixed lens.
         if (simulatedPhoneCamera == null || !simulatedPhoneCamera.zoomAvailable()) return;
-        float current = simulatedPhoneCamera.getZoomRatio();
-        float next = zoomIn ? current * 1.25f : current / 1.25f;
-        next = Math.max(1f, Math.min(next, simulatedPhoneCamera.maxZoomRatio()));
-        simulatedPhoneCamera.setZoomRatio(next);
-        if (liveMeteringCircle != null) liveMeteringCircle.setZoomRatio(next);
-        livePreferences.values().edit().putFloat("zoom_ratio", next).apply();
+        // A pinch may have changed the zoom since the last wheel event: the
+        // ramp always starts from the ratio currently on screen.
+        if (!gimbalZoomAnimating) gimbalZoomTarget = simulatedPhoneCamera.getZoomRatio();
+        gimbalZoomTarget = Math.max(1f, Math.min(simulatedPhoneCamera.maxZoomRatio(),
+                gimbalZoomTarget * (zoomIn ? 1.25f : 0.8f)));
+        mainHandler.removeCallbacks(gimbalZoomTick);
+        mainHandler.post(gimbalZoomTick);
     }
 
     @Override
@@ -1820,6 +1859,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     @Override
     public void onDestroyView() {
         extractionGeneration++;
+        mainHandler.removeCallbacks(gimbalZoomTick);
         if (usbReceiverRegistered) {
             try {
                 requireContext().unregisterReceiver(usbPermissionReceiver);

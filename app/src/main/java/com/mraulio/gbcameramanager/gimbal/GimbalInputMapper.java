@@ -38,6 +38,12 @@ public final class GimbalInputMapper {
     private static final long ZOOM_STEP_MIN_INTERVAL_MS = 150;
     /** Verified device name: "Flow 2 3Y89NB"; covers the other Flow models too. */
     private static final String DEVICE_NAME_PREFIX = "Flow";
+    /**
+     * Scan code of the Flow 2 button that Android leaves unmapped
+     * (KEYCODE_UNKNOWN, verified 2026-12-29 on hardware; probably the
+     * Trigger). Mapped to the photo/video capture-mode toggle.
+     */
+    static final int MODE_TOGGLE_SCAN_CODE = 241;
 
     /** Implemented by the live camera fragment (UsbSerialFragment). */
     public interface Delegate {
@@ -46,6 +52,9 @@ public final class GimbalInputMapper {
 
         /** One zoom-wheel step on the phone camera (no-op on a GB Camera sensor). */
         void onGimbalZoom(boolean zoomIn);
+
+        /** Flip the capture mode between photo and video. */
+        void onGimbalTogglePhotoVideo();
     }
 
     private static volatile Delegate delegate;
@@ -76,7 +85,8 @@ public final class GimbalInputMapper {
     public static boolean handleKeyEvent(KeyEvent event) {
         if (event == null) return false;
         int keyCode = event.getKeyCode();
-        if (!isMappedKey(keyCode)) return false;
+        boolean modeToggle = isModeToggleEvent(keyCode, event.getScanCode());
+        if (!isMappedKey(keyCode) && !modeToggle) return false;
         if (!isGimbalDevice(event.getDevice())) return false;
         if (!isEnabled()) return false;
         // The DOWN carries the command; the matching UP is consumed with it
@@ -85,6 +95,14 @@ public final class GimbalInputMapper {
         if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
         Delegate currentDelegate = delegate;
         if (currentDelegate == null) return false;
+        if (modeToggle) {
+            // One command per press, like the shutter.
+            if (event.getRepeatCount() == 0) {
+                currentDelegate.onGimbalTogglePhotoVideo();
+                recordCommand("toggle_photo_video");
+            }
+            return true;
+        }
         if (keyCode == KeyEvent.KEYCODE_VOLUME_DOWN) {
             // A single command per press: repeats (unobserved on hardware,
             // but possible on a long press) do not stack captures.
@@ -109,6 +127,11 @@ public final class GimbalInputMapper {
         return keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
                 || keyCode == KeyEvent.KEYCODE_ZOOM_IN
                 || keyCode == KeyEvent.KEYCODE_ZOOM_OUT;
+    }
+
+    /** The unmapped Flow 2 button, identified by its verified scan code. */
+    static boolean isModeToggleEvent(int keyCode, int scanCode) {
+        return keyCode == KeyEvent.KEYCODE_UNKNOWN && scanCode == MODE_TOGGLE_SCAN_CODE;
     }
 
     static boolean isGimbalDevice(InputDevice device) {

@@ -163,12 +163,17 @@ Insta360 app holds its proprietary connection.
   - `KEYCODE_VOLUME_DOWN` from the gimbal's InputDevice -> the same action
     as the on-screen shutter button (`runLiveCapture()`), so the result
     follows the capture mode: photo, video start/stop, panorama toggle.
-    Video mode therefore has no dedicated gimbal button (§5b) but the
-    shutter covers it once the mode is switched.
-  - `KEYCODE_ZOOM_IN`/`ZOOM_OUT` -> one phone-camera zoom step
-    (`applyGimbalZoomStep()`: x1.25 per step, clamped, persisted in
-    `zoom_ratio` like the pinch gesture), throttled to one step per
+  - `KEYCODE_ZOOM_IN`/`ZOOM_OUT` -> the phone-camera zoom target steps by
+    x1.25 / 0.8 (clamped, persisted in `zoom_ratio` at the end of the ramp)
+    and is then **animated** in the fragment (`gimbalZoomTick`: 30% of the
+    remaining distance every 50 ms) — the preview runs at Game Boy frame
+    rates, so the interpolated ramp reads much smoother than one jump per
+    wheel detent. The mapper still throttles target updates to one per
     150 ms (the wheel emits up to ~20 repeats/s).
+  - `KEYCODE_UNKNOWN` + scan code 241 (the button Android leaves unmapped;
+    probably the Trigger) -> capture-mode toggle between photo and video
+    (`setLiveCaptureMode()`; panorama keeps its own flow). One command per
+    press, `toggle_photo_video` telemetry.
 - Guards: opt-in setting `gimbal_shutter` in the `LiveCamera` preferences
   (Settings > Live camera, default off); events filtered to the gimbal's
   input device (name starting with "Flow" — the phone's own volume rocker
@@ -176,9 +181,10 @@ Insta360 app holds its proprietary connection.
   started and its methods guard on the live session being active.
   The DOWN carries the command, the matching UP is consumed with it so a
   mapped key never changes the media volume.
-- The trigger's `KEYCODE_UNKNOWN` events are ignored for now — identified as
-  scan code 241 (2026-12-29, 1.9.6-beta.2 diagnostic), they could be mapped
-  to a configurable command later; the button identity is still presumed
-  (probably the Trigger) because a labelled single-button pass was not run.
+- The scan-241 button's identity is still presumed (probably the Trigger):
+  a labelled single-button pass was never run. The mapping keys on the scan
+  code itself, so a mis-identification would only change which physical
+  button does the toggle — to confirm, press the Trigger alone in the
+  diagnostic and check the scan code.
 - Telemetry: `gimbal_command` with the command name; Logcat tag `GimbalDiag`.
 - No new permission, no new dependency, no USB/GB-camera pipeline change.

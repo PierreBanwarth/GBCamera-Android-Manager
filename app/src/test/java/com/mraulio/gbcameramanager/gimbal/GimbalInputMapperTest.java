@@ -39,4 +39,13 @@ public class GimbalInputMapperTest {
         assertFalse(GimbalInputMapper.isGimbalDeviceName(null));
         assertFalse(GimbalInputMapper.isGimbalDeviceName(""));
     }
+
+    @Test
+    public void identifiesTheUnmappedButtonByItsVerifiedScanCode() {
+        assertTrue(GimbalInputMapper.isModeToggleEvent(KeyEvent.KEYCODE_UNKNOWN, 241));
+        // Any other unknown-key event stays out until verified on hardware.
+        assertFalse(GimbalInputMapper.isModeToggleEvent(KeyEvent.KEYCODE_UNKNOWN, 240));
+        assertFalse(GimbalInputMapper.isModeToggleEvent(KeyEvent.KEYCODE_UNKNOWN, 0));
+        assertFalse(GimbalInputMapper.isModeToggleEvent(KeyEvent.KEYCODE_VOLUME_DOWN, 241));
+    }
 }
