@@ -64,19 +64,18 @@ Compatibility FAQ" and the Flow 2 user manual / EN-Flow2Series.pdf (read
 
 ## 3. What is still unknown (`hypothesis` / `unknown`)
 
-- The **exact input events** the Flow 2 sends in system-Bluetooth mode
-  (`KEYCODE_VOLUME_UP`? `KEYCODE_CAMERA`? HID consumer usages? joystick
-  axes for the wheel?) — Insta360 does not document them. Must be observed.
-- Which buttons emit events to Android at all (the shutter is the only one
-  documented for the native camera path).
-- Whether events are also delivered while the Insta360 app holds the
-  proprietary connection (probably not: the PyPI `insta360-flow-pro2`
-  reverse-engineering project documents a one-connection-at-a-time custom
-  GATT protocol for app mode).
-- Behaviour on the Fairphone 5 specifically.
+Hardware test performed 2026-12-29 (Fairphone 5, Android 15, Flow 2 unit
+"3Y89NB", paired via system Bluetooth, diagnostic build 1.9.6-beta.1) —
+results in §5b. Remaining unknowns:
 
-**Do not implement any command mapping before these are verified on the
-physical hardware** (owner's rule).
+- Whether the `KEYCODE_UNKNOWN` (code 0) events come from the Trigger (timing
+  suggests it) — needs a diagnostic build that logs the scan code / HID usage.
+- Whether a long Shutter press sends repeats (candidate for a video toggle) —
+  not observed in the two passes.
+- Whether anything at all is delivered while the Insta360 app holds the
+  proprietary connection (not tested).
+
+**Do not implement any command mapping beyond the verified events below.**
 
 ## 4. Diagnostic prototype (`verified` in code, not yet on hardware)
 
@@ -135,16 +134,46 @@ logic only — they say nothing about the real Flow 2.
   HID-interception approach is dead on this device: document the limit and
   stop (no SDK integration — the proprietary protocol would be out of scope).
 
-## 6. Proposed final integration (Phase 4, after the test passes)
+## 5b. Hardware test results (`verified`, 2026-12-29)
 
-- `GimbalInputMapper` (same `gimbal/` package): maps verified keycodes to the
-  existing capture entry points — Shutter -> photo
-  (`captureGbxCartLiveCameraPhoto()` via `runLiveCapture()`), video control
-  per what the hardware test reveals, other buttons configurable.
+Fairphone 5 / Android 15 / Flow 2 "3Y89NB", system Bluetooth pairing, app
+1.9.6-beta.1 (release-signed beta channel), two unguided passes plus one
+partially guided pass. The gimbal appears as an Android input device
+`"Flow 2 3Y89NB"`, source keyboard (0x101).
+
+| Gimbal control | Android event observed | Conclusion |
+|---|---|---|
+| Shutter, short press | `KEYCODE_VOLUME_DOWN` (25), clean DOWN/UP pair | Usable as the photo trigger |
+| Zoom wheel | `KEYCODE_ZOOM_IN` (168) / `KEYCODE_ZOOM_OUT` (169); continuous turns emit auto-repeat (36 repeats measured on one gesture), single detents emit one DOWN/UP | Usable for zoom with repeat throttling |
+| Unknown control (probably Trigger) | `KEYCODE_UNKNOWN` (code 0), DOWN/UP pair | Emitted but unmapped by Android; needs scan-code logging to identify |
+| Trigger double/triple/long, C button, Switch button, Power/M, joystick | Nothing | Handled inside the gimbal; never reach Android |
+| Video control | Nothing observed | **No video start/stop path in system Bluetooth mode** — the main limit |
+
+Notes: events are delivered only to the foreground app (standard input
+pipeline), no Bluetooth permission involved. Behaviour untested while the
+Insta360 app holds its proprietary connection.
+
+## 6. Proposed final integration (Phase 4, verified events only)
+
+- `GimbalInputMapper` (same `gimbal/` package): maps the **verified** events
+  to the existing capture entry points:
+  - `KEYCODE_VOLUME_DOWN` from the gimbal's InputDevice -> photo
+    (`captureGbxCartLiveCameraPhoto()` via the same path as the shutter
+    button).
+  - `KEYCODE_ZOOM_IN`/`ZOOM_OUT` from the gimbal -> phone-camera zoom
+    (`PhoneCameraSimulator.setZoomRatio()`), throttled to one step per
+    ~150 ms of repeated events (the wheel emits up to ~20 repeats/s).
+- **Video start/stop is NOT implementable** in this mode: no gimbal control
+  emits an event for it (§5b). A long-Shutter-press heuristic (repeats of
+  VOLUME_DOWN) was never observed on hardware and stays out until verified.
 - Active **only** on the live camera screen with the live view running, and
-  only for events whose `InputDevice` matches the gimbal (device id/name
-  captured during the diagnostic). Off by default; opt-in in settings,
-  persisted in the existing `SharedPreferences`.
+  only for events whose `InputDevice` name matches the gimbal (e.g. starts
+  with "Flow") — the phone's own volume rocker must keep changing volume.
+  Off by default; opt-in in settings, persisted in the existing
+  `SharedPreferences`.
+- The trigger's `KEYCODE_UNKNOWN` events are ignored until a scan-code
+  identification pass (extend the diagnostic to log
+  `KeyEvent.getScanCode()` and `KeyEvent.keyCodeFromScanCode()`).
 - Telemetry: `Telemetry.record("gimbal_command", ...)` like every other UI
   action.
 - No new permission, no new dependency, no USB/GB-camera pipeline change.
