@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Gimbal input diagnostic (Insta360 Flow 2 compatibility test, owner request): a new "Gimbal input diagnostic" entry in Settings > Diagnostics opens a screen that lists Android input devices and, while its test mode runs, logs every key and generic motion event reaching the app (keycode, action, device, source, candidate/unknown classification) to the screen and Logcat (`GimbalDiag` tag), consuming them so a gimbal button can never trigger navigation or capture during the test. The screen ships in every build (the owner's beta-channel update routine only produces release builds) and is inert until the test mode is explicitly started; when it is off the app behaves exactly as before. Full background, test procedure and mapping plan: `docs/knowledge/GIMBAL_FLOW2.md`. No Bluetooth permission, no dependency, no change to the existing capture paths.
+
 ## v1.9.5.1 - 2026-12-19
 
 ### Fixed

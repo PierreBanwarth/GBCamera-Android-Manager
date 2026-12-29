@@ -31,6 +31,7 @@ import android.hardware.usb.UsbManager;
 import android.net.Uri;
 import com.mraulio.gbcameramanager.utils.AppFileLogger;
 import com.mraulio.gbcameramanager.gbxcart.SensorCalibration;
+import com.mraulio.gbcameramanager.gimbal.GimbalInputDiagnostic;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.CrashReportStore;
 import android.os.Build;
@@ -39,6 +40,8 @@ import android.os.Bundle;
 import android.os.LocaleList;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -713,6 +716,26 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         if (level >= ComponentCallbacks2.TRIM_MEMORY_COMPLETE) {
             Utils.deleteImageCache(this);
         }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        // Gimbal input diagnostic (Insta360 Flow 2 test): consumes key events
+        // while its test mode runs, so a gimbal button can never reach the
+        // normal UI. Inactive the call is a no-op.
+        if (GimbalInputDiagnostic.dispatchKeyEvent(event)) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    @Override
+    public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        // Same diagnostic hook for joystick axes / zoom wheel events.
+        if (GimbalInputDiagnostic.dispatchGenericMotionEvent(event)) {
+            return true;
+        }
+        return super.dispatchGenericMotionEvent(event);
     }
 
     @Override

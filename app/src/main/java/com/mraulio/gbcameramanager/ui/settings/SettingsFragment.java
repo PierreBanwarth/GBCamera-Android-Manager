@@ -43,6 +43,7 @@ import androidx.media3.common.util.UnstableApi;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.backup.AutomaticBackupScheduler;
 import com.mraulio.gbcameramanager.backup.MediaBackup;
+import com.mraulio.gbcameramanager.gimbal.GimbalInputDiagnostic;
 import com.mraulio.gbcameramanager.samba.SambaConfigStore;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.samba.SambaSyncScheduler;
@@ -573,6 +574,11 @@ public class SettingsFragment extends Fragment {
             Telemetry.record("app_logs_shared", new JSONObject());
             shareAppLogs();
         });
+
+        // Insta360 Flow 2 compatibility diagnostic. Inert until the user starts
+        // its test mode. See GimbalInputDiagnostic for what it does.
+        view.findViewById(R.id.btnGimbalInputDiagnostic).setOnClickListener(v ->
+                GimbalInputDiagnostic.show(requireActivity()));
 
         CheckBox telemetryToggle = view.findViewById(R.id.cbTelemetry);
         TextView telemetryStatus = view.findViewById(R.id.tvTelemetryStatus);

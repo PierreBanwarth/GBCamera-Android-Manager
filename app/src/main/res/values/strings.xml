@@ -723,4 +723,14 @@ App will close now.</string>
     <string name="update_later">Later</string>
     <string name="update_open_failed">Could not open the download page.</string>
     <string name="palette_search_hint">Search palettes…</string>
+
+    <!-- Insta360 Flow 2 compatibility diagnostic (settings entry; inert until
+         its test mode is explicitly started). -->
+    <string name="gimbal_diag_button">Gimbal input diagnostic</string>
+    <string name="gimbal_diag_title">Gimbal input diagnostic</string>
+    <string name="gimbal_diag_devices">Detected input devices</string>
+    <string name="gimbal_diag_refresh_devices">Refresh device list</string>
+    <string name="gimbal_diag_start">Start test mode</string>
+    <string name="gimbal_diag_stop">Stop test mode</string>
+    <string name="gimbal_diag_clear">Clear log</string>
 </resources>

@@ -414,6 +414,16 @@
                 android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/btn_share_app_logs" />
 
+            <!-- Insta360 Flow 2 compatibility diagnostic. Inert until its test
+                 mode is explicitly started (see GimbalInputDiagnostic). -->
+            <Button
+                android:id="@+id/btnGimbalInputDiagnostic"
+                style="@style/AppButton.Secondary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:text="@string/gimbal_diag_button" />
+
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
