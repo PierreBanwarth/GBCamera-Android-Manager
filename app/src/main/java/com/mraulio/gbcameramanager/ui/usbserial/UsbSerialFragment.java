@@ -51,6 +51,7 @@ import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory;
 
 import com.mraulio.gbcameramanager.BuildConfig;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticSession;
+import com.mraulio.gbcameramanager.gimbal.GimbalInputMapper;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -1696,10 +1697,42 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
+    /**
+     * Insta360 Flow gimbal commands (opt-in setting, see GimbalInputMapper).
+     * The guards mirror the on-screen shutter: nothing runs without an
+     * active live session.
+     */
+    private final GimbalInputMapper.Delegate gimbalDelegate = new GimbalInputMapper.Delegate() {
+        @Override
+        public void onGimbalShutter() {
+            if (gbxCartLiveCameraTask == null) return;
+            runLiveCapture();
+        }
+
+        @Override
+        public void onGimbalZoom(boolean zoomIn) {
+            applyGimbalZoomStep(zoomIn);
+        }
+    };
+
+    /** One Insta360 Flow zoom-wheel step on the phone camera (verified 2026-12-29). */
+    private void applyGimbalZoomStep(boolean zoomIn) {
+        // The zoom only exists on the phone camera; a real Game Boy Camera
+        // sensor has a fixed lens.
+        if (simulatedPhoneCamera == null || !simulatedPhoneCamera.zoomAvailable()) return;
+        float current = simulatedPhoneCamera.getZoomRatio();
+        float next = zoomIn ? current * 1.25f : current / 1.25f;
+        next = Math.max(1f, Math.min(next, simulatedPhoneCamera.maxZoomRatio()));
+        simulatedPhoneCamera.setZoomRatio(next);
+        if (liveMeteringCircle != null) liveMeteringCircle.setZoomRatio(next);
+        livePreferences.values().edit().putFloat("zoom_ratio", next).apply();
+    }
+
     @Override
     public void onStart() {
         super.onStart();
         if (panoramaController != null) panoramaController.loadRecoverableSession();
+        GimbalInputMapper.setDelegate(requireContext(), gimbalDelegate);
     }
 
     @Override
@@ -1767,6 +1800,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     @Override
     public void onStop() {
         super.onStop();
+        GimbalInputMapper.clearDelegate(gimbalDelegate);
         if (panoramaController != null) panoramaController.pause();
         // The USB receiver stays registered while stopped so ATTACHED/DETACHED
         // are still handled; only the streaming IO manager is stopped here.

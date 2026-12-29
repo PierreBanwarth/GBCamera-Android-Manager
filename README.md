@@ -19,6 +19,7 @@
 ## What you can do
 
 - **Shoot live:** view the sensor, adjust exposure and other image settings, choose a palette or dither pattern, and use an optional framing grid or phone torch.
+- **Shoot hands-free:** pair an Insta360 Flow stabilizer over system Bluetooth and enable it in Settings — its shutter takes photos (or starts and stops video) and its zoom wheel steps the phone-camera zoom.
 - **Record video:** save an MP4 with capture timestamps, optionally with microphone audio. Recordings keep every captured frame with its capture timestamp; the live-view temporal effects stay on the preview and are never baked into the file.
 - **Manage photos:** import cartridge images, edit palettes and frames, create animations and HDR images, share, export and back up your gallery.
 - **Work with hardware:** use GBxCart, [Arduino Printer Emulator](https://github.com/mofosyne/arduino-gameboy-printer-emulator), compatible serial readers and a Game Boy Printer.

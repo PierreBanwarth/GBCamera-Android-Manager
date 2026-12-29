@@ -157,6 +157,7 @@ public final class GimbalInputDiagnostic {
         appendLine(timeStamp() + " KEY " + keyActionName(event.getAction())
                 + " code=" + event.getKeyCode()
                 + " " + KeyEvent.keyCodeToString(event.getKeyCode())
+                + " scan=" + event.getScanCode()
                 + " repeat=" + event.getRepeatCount()
                 + " dev=" + deviceLabel(event.getDevice())
                 + " src=" + sourceName(event.getSource())

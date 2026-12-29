@@ -32,6 +32,7 @@ import android.net.Uri;
 import com.mraulio.gbcameramanager.utils.AppFileLogger;
 import com.mraulio.gbcameramanager.gbxcart.SensorCalibration;
 import com.mraulio.gbcameramanager.gimbal.GimbalInputDiagnostic;
+import com.mraulio.gbcameramanager.gimbal.GimbalInputMapper;
 import com.mraulio.gbcameramanager.utils.AppTask;
 import com.mraulio.gbcameramanager.utils.CrashReportStore;
 import android.os.Build;
@@ -724,6 +725,11 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         // while its test mode runs, so a gimbal button can never reach the
         // normal UI. Inactive the call is a no-op.
         if (GimbalInputDiagnostic.dispatchKeyEvent(event)) {
+            return true;
+        }
+        // Insta360 Flow shutter / zoom-wheel mapping (opt-in, live camera
+        // only — see GimbalInputMapper).
+        if (GimbalInputMapper.handleKeyEvent(event)) {
             return true;
         }
         return super.dispatchKeyEvent(event);

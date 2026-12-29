@@ -153,27 +153,27 @@ Notes: events are delivered only to the foreground app (standard input
 pipeline), no Bluetooth permission involved. Behaviour untested while the
 Insta360 app holds its proprietary connection.
 
-## 6. Proposed final integration (Phase 4, verified events only)
+## 6. Final integration (implemented after the hardware test passed)
 
-- `GimbalInputMapper` (same `gimbal/` package): maps the **verified** events
-  to the existing capture entry points:
-  - `KEYCODE_VOLUME_DOWN` from the gimbal's InputDevice -> photo
-    (`captureGbxCartLiveCameraPhoto()` via the same path as the shutter
-    button).
-  - `KEYCODE_ZOOM_IN`/`ZOOM_OUT` from the gimbal -> phone-camera zoom
-    (`PhoneCameraSimulator.setZoomRatio()`), throttled to one step per
-    ~150 ms of repeated events (the wheel emits up to ~20 repeats/s).
-- **Video start/stop is NOT implementable** in this mode: no gimbal control
-  emits an event for it (§5b). A long-Shutter-press heuristic (repeats of
-  VOLUME_DOWN) was never observed on hardware and stays out until verified.
-- Active **only** on the live camera screen with the live view running, and
-  only for events whose `InputDevice` name matches the gimbal (e.g. starts
-  with "Flow") — the phone's own volume rocker must keep changing volume.
-  Off by default; opt-in in settings, persisted in the existing
-  `SharedPreferences`.
-- The trigger's `KEYCODE_UNKNOWN` events are ignored until a scan-code
-  identification pass (extend the diagnostic to log
-  `KeyEvent.getScanCode()` and `KeyEvent.keyCodeFromScanCode()`).
-- Telemetry: `Telemetry.record("gimbal_command", ...)` like every other UI
-  action.
+- `GimbalInputMapper` (same `gimbal/` package) maps the verified events:
+  - `KEYCODE_VOLUME_DOWN` from the gimbal's InputDevice -> the same action
+    as the on-screen shutter button (`runLiveCapture()`), so the result
+    follows the capture mode: photo, video start/stop, panorama toggle.
+    Video mode therefore has no dedicated gimbal button (§5b) but the
+    shutter covers it once the mode is switched.
+  - `KEYCODE_ZOOM_IN`/`ZOOM_OUT` -> one phone-camera zoom step
+    (`applyGimbalZoomStep()`: x1.25 per step, clamped, persisted in
+    `zoom_ratio` like the pinch gesture), throttled to one step per
+    150 ms (the wheel emits up to ~20 repeats/s).
+- Guards: opt-in setting `gimbal_shutter` in the `LiveCamera` preferences
+  (Settings > Live camera, default off); events filtered to the gimbal's
+  input device (name starting with "Flow" — the phone's own volume rocker
+  is untouched); delegate registered only while the live camera fragment is
+  started and its methods guard on the live session being active.
+  The DOWN carries the command, the matching UP is consumed with it so a
+  mapped key never changes the media volume.
+- The trigger's `KEYCODE_UNKNOWN` events are ignored until identified — the
+  diagnostic now logs the scan code, so the next hardware pass can map it
+  (e.g. to a configurable command).
+- Telemetry: `gimbal_command` with the command name; Logcat tag `GimbalDiag`.
 - No new permission, no new dependency, no USB/GB-camera pipeline change.

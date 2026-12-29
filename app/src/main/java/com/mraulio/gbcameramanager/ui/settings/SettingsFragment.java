@@ -471,6 +471,12 @@ public class SettingsFragment extends Fragment {
         cbLiveArchiveRaw.setChecked(livePrefs.getBoolean("archive_raw", false));
         cbLiveArchiveRaw.setOnCheckedChangeListener((button, checked) ->
                 livePrefs.edit().putBoolean("archive_raw", checked).apply());
+        // Insta360 Flow gimbal shutter / zoom-wheel control (opt-in; read per
+        // event by GimbalInputMapper from this same file).
+        CheckBox cbGimbalShutter = view.findViewById(R.id.cb_gimbal_shutter);
+        cbGimbalShutter.setChecked(livePrefs.getBoolean("gimbal_shutter", false));
+        cbGimbalShutter.setOnCheckedChangeListener((button, checked) ->
+                livePrefs.edit().putBoolean("gimbal_shutter", checked).apply());
 
         cbRotation.setChecked(StaticValues.showRotationButton);
         cbRotation.setOnCheckedChangeListener(new CompoundButton.OnCheckedChangeListener() {

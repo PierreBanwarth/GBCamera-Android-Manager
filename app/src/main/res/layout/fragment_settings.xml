@@ -270,6 +270,13 @@
                 android:layout_marginHorizontal="@dimen/page_padding_horizontal"
                 android:text="@string/live_video_archive_raw" />
 
+            <CheckBox
+                android:id="@+id/cb_gimbal_shutter"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="@dimen/page_padding_horizontal"
+                android:text="@string/gimbal_shutter_setting" />
+
             <!-- ==================== Data and backup ==================== -->
             <TextView
                 style="@style/AppSectionHeader"

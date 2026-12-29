@@ -733,4 +733,5 @@ App will close now.</string>
     <string name="gimbal_diag_start">Start test mode</string>
     <string name="gimbal_diag_stop">Stop test mode</string>
     <string name="gimbal_diag_clear">Clear log</string>
+    <string name="gimbal_shutter_setting">Insta360 Flow shutter and zoom wheel</string>
 </resources>
