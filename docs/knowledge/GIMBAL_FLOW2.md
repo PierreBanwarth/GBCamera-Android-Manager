@@ -143,11 +143,15 @@ partially guided pass. The gimbal appears as an Android input device
 
 | Gimbal control | Android event observed | Conclusion |
 |---|---|---|
-| Shutter, short press | `KEYCODE_VOLUME_DOWN` (25), clean DOWN/UP pair | Usable as the photo trigger |
+| Shutter, short press | `KEYCODE_VOLUME_DOWN` (25), scan 114, clean DOWN/UP pair | Usable as the photo trigger |
 | Zoom wheel | `KEYCODE_ZOOM_IN` (168) / `KEYCODE_ZOOM_OUT` (169); continuous turns emit auto-repeat (36 repeats measured on one gesture), single detents emit one DOWN/UP | Usable for zoom with repeat throttling |
-| Unknown control (probably Trigger) | `KEYCODE_UNKNOWN` (code 0), DOWN/UP pair | Emitted but unmapped by Android; needs scan-code logging to identify |
+| Unknown control (probably Trigger) | `KEYCODE_UNKNOWN` (code 0), **scan 241**, DOWN/UP pair | Emitted but unmapped by Android; identifiable by scan code if a mapping is ever wanted |
 | Trigger double/triple/long, C button, Switch button, Power/M, joystick | Nothing | Handled inside the gimbal; never reach Android |
 | Video control | Nothing observed | **No video start/stop path in system Bluetooth mode** — the main limit |
+
+Second pass on 1.9.6-beta.2 validated the mapper end to end on hardware:
+zoom commands throttled at one step per ~150 ms, one shutter command per
+press, no event from any other device consumed.
 
 Notes: events are delivered only to the foreground app (standard input
 pipeline), no Bluetooth permission involved. Behaviour untested while the
@@ -172,8 +176,9 @@ Insta360 app holds its proprietary connection.
   started and its methods guard on the live session being active.
   The DOWN carries the command, the matching UP is consumed with it so a
   mapped key never changes the media volume.
-- The trigger's `KEYCODE_UNKNOWN` events are ignored until identified — the
-  diagnostic now logs the scan code, so the next hardware pass can map it
-  (e.g. to a configurable command).
+- The trigger's `KEYCODE_UNKNOWN` events are ignored for now — identified as
+  scan code 241 (2026-12-29, 1.9.6-beta.2 diagnostic), they could be mapped
+  to a configurable command later; the button identity is still presumed
+  (probably the Trigger) because a labelled single-button pass was not run.
 - Telemetry: `gimbal_command` with the command name; Logcat tag `GimbalDiag`.
 - No new permission, no new dependency, no USB/GB-camera pipeline change.
