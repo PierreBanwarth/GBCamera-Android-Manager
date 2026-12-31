@@ -1151,6 +1151,23 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                 startGbxCartLiveCamera();
             }
         });
+        view.findViewById(R.id.btnLiveCameraPhoneFallback).setOnClickListener(v -> {
+            // Same path as the source picker's phone-camera choice; the
+            // telemetry payload marks how the switch happened.
+            cartridgeCheckFailures = 0;
+            DiagnosticSession.recordLog("USB",
+                    "Live source selected: phone camera (cartridge-check failure fallback)");
+            JSONObject telemetryPayload = new JSONObject();
+            try {
+                telemetryPayload.put("source", "phone_camera");
+                telemetryPayload.put("is_camera_reader", false);
+                telemetryPayload.put("fallback_from", "cartridge_check_failed");
+            } catch (JSONException ignored) {
+            }
+            Telemetry.record("live_source_selected", telemetryPayload);
+            toast(requireContext(), getString(R.string.live_source_selected_phone_camera));
+            startSimulatedLiveCamera();
+        });
         view.findViewById(R.id.btnGbxCartLiveGallery).setOnClickListener(v -> {
             stopGbxCartLiveCamera(false);
             Bundle arguments = new Bundle();
@@ -2895,6 +2912,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                         ? "phone_camera" : "reader");
                 telemetryPayload.put("mode", liveCaptureMode == LIVE_CAPTURE_MODE_VIDEO ? "video"
                         : liveCaptureMode == LIVE_CAPTURE_MODE_PANORAMA ? "panorama" : "photo");
+                // Active photo profile when one is selected (the photo also
+                // carries it in its Exif metadata): ties the frame analysis
+                // below to the settings that produced it.
+                String profileName = selectedProfileName();
+                if (profileName != null) {
+                    telemetryPayload.put("profile", profileName.length() > 60
+                            ? profileName.substring(0, 60) : profileName);
+                }
                 GBxCartCommands.LiveCameraSettings currentSettings = gbxCartLiveCameraSettings;
                 telemetryPayload.put("exposure_us", currentSettings.exposureMicroseconds);
                 if (simulatedPhoneCamera != null) {
@@ -3258,6 +3283,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         setCaptureRecordEnabled(false);
         tvGbxCartLiveCameraStatus.setText(R.string.live_camera_connecting);
         requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.GONE);
+        View phoneFallbackButton = getView() == null
+                ? null : getView().findViewById(R.id.btnLiveCameraPhoneFallback);
+        if (phoneFallbackButton != null) phoneFallbackButton.setVisibility(View.GONE);
+        cartridgeCheckFailures = 0;
         if (pendingPermissionDevice != null && manager != null
                 && !manager.getDeviceList().containsKey(pendingPermissionDevice.getDeviceName())) {
             pendingPermissionDevice = null;
@@ -3314,6 +3343,10 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         setCaptureRecordEnabled(false);
         tvGbxCartLiveCameraStatus.setText(R.string.live_camera_connecting);
         requireView().findViewById(R.id.btnLiveCameraRetry).setVisibility(View.GONE);
+        View phoneFallbackButton = getView() == null
+                ? null : getView().findViewById(R.id.btnLiveCameraPhoneFallback);
+        if (phoneFallbackButton != null) phoneFallbackButton.setVisibility(View.GONE);
+        cartridgeCheckFailures = 0;
         if (byFallback) {
             DiagnosticSession.recordLog("USB", "No USB reader present: live camera falls back to the phone camera");
             toast(requireContext(), getString(R.string.live_source_fallback_phone_camera));
@@ -3714,13 +3747,39 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         return remembered != null ? remembered : candidates.get(0);
     }
 
+    /**
+     * Consecutive cartridge-check failures (reset by any successful camera
+     * start and by any failure in another stage). After two, the live view
+     * offers the phone camera so the session is not lost: telemetry
+     * 2026-12-29 shows a user retrying nine times with the same
+     * "no cartridge" error and then abandoning the hardware path.
+     */
+    private int cartridgeCheckFailures = 0;
+
     private void showManualCameraRetry(String reason) {
         cameraRetryHandler.removeCallbacks(cameraRetry);
+        boolean cartridgeMissing = "camera_cartridge_check".equals(
+                DiagnosticSession.snapshot().cameraStage);
+        if (cartridgeMissing) {
+            cartridgeCheckFailures++;
+        } else {
+            cartridgeCheckFailures = 0;
+        }
         if (tvGbxCartLiveCameraStatus != null) {
-            tvGbxCartLiveCameraStatus.setText(getString(R.string.live_camera_capture_failed, reason));
+            // The generic capture-failed text keeps the raw error; the
+            // cartridge case gets an actionable, cartridge-specific message
+            // (insertion + contacts) instead of the protocol-level wording.
+            tvGbxCartLiveCameraStatus.setText(cartridgeMissing
+                    ? getString(R.string.live_camera_issue_no_cartridge)
+                    : getString(R.string.live_camera_capture_failed, reason));
         }
         View retryButton = getView() == null ? null : getView().findViewById(R.id.btnLiveCameraRetry);
         if (retryButton != null) retryButton.setVisibility(View.VISIBLE);
+        View fallbackButton = getView() == null
+                ? null : getView().findViewById(R.id.btnLiveCameraPhoneFallback);
+        if (fallbackButton != null) {
+            fallbackButton.setVisibility(cartridgeCheckFailures >= 2 ? View.VISIBLE : View.GONE);
+        }
     }
 
     /**

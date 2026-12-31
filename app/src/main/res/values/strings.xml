@@ -734,4 +734,6 @@ App will close now.</string>
     <string name="gimbal_diag_stop">Stop test mode</string>
     <string name="gimbal_diag_clear">Clear log</string>
     <string name="gimbal_shutter_setting">Insta360 Flow shutter and zoom wheel</string>
+    <string name="live_camera_issue_no_cartridge">No Game Boy Camera cartridge detected. Check that the cartridge is fully inserted and that its contacts are clean, then retry.</string>
+    <string name="live_camera_phone_fallback">Use phone camera instead</string>
 </resources>

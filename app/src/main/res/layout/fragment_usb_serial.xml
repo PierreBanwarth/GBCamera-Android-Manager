@@ -858,6 +858,16 @@
                 android:text="@string/live_camera_retry"
                 android:visibility="gone" />
 
+            <!-- Shown by showManualCameraRetry after repeated cartridge-check
+                 failures, so the session is not lost (telemetry 2026-12-29). -->
+            <Button
+                android:id="@+id/btnLiveCameraPhoneFallback"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:text="@string/live_camera_phone_fallback"
+                android:visibility="gone" />
+
             <Button
                 android:id="@+id/btnLiveCameraCopyDiagnostics"
                 android:layout_width="wrap_content"
