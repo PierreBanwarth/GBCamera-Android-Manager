@@ -415,6 +415,21 @@ public class GalleryUtils {
         return Bitmap.createScaledBitmap(image, image.getWidth() * options.exportSize, image.getHeight() * options.exportSize, false);
     }
 
+    /**
+     * Renders a photo to PNG bytes in memory (no temp file, no metadata
+     * comment) for the community gallery publish flow.
+     */
+    public static byte[] renderPngBytes(GbcImage gbcImage, ExportOptions options) throws IOException {
+        Bitmap scaled = preparePngExportBitmap(gbcImage, false, options);
+        if (scaled == null) {
+            throw new IOException("No pixel data for image " + gbcImage.getHashCode());
+        }
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        scaled.compress(Bitmap.CompressFormat.PNG, 100, out);
+        out.flush();
+        return out.toByteArray();
+    }
+
     private static void writePngExportFile(File file, GbcImage gbcImage, boolean crop, ExportOptions options) throws IOException {
         Bitmap scaled = preparePngExportBitmap(gbcImage, crop, options);
         if (scaled == null) {

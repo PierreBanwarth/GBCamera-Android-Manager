@@ -121,6 +121,14 @@
     <string name="gallery_navigation">Open navigation</string>
     <string name="gallery_tools">Gallery tools</string>
     <string name="gallery_viewer_edit">Edit</string>
+    <string name="gallery_publish_action">Publish</string>
+    <string name="gallery_publish_title">Publish to community gallery</string>
+    <string name="gallery_publish_hint">Title (optional)</string>
+    <string name="gallery_publish_consent">The photo is sent anonymously to the community gallery and displayed on a public web page. No account, no username — only the photo and its optional title.</string>
+    <string name="gallery_publish_button">Publish</string>
+    <string name="gallery_publish_progress">Publishing…</string>
+    <string name="gallery_publish_success">Photo published to the community gallery</string>
+    <string name="gallery_publish_failed">Publishing failed: %1$s</string>
     <string name="gallery_viewer_finish_editing">Back to photo</string>
     <string name="gallery_delete_action">Delete</string>
     <string name="gallery_delete_photo_confirm">Permanently delete this Game Boy photo from the app?</string>

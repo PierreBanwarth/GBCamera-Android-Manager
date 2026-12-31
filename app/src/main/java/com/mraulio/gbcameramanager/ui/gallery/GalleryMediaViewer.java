@@ -29,6 +29,7 @@ import android.widget.VideoView;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
+import android.widget.EditText;
 import android.widget.Spinner;
 
 import androidx.appcompat.app.AlertDialog;
@@ -95,6 +96,7 @@ final class GalleryMediaViewer {
     private final View playButton;
     private final View editButton;
     private final View shareButton;
+    private final View publishButton;
     private final View gridButton;
     private final View cameraButton;
     private final View closeEditorButton;
@@ -156,6 +158,7 @@ final class GalleryMediaViewer {
         playButton = root.findViewById(R.id.btnGalleryPlayVideo);
         editButton = root.findViewById(R.id.btnGalleryViewerEdit);
         shareButton = root.findViewById(R.id.btnGalleryViewerShare);
+        publishButton = root.findViewById(R.id.btnGalleryViewerPublish);
         gridButton = root.findViewById(R.id.btnGalleryViewerGrid);
         cameraButton = root.findViewById(R.id.btnGalleryViewerCamera);
         closeEditorButton = root.findViewById(R.id.btnGalleryViewerCloseEditor);
@@ -196,6 +199,7 @@ final class GalleryMediaViewer {
         closeEditorButton.setOnClickListener(view -> closeEditor());
         editButton.setOnClickListener(view -> openEditor());
         shareButton.setOnClickListener(view -> shareCurrentMedia());
+        publishButton.setOnClickListener(view -> showPublishDialog());
         deleteButton.setOnClickListener(view -> confirmDelete());
         saveCropButton.setOnClickListener(view -> saveCrop());
         extractButton.setOnClickListener(view -> {
@@ -289,6 +293,7 @@ final class GalleryMediaViewer {
         mediaActions.setVisibility(VISIBLE);
         editButton.setVisibility(GONE);
         deleteButton.setVisibility(VISIBLE);
+        publishButton.setVisibility(GONE);
         shareButton.setEnabled(item.image == null);
         progressBar.setVisibility(GONE);
         titleView.setVisibility(GONE);
@@ -471,6 +476,7 @@ final class GalleryMediaViewer {
                 }
                 if (item.image != null) {
                     shareButton.setEnabled(true);
+                    publishButton.setVisibility(VISIBLE);
                 }
             }
 
@@ -971,6 +977,37 @@ final class GalleryMediaViewer {
                     if (item.image != null) listener.onDeletePhoto(item.image, success, failure);
                     else listener.onDeleteMedia(item, success, failure);
                 }).show();
+    }
+
+    private void showPublishDialog() {
+        GalleryTimeline.Item item = currentItem();
+        if (item == null || item.image == null) return;
+        View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_publish_gallery, null);
+        EditText titleInput = dialogView.findViewById(R.id.editPublishTitle);
+        Telemetry.record("gallery_publish_opened", null);
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.gallery_publish_title)
+                .setView(dialogView)
+                .setPositiveButton(R.string.gallery_publish_button, (dialog, which) -> {
+                    Utils.toast(activity, activity.getString(R.string.gallery_publish_progress));
+                    GalleryPublisher.publish(activity, item.image, titleInput.getText().toString(),
+                            new GalleryPublisher.Listener() {
+                                @Override
+                                public void onPublished(String photoId) {
+                                    if (root.getVisibility() != VISIBLE) return;
+                                    Utils.toast(activity, activity.getString(R.string.gallery_publish_success));
+                                }
+
+                                @Override
+                                public void onFailure(String message) {
+                                    if (root.getVisibility() != VISIBLE) return;
+                                    Utils.toast(activity, activity.getString(R.string.gallery_publish_failed,
+                                            message == null ? "" : message));
+                                }
+                            });
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
     }
 
     private void shareCurrentMedia() {
