@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.9.6.1 - 2026-12-31
 
 ### Added
 - Community gallery publish (owner request, anonymous by design): a new Publish action in the gallery photo viewer sends the photo to the community gallery on the collector (`POST /api/gallery/photos`), where it appears on a public web page (static GitHub Pages gallery, mosaic and feed views). The dialog takes an optional title (60-char cap, sanitized client and server side) and shows an explicit consent text: anonymous, no account, no username — only the photo, its optional title, and a salted hash of the install id for rate limiting. The photo is rendered through the standard PNG export pipeline at 4x with no metadata comment. Publishing uses the same ingest token and host as telemetry (no new permission, no new dependency); telemetry gains `gallery_publish_opened` and `gallery_photo_published` (success flag, byte count, has-title — never the title text). Publication is immediate; the owner deletes anything inappropriate from the collector's admin gallery page.
