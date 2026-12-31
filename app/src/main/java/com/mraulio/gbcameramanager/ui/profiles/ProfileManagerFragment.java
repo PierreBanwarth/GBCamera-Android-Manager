@@ -41,7 +41,9 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Profile manager page (owner's UX decision): the detail and the editing of
@@ -679,7 +681,11 @@ public class ProfileManagerFragment extends Fragment {
                 source.autoEnabled, source.snap);
     }
 
-    /** camera_profile_created / updated / deleted, payload id/name/builtin. */
+    /** camera_profile_created / updated / deleted, payload id/name/builtin;
+     * created and updated also carry the profile's sensor settings
+     * (numeric indices and flags only, never content) so field usage can be
+     * studied — contract: gbcamera-telemetry/docs/TELEMETRY_COLLECTOR.md
+     * § "Profile settings payload". */
     private void recordProfileEvent(String event, @Nullable String id, LiveCameraProfile profile) {
         JSONObject telemetryPayload = new JSONObject();
         try {
@@ -687,9 +693,41 @@ public class ProfileManagerFragment extends Fragment {
             telemetryPayload.put("name", profile.name.length() > 60
                     ? profile.name.substring(0, 60) : profile.name);
             telemetryPayload.put("builtin", false);
+            if (!"camera_profile_deleted".equals(event)) {
+                for (Map.Entry<String, Object> field : profileSettingsFields(profile).entrySet()) {
+                    Object value = field.getValue();
+                    if (value instanceof Boolean) telemetryPayload.put(field.getKey(), (Boolean) value);
+                    else telemetryPayload.put(field.getKey(), (int) value);
+                }
+            }
         } catch (JSONException ignored) {
         }
         Telemetry.record(event, telemetryPayload);
+    }
+
+    /** The profile's sensor settings as telemetry payload fields. Pure and
+     * JVM-testable (org.json is stubbed in local unit tests, so the payload
+     * is assembled from this map at the record site). */
+    static Map<String, Object> profileSettingsFields(LiveCameraProfile profile) {
+        Map<String, Object> fields = new LinkedHashMap<>();
+        fields.put("exposure_us", profile.exposureMicroseconds);
+        fields.put("gain_index", profile.gainIndex);
+        fields.put("voltage_out_mv", profile.voltageOutMillivolts);
+        fields.put("edge_op", profile.edgeOperation);
+        fields.put("edge_exclusive", profile.edgeExclusive);
+        fields.put("edge_ratio", profile.edgeRatioIndex);
+        fields.put("voltage_ref", profile.voltageReferenceIndex);
+        fields.put("zero_point", profile.zeroPointIndex);
+        fields.put("invert_output", profile.invertOutput);
+        fields.put("contrast", profile.contrastLevel);
+        fields.put("dither", profile.ditherPattern);
+        fields.put("dither_highlight", profile.ditherHighLight);
+        fields.put("palette_id", profile.paletteId);
+        fields.put("effect_mode", profile.effectModeOrdinal);
+        fields.put("effect_strength", profile.effectStrength);
+        fields.put("auto", profile.autoEnabled);
+        fields.put("snap", profile.snap);
+        return fields;
     }
 
     private void toast(String message) {

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Added
+- Photo profile settings in telemetry: `camera_profile_created` and `camera_profile_updated` now carry the profile's full sensor settings (exposure µs, gain index, output voltage mV, edge operation/exclusive/ratio, voltage reference, zero point, output inversion, contrast, dither pattern and high-light, palette id, temporal effect mode and strength, auto and snap flags) alongside id/name/builtin — numeric indexes and flags only, consistent with the privacy contract (documented in the collector's TELEMETRY_COLLECTOR.md § "Profile settings payload"). `camera_profile_applied` stays usage-only (it fires hundreds of times per install) and `camera_profile_deleted` sends no settings. Motivation: a field power user iterated 41 profile updates through weather-named profiles and the settings themselves were invisible to telemetry.
+
 ### Fixed
 - Custom photo profiles now survive a settings backup/restore: the "LiveCameraProfiles" preferences file (the user's custom scene profiles, GBCP1 lines — a field power user iterated 41 profile updates) was missing from the backup's file list, so a restore or a phone migration silently dropped every custom profile. The restore also tolerates the group's absence in backups made by older versions instead of failing.
 
