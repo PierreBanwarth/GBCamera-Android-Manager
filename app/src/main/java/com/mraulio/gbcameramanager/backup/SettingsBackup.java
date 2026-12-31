@@ -15,8 +15,11 @@ import java.util.Map;
 import java.util.Set;
 
 public final class SettingsBackup {
-    private static final String[] FILES = {"Preferences", "LiveCamera", "capture_sessions",
-            "samba_sync", "automatic_database_backup"};
+    // "LiveCameraProfiles" holds the custom photo profiles (GBCP1 lines);
+    // it joined the backup late (2026-12-31), so restore tolerates its
+    // absence in backups made by older versions.
+    private static final String[] FILES = {"Preferences", "LiveCamera", "LiveCameraProfiles",
+            "capture_sessions", "samba_sync", "automatic_database_backup"};
 
     public static String export(Context context) throws IOException {
         JsonObject files = new JsonObject();
@@ -65,7 +68,11 @@ public final class SettingsBackup {
         try {
             JsonObject files = JsonParser.parseString(json).getAsJsonObject();
             for (String name : FILES) {
-                if (!files.has(name)) throw new IOException("Missing settings group: " + name);
+                if (!files.has(name)) {
+                    // Backups made before the profiles group existed.
+                    if ("LiveCameraProfiles".equals(name)) continue;
+                    throw new IOException("Missing settings group: " + name);
+                }
                 JsonObject values = files.getAsJsonObject(name);
                 SharedPreferences preferences = context.getSharedPreferences(name, Context.MODE_PRIVATE);
                 String password = preferences.getString("password_encrypted", null);

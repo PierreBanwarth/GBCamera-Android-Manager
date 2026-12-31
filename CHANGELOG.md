@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- Custom photo profiles now survive a settings backup/restore: the "LiveCameraProfiles" preferences file (the user's custom scene profiles, GBCP1 lines — a field power user iterated 41 profile updates) was missing from the backup's file list, so a restore or a phone migration silently dropped every custom profile. The restore also tolerates the group's absence in backups made by older versions instead of failing.
+
 ## v1.9.6.1 - 2026-12-31
 
 ### Added
