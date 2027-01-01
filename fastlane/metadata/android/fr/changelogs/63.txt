@@ -1,0 +1,1 @@
+Polissage de l'écran Communauté : le sélecteur de tri reprend le style du mode caméra, les badges de likes s'accordent au thème et le dialogue de détail suit le langage visuel à cartes arrondies de l'app.

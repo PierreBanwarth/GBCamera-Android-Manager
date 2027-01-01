@@ -1,0 +1,1 @@
+Community screen polish: the sort selector now uses the app's live-view style, likes badges match the theme, and the photo detail dialog follows the app's rounded-card design language.
