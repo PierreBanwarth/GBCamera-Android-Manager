@@ -1,0 +1,1 @@
+Écran Communauté : les photos s'affichent désormais en fil pleine largeur (une photo par carte avec titre, auteur et likes dessous), corrigeant le problème d'affichage de la grille ; barre de tri plus fine et compteur de likes correct en français.

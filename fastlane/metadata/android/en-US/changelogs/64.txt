@@ -1,0 +1,1 @@
+Community screen: photos now display as a full-width feed (one photo per card with its title, author and likes below), fixing the grid display issue; sort bar is slimmer and French like counts are correct.
