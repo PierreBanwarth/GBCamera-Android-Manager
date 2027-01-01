@@ -16,6 +16,17 @@
         android:maxLength="60"
         android:maxLines="1" />
 
+    <EditText
+        android:id="@+id/editPublishPseudo"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:hint="@string/gallery_publish_pseudo_hint"
+        android:importantForAutofill="no"
+        android:inputType="textPersonName"
+        android:maxLength="24"
+        android:maxLines="1" />
+
     <TextView
         android:id="@+id/textPublishConsent"
         android:layout_width="match_parent"

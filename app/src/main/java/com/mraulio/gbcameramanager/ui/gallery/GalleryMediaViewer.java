@@ -984,18 +984,23 @@ final class GalleryMediaViewer {
         if (item == null || item.image == null) return;
         View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_publish_gallery, null);
         EditText titleInput = dialogView.findViewById(R.id.editPublishTitle);
+        EditText pseudoInput = dialogView.findViewById(R.id.editPublishPseudo);
+        pseudoInput.setText(PublishedPhotosStore.loadDisplayName(activity));
         Telemetry.record("gallery_publish_opened", null);
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.gallery_publish_title)
                 .setView(dialogView)
                 .setPositiveButton(R.string.gallery_publish_button, (dialog, which) -> {
+                    String pseudo = GalleryPublisher.normalizeDisplayName(pseudoInput.getText().toString());
+                    // Persist the voluntary pseudo only when the user actually publishes.
+                    PublishedPhotosStore.saveDisplayName(activity, pseudo);
                     Utils.toast(activity, activity.getString(R.string.gallery_publish_progress));
-                    GalleryPublisher.publish(activity, item.image, titleInput.getText().toString(),
+                    GalleryPublisher.publish(activity, item.image, titleInput.getText().toString(), pseudo,
                             new GalleryPublisher.Listener() {
                                 @Override
-                                public void onPublished(String photoId) {
+                                public void onPublished(String photoId, String deleteToken) {
                                     if (root.getVisibility() != VISIBLE) return;
-                                    Utils.toast(activity, activity.getString(R.string.gallery_publish_success));
+                                    showPublishedDialog(photoId);
                                 }
 
                                 @Override
@@ -1007,6 +1012,41 @@ final class GalleryMediaViewer {
                             });
                 })
                 .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    /**
+     * Success dialog after a publish: view the photo online, share its
+     * public link, or dismiss. The delete token is already stored by
+     * GalleryPublisher (PublishedPhotosStore) and is never shown.
+     */
+    private void showPublishedDialog(String photoId) {
+        String url = GalleryPublisher.photoPageUrl(photoId);
+        new AlertDialog.Builder(activity)
+                .setTitle(R.string.gallery_publish_success)
+                .setPositiveButton(R.string.gallery_publish_view_online, (dialog, which) -> {
+                    try {
+                        activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (ActivityNotFoundException | SecurityException error) {
+                        Log.e("GalleryMediaViewer", "Could not open published photo page", error);
+                        Utils.toast(activity, activity.getString(R.string.gallery_publish_open_error,
+                                error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
+                    }
+                })
+                .setNegativeButton(R.string.gallery_publish_share_link, (dialog, which) -> {
+                    Intent intent = new Intent(Intent.ACTION_SEND);
+                    intent.setType("text/plain");
+                    intent.putExtra(Intent.EXTRA_TEXT, activity.getString(R.string.gallery_publish_share_text)
+                            + " " + url);
+                    try {
+                        activity.startActivity(Intent.createChooser(intent, activity.getString(R.string.share)));
+                    } catch (ActivityNotFoundException | SecurityException error) {
+                        Log.e("GalleryMediaViewer", "Could not share published photo link", error);
+                        Utils.toast(activity, activity.getString(R.string.gallery_publish_open_error,
+                                error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
+                    }
+                })
+                .setNeutralButton(R.string.gallery_publish_dismiss, null)
                 .show();
     }
 

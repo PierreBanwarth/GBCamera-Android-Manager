@@ -124,11 +124,17 @@
     <string name="gallery_publish_action">Publish</string>
     <string name="gallery_publish_title">Publish to community gallery</string>
     <string name="gallery_publish_hint">Title (optional)</string>
-    <string name="gallery_publish_consent">The photo is sent anonymously to the community gallery and displayed on a public web page. No account, no username — only the photo and its optional title.</string>
+    <string name="gallery_publish_pseudo_hint">Pseudo (optional)</string>
+    <string name="gallery_publish_consent">The photo is sent to the community gallery and displayed on a public web page. No account — only the photo, its optional title, and your optional pseudo.</string>
     <string name="gallery_publish_button">Publish</string>
     <string name="gallery_publish_progress">Publishing…</string>
     <string name="gallery_publish_success">Photo published to the community gallery</string>
     <string name="gallery_publish_failed">Publishing failed: %1$s</string>
+    <string name="gallery_publish_view_online">View online</string>
+    <string name="gallery_publish_share_link">Share link</string>
+    <string name="gallery_publish_share_text">My Game Boy Camera photo:</string>
+    <string name="gallery_publish_open_error">Could not open the link: %1$s</string>
+    <string name="gallery_publish_dismiss">Close</string>
     <string name="gallery_viewer_finish_editing">Back to photo</string>
     <string name="gallery_delete_action">Delete</string>
     <string name="gallery_delete_photo_confirm">Permanently delete this Game Boy photo from the app?</string>
@@ -744,4 +750,37 @@ App will close now.</string>
     <string name="gimbal_shutter_setting">Insta360 Flow shutter and zoom wheel</string>
     <string name="live_camera_issue_no_cartridge">No Game Boy Camera cartridge detected. Check that the cartridge is fully inserted and that its contacts are clean, then retry.</string>
     <string name="live_camera_phone_fallback">Use phone camera instead</string>
+
+    <!-- Community gallery browser (Gallery tab + My photos tab) -->
+    <string name="menu_community">Community</string>
+    <string name="community_tab_gallery">Gallery</string>
+    <string name="community_tab_my_photos">My photos</string>
+    <string name="community_sort_recent">Recent</string>
+    <string name="community_sort_likes">Top likes</string>
+    <string name="community_sort_featured">Featured</string>
+    <string name="community_load_more">Load more</string>
+    <string name="community_loading">Loading…</string>
+    <string name="community_retry">Retry</string>
+    <string name="community_error">Could not load the community gallery: %1$s</string>
+    <string name="community_empty">No photos in the community gallery yet. Be the first to publish one!</string>
+    <string name="community_my_photos_empty">You have not published any photo yet.</string>
+    <string name="community_my_photos_error">Could not load your published photos: %1$s</string>
+    <string name="community_my_photos_offline">Showing your locally saved publications (likes unknown).</string>
+    <string name="community_hidden_badge">Hidden</string>
+    <string name="community_likes_count">%1$d likes</string>
+    <string name="community_likes_unknown">Likes unknown</string>
+    <string name="community_featured">Featured</string>
+    <string name="community_untitled">Untitled</string>
+    <string name="community_by_pseudo">by @%1$s</string>
+    <string name="community_palette_label">Palette: %1$s</string>
+    <string name="community_theme_label">Theme: %1$s</string>
+    <string name="community_photo_details">Photo details</string>
+    <string name="community_like">Like</string>
+    <string name="community_liked">Liked</string>
+    <string name="community_like_failed">Could not like the photo</string>
+    <string name="community_delete_confirm_title">Delete from the community gallery?</string>
+    <string name="community_delete_confirm_message">The photo will be removed from the public gallery for everyone.</string>
+    <string name="community_delete_success">Photo deleted</string>
+    <string name="community_delete_gone">The photo was already gone from the server</string>
+    <string name="community_delete_failed">Could not delete the photo: %1$s</string>
 </resources>

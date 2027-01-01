@@ -62,7 +62,8 @@ public class StaticValues {
         IMPORT,
         USB_SERIAL,
         SAVE_MANAGER,
-        SETTINGS
+        SETTINGS,
+        COMMUNITY
     }
 
     public enum SORT_MODE {

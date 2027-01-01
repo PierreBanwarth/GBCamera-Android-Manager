@@ -620,8 +620,8 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
      * "probe" runs a raw CH340 baud/command sweep logged to logcat (tag GBFlashFwUpdate),
      * "calib" opens the camera view and toggles the phone/GB sensor calibration capture
      * (SensorCalibration, session under files/calibration/). Plain destinations also work
-     * (gallery, extra, gbstorage, palettes, frames, import, savemanager, settings) for
-     * adb-driven screenshots and UI tests.
+     * (gallery, community, extra, gbstorage, palettes, frames, import, savemanager, settings)
+     * for adb-driven screenshots and UI tests.
      */
     private void handleDebugAction(NavController navController, String action) {
         Bundle args = new Bundle();
@@ -669,6 +669,9 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
                 break;
             case "gallery":
                 navController.navigate(R.id.nav_gallery);
+                break;
+            case "community":
+                navController.navigate(R.id.nav_community);
                 break;
             case "extra":
                 navController.navigate(R.id.nav_extra_gallery);
@@ -833,6 +836,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
             case USB_SERIAL:
             case IMPORT:
             case FRAMES:
+            case COMMUNITY:
                 menu.clear(); // Cleans the current menu
                 if (StaticValues.fab != null) {
                     StaticValues.fab.hide();

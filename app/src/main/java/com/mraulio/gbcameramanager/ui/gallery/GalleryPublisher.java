@@ -21,13 +21,19 @@ import java.net.URL;
 import java.net.URLEncoder;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Publishes a gallery photo to the community gallery on the collector
  * ({@code POST /api/gallery/photos}, see the gbcamera-telemetry sibling
  * repository). Anonymous by contract: the server stores only the image,
- * the optional title, and a salted hash of the install id for rate
- * limiting — never an account or a username.
+ * the optional title, the optional voluntary pseudo, the palette credit,
+ * and a salted hash of the install id for rate limiting — never an
+ * account or a username. The server returns the photo id and a
+ * delete token (shown once) that lets this install delete its photo
+ * later; the token is only persisted via
+ * {@link PublishedPhotosStore#add}, never logged.
  */
 public final class GalleryPublisher {
 
@@ -35,12 +41,25 @@ public final class GalleryPublisher {
     public static final int PUBLISH_EXPORT_SIZE = 4;
 
     private static final int MAX_TITLE_CHARS = 60;
+    private static final int MAX_DISPLAY_NAME_CHARS = 24;
+    private static final int MAX_PALETTE_CHARS = 32;
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final int MAX_ERROR_BYTES = 1024;
 
-    // Lazily created so the pure helpers (buildPublishUrl, normalizeTitle)
-    // stay callable from JVM unit tests, where Looper does not exist.
+    /**
+     * Flat machine-generated collector responses, extracted with regexes so
+     * the parsing stays JVM-testable (org.json is not mocked in local unit
+     * tests). Same pattern as {@link #readErrorDetail}.
+     */
+    private static final Pattern JSON_STRING_FIELD = Pattern
+            .compile("\"([A-Za-z_]+)\"\\s*:\\s*\"([^\"]*)\"");
+    private static final Pattern JSON_DETAIL_FIELD = Pattern
+            .compile("\"detail\"\\s*:\\s*\"([^\"]*)\"");
+
+    // Lazily created so the pure helpers (buildPublishUrl, normalizeTitle,
+    // parsePublishResponse) stay callable from JVM unit tests, where Looper
+    // does not exist.
     private static ExecutorService executor;
     private static Handler main;
 
@@ -64,19 +83,32 @@ public final class GalleryPublisher {
     }
 
     public interface Listener {
-        void onPublished(String photoId);
+        void onPublished(String photoId, String deleteToken);
 
         void onFailure(String message);
+    }
+
+    /** Photo id and one-time delete token parsed from the collector's 201 response. */
+    public static final class PublishResult {
+        public final String photoId;
+        public final String deleteToken;
+
+        PublishResult(String photoId, String deleteToken) {
+            this.photoId = photoId;
+            this.deleteToken = deleteToken;
+        }
     }
 
     private GalleryPublisher() {
     }
 
     /**
-     * Builds the publish endpoint URL with the title and install id as
-     * query parameters. Pure and JVM-testable.
+     * Builds the publish endpoint URL with the title, install id, optional
+     * display name and optional palette credit as query parameters. Pure and
+     * JVM-testable.
      */
-    public static String buildPublishUrl(String baseUrl, String title, String installId) {
+    public static String buildPublishUrl(String baseUrl, String title, String installId,
+                                          String displayName, String palette) {
         StringBuilder url = new StringBuilder(baseUrl);
         if (url.length() > 0 && url.charAt(url.length() - 1) == '/') {
             url.deleteCharAt(url.length() - 1);
@@ -86,7 +118,18 @@ public final class GalleryPublisher {
         if (!install.isEmpty()) {
             url.append("&install_id=").append(encodeQueryValue(install));
         }
+        if (displayName != null && !displayName.isEmpty()) {
+            url.append("&display_name=").append(encodeQueryValue(displayName));
+        }
+        if (palette != null && !palette.isEmpty()) {
+            url.append("&palette=").append(encodeQueryValue(palette));
+        }
         return url.toString();
+    }
+
+    /** Public share page for one photo (OG preview + redirect to the gallery site). */
+    public static String photoPageUrl(String photoId) {
+        return DiagnosticReportUpload.SERVER_BASE_URL + "/gallery/photo/" + photoId;
     }
 
     /**
@@ -94,9 +137,30 @@ public final class GalleryPublisher {
      * characters dropped, capped at {@link #MAX_TITLE_CHARS}.
      */
     public static String normalizeTitle(String raw) {
+        return stripControlChars(raw, MAX_TITLE_CHARS);
+    }
+
+    /**
+     * Client-side mirror of the server's display_name rule: trimmed,
+     * control characters dropped, capped at {@link #MAX_DISPLAY_NAME_CHARS}.
+     * Empty means anonymous.
+     */
+    public static String normalizeDisplayName(String raw) {
+        return stripControlChars(raw, MAX_DISPLAY_NAME_CHARS);
+    }
+
+    /**
+     * Client-side mirror of the server's palette rule: trimmed, control
+     * characters dropped, capped at {@link #MAX_PALETTE_CHARS}.
+     */
+    public static String normalizePalette(String raw) {
+        return stripControlChars(raw, MAX_PALETTE_CHARS);
+    }
+
+    private static String stripControlChars(String raw, int maxChars) {
         if (raw == null) return "";
         StringBuilder cleaned = new StringBuilder();
-        for (int i = 0; i < raw.length() && cleaned.length() < MAX_TITLE_CHARS; i++) {
+        for (int i = 0; i < raw.length() && cleaned.length() < maxChars; i++) {
             char c = raw.charAt(i);
             if (c < 0x20 || c == 0x7f) continue;
             cleaned.append(c);
@@ -112,28 +176,36 @@ public final class GalleryPublisher {
         }
     }
 
-    public static void publish(Context context, GbcImage image, String rawTitle, Listener listener) {
+    public static void publish(Context context, GbcImage image, String rawTitle,
+                               String rawDisplayName, Listener listener) {
         String title = normalizeTitle(rawTitle);
+        String displayName = normalizeDisplayName(rawDisplayName);
+        String palette = normalizePalette(image == null ? null : image.getPaletteId());
         String installId = Telemetry.installIdOrNull(context);
         postBackground(() -> {
             try {
                 byte[] png = GalleryUtils.renderPngBytes(image,
                         new GalleryUtils.ExportOptions(true, PUBLISH_EXPORT_SIZE, false, false));
-                String photoId = doPublish(png, title, installId);
-                recordResult(true, png.length, title.length() > 0, null);
-                postMain(() -> listener.onPublished(photoId));
+                PublishResult result = doPublish(png, title, installId, displayName, palette);
+                PublishedPhotosStore.add(context, new PublishedPhotosStore.Entry(
+                        result.photoId, title, displayName, result.deleteToken,
+                        System.currentTimeMillis()));
+                recordResult(true, png.length, title.length() > 0, displayName.length() > 0, null);
+                postMain(() -> listener.onPublished(result.photoId, result.deleteToken));
             } catch (IOException | RuntimeException e) {
                 String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
-                recordResult(false, 0, title.length() > 0, message);
+                recordResult(false, 0, title.length() > 0, displayName.length() > 0, message);
                 postMain(() -> listener.onFailure(message));
             }
         });
     }
 
-    private static String doPublish(byte[] png, String title, String installId) throws IOException {
+    private static PublishResult doPublish(byte[] png, String title, String installId,
+                                           String displayName, String palette) throws IOException {
         HttpURLConnection connection = null;
         try {
-            URL url = new URL(buildPublishUrl(DiagnosticReportUpload.SERVER_BASE_URL, title, installId));
+            URL url = new URL(buildPublishUrl(DiagnosticReportUpload.SERVER_BASE_URL,
+                    title, installId, displayName, palette));
             connection = (HttpURLConnection) url.openConnection();
             connection.setRequestMethod("POST");
             connection.setDoOutput(true);
@@ -150,7 +222,7 @@ public final class GalleryPublisher {
                 throw new IOException("HTTP " + code + (code == 429 || code == 413 || code == 400
                         ? " — " + readErrorDetail(connection) : ""));
             }
-            return parsePhotoId(readInputStream(connection));
+            return parsePublishResponse(readInputStream(connection));
         } finally {
             if (connection != null) {
                 connection.disconnect();
@@ -158,13 +230,41 @@ public final class GalleryPublisher {
         }
     }
 
-    private static void recordResult(boolean success, int bytes, boolean hasTitle, String message) {
+    /**
+     * Extracts the photo id and the one-time delete token from the
+     * collector's publish response. Pure and JVM-testable; a missing
+     * delete token (older collector) is tolerated, a missing id is not.
+     */
+    public static PublishResult parsePublishResponse(String responseBody) throws IOException {
+        if (responseBody == null) {
+            throw new IOException("Invalid collector response");
+        }
+        String id = null;
+        String deleteToken = null;
+        Matcher matcher = JSON_STRING_FIELD.matcher(responseBody);
+        while (matcher.find()) {
+            String field = matcher.group(1);
+            if ("id".equals(field)) {
+                id = matcher.group(2);
+            } else if ("delete_token".equals(field)) {
+                deleteToken = matcher.group(2);
+            }
+        }
+        if (id == null || id.isEmpty()) {
+            throw new IOException("Collector response has no photo id");
+        }
+        return new PublishResult(id, deleteToken == null || deleteToken.isEmpty() ? null : deleteToken);
+    }
+
+    private static void recordResult(boolean success, int bytes, boolean hasTitle,
+                                     boolean hasDisplayName, String message) {
         JSONObject payload = new JSONObject();
         try {
             payload.put("success", success);
             if (success) {
                 payload.put("bytes", bytes);
                 payload.put("has_title", hasTitle);
+                payload.put("has_display_name", hasDisplayName);
                 payload.put("export_size", PUBLISH_EXPORT_SIZE);
             } else if (message != null) {
                 payload.put("reason", message.length() > 120 ? message.substring(0, 120) : message);
@@ -195,24 +295,10 @@ public final class GalleryPublisher {
             if (read <= 0) return "";
             buffer.write(chunk, 0, read);
             String body = buffer.toString("UTF-8").trim();
-            java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("\"detail\"\\s*:\\s*\"([^\"]*)\"").matcher(body);
+            Matcher matcher = JSON_DETAIL_FIELD.matcher(body);
             return matcher.find() ? matcher.group(1) : body;
         } catch (IOException ignored) {
             return "";
-        }
-    }
-
-    private static String parsePhotoId(String responseBody) throws IOException {
-        try {
-            JSONObject json = new JSONObject(responseBody);
-            String id = json.optString("id", "");
-            if (id.isEmpty()) {
-                throw new IOException("Collector response has no photo id");
-            }
-            return id;
-        } catch (JSONException e) {
-            throw new IOException("Invalid collector response");
         }
     }
 }

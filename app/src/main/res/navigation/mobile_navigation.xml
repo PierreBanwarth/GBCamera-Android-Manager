@@ -16,6 +16,11 @@
             android:defaultValue="false" />
     </fragment>
     <fragment
+        android:id="@+id/nav_community"
+        android:name="com.mraulio.gbcameramanager.ui.community.CommunityFragment"
+        android:label="@string/menu_community"
+        tools:layout="@layout/fragment_community" />
+    <fragment
         android:id="@+id/nav_extra_gallery"
         android:name="com.mraulio.gbcameramanager.ui.extraGallery.ExtraGalleryFragment"
         android:label="@string/menu_extra_gallery"
