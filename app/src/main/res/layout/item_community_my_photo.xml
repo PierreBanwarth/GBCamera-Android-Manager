@@ -51,7 +51,7 @@
                 android:layout_marginTop="2dp"
                 android:text="@string/community_hidden_badge"
                 android:textAppearance="?attr/textAppearanceLabelMedium"
-                android:textColor="?attr/colorError"
+                android:textColor="@color/action_destructive"
                 android:visibility="gone" />
 
             <LinearLayout
@@ -88,7 +88,7 @@
                     android:minWidth="0dp"
                     android:paddingHorizontal="8dp"
                     android:text="@string/gallery_delete_action"
-                    android:textColor="?attr/colorError"
+                    android:textColor="@color/action_destructive"
                     android:textSize="12sp" />
             </LinearLayout>
         </LinearLayout>

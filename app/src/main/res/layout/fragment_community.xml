@@ -32,48 +32,42 @@
         android:orientation="vertical"
         android:visibility="visible">
 
-        <HorizontalScrollView
+        <!-- Sort selector for the gallery tab: same style as the live
+             view's capture-mode selector (PHOTO • VIDEO • PANORAMA) —
+             white capitals, dot separators, active item in amber on a
+             translucent amber pill (LiveModeChip / LiveModeDot /
+             live_mode_pill). -->
+        <LinearLayout
+            android:id="@+id/communitySortBar"
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:paddingTop="4dp"
-            android:paddingBottom="4dp"
-            android:scrollbars="none">
+            android:layout_height="36dp"
+            android:background="@color/gbcamera_black"
+            android:gravity="center"
+            android:orientation="horizontal">
 
-            <com.google.android.material.chip.ChipGroup
-                android:id="@+id/communitySortChips"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:paddingStart="12dp"
-                android:paddingEnd="12dp"
-                app:chipSpacingHorizontal="8dp"
-                app:selectionRequired="true"
-                app:singleSelection="true">
+            <TextView
+                android:id="@+id/tvSortRecent"
+                style="@style/LiveModeChip"
+                android:text="@string/community_sort_recent" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSortRecent"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="true"
-                    android:text="@string/community_sort_recent" />
+            <TextView
+                style="@style/LiveModeDot"
+                android:text="&#8226;" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSortLikes"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="true"
-                    android:text="@string/community_sort_likes" />
+            <TextView
+                android:id="@+id/tvSortLikes"
+                style="@style/LiveModeChip"
+                android:text="@string/community_sort_likes" />
 
-                <com.google.android.material.chip.Chip
-                    android:id="@+id/chipSortFeatured"
-                    style="@style/Widget.Material3.Chip.Filter"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:checkable="true"
-                    android:text="@string/community_sort_featured" />
-            </com.google.android.material.chip.ChipGroup>
-        </HorizontalScrollView>
+            <TextView
+                style="@style/LiveModeDot"
+                android:text="&#8226;" />
+
+            <TextView
+                android:id="@+id/tvSortFeatured"
+                style="@style/LiveModeChip"
+                android:text="@string/community_sort_featured" />
+        </LinearLayout>
 
         <FrameLayout
             android:layout_width="match_parent"
@@ -84,7 +78,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
-                android:padding="4dp" />
+                android:paddingBottom="4dp" />
 
             <LinearLayout
                 android:id="@+id/communityGalleryState"

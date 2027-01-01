@@ -24,7 +24,6 @@ import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.tabs.TabLayout;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
@@ -72,6 +71,8 @@ public class CommunityFragment extends Fragment {
     private static final int THUMBNAIL_TARGET_PX = 256;
     /** Detail dialog image decode target. */
     private static final int DETAIL_TARGET_PX = 1280;
+    /** Amber of the live view's active mode label (UsbSerialFragment). */
+    private static final int LIVE_MODE_AMBER = 0xFFFFD60A;
 
     /** Small volumes: a simple in-memory thumbnail cache is enough. */
     private static final LruCache<String, Bitmap> thumbnailCache =
@@ -96,6 +97,10 @@ public class CommunityFragment extends Fragment {
 
     /** Photo ids this install already liked (client-side liked state). */
     private final Set<String> likedPhotoIds = new HashSet<>();
+
+    private TextView tvSortRecent;
+    private TextView tvSortLikes;
+    private TextView tvSortFeatured;
 
     private RecyclerView galleryGrid;
     private RecyclerView myPhotosList;
@@ -149,10 +154,24 @@ public class CommunityFragment extends Fragment {
         tvMyPhotosState = view.findViewById(R.id.tvCommunityMyPhotosState);
 
         wireTabs(view);
-        wireSortChips(view);
+        tvSortRecent = view.findViewById(R.id.tvSortRecent);
+        tvSortLikes = view.findViewById(R.id.tvSortLikes);
+        tvSortFeatured = view.findViewById(R.id.tvSortFeatured);
+        wireSortRow();
 
         gridLayoutManager = new GridLayoutManager(getContext(), 2);
+        // The "Load more" footer spans the whole row, not one column.
+        gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override
+            public int getSpanSize(int position) {
+                return position == galleryPhotos.size() ? gridLayoutManager.getSpanCount() : 1;
+            }
+        });
         galleryGrid.setLayoutManager(gridLayoutManager);
+        // Same tight 2dp gutters as the app's gallery grid (GridView
+        // horizontalSpacing/verticalSpacing 2dp), via a 1dp half-gap
+        // decoration around every tile.
+        galleryGrid.addItemDecoration(new GridGapDecoration());
         galleryAdapter = new GalleryAdapter();
         galleryGrid.setAdapter(galleryAdapter);
         // The activity handles orientation config changes itself, so the
@@ -210,21 +229,63 @@ public class CommunityFragment extends Fragment {
         });
     }
 
-    private void wireSortChips(View view) {
-        ChipGroup chips = view.findViewById(R.id.communitySortChips);
-        chips.check(R.id.chipSortRecent);
-        chips.setOnCheckedStateChangeListener((group, checkedIds) -> {
-            String sort = CommunityGalleryClient.SORT_RECENT;
-            if (checkedIds.contains(R.id.chipSortLikes)) {
+    /**
+     * Sort selector in the live view's capture-mode style (UsbSerialFragment):
+     * white capitals with dot separators, the active sort in amber on a
+     * translucent amber pill ({@code live_mode_pill}). The style itself
+     * (LiveModeChip) handles the per-locale capitalization via textAllCaps.
+     */
+    private void wireSortRow() {
+        View.OnClickListener listener = v -> {
+            String sort;
+            if (v.getId() == R.id.tvSortLikes) {
                 sort = CommunityGalleryClient.SORT_LIKES;
-            } else if (checkedIds.contains(R.id.chipSortFeatured)) {
+            } else if (v.getId() == R.id.tvSortFeatured) {
                 sort = CommunityGalleryClient.SORT_FEATURED;
+            } else {
+                sort = CommunityGalleryClient.SORT_RECENT;
             }
             if (!sort.equals(currentSort)) {
                 currentSort = sort;
+                updateSortSelectionUi();
                 loadGallery(true);
             }
-        });
+        };
+        tvSortRecent.setOnClickListener(listener);
+        tvSortLikes.setOnClickListener(listener);
+        tvSortFeatured.setOnClickListener(listener);
+        updateSortSelectionUi();
+    }
+
+    /** Mirrors UsbSerialFragment.updateCaptureModeUi: amber + pill for the active label. */
+    private void updateSortSelectionUi() {
+        TextView[] labels = {tvSortRecent, tvSortLikes, tvSortFeatured};
+        String[] sorts = {CommunityGalleryClient.SORT_RECENT,
+                CommunityGalleryClient.SORT_LIKES, CommunityGalleryClient.SORT_FEATURED};
+        for (int i = 0; i < labels.length; i++) {
+            boolean selected = sorts[i].equals(currentSort);
+            labels[i].setTextColor(selected ? LIVE_MODE_AMBER : 0xFFFFFFFF);
+            // Translucent amber pill behind the active label
+            labels[i].setBackgroundResource(selected ? R.drawable.live_mode_pill : 0);
+        }
+    }
+
+    /** 2dp gutters between community tiles, like the gallery GridView spacing. */
+    private class GridGapDecoration extends RecyclerView.ItemDecoration {
+        private final int halfGap;
+
+        GridGapDecoration() {
+            halfGap = Math.round(getResources().getDisplayMetrics().density);
+        }
+
+        @Override
+        public void getItemOffsets(@NonNull android.graphics.Rect outRect, @NonNull View view,
+                                    @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
+            outRect.left = halfGap;
+            outRect.right = halfGap;
+            outRect.top = halfGap;
+            outRect.bottom = halfGap;
+        }
     }
 
     // ------------------------------------------------------------------
@@ -369,8 +430,7 @@ public class CommunityFragment extends Fragment {
         public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
             LayoutInflater inflater = LayoutInflater.from(parent.getContext());
             if (viewType == TYPE_LOAD_MORE) {
-                Button button = new Button(parent.getContext());
-                return new LoadMoreHolder(button);
+                return new LoadMoreHolder(inflater.inflate(R.layout.item_community_load_more, parent, false));
             }
             return new PhotoHolder(inflater.inflate(R.layout.item_community_photo, parent, false));
         }
@@ -378,8 +438,7 @@ public class CommunityFragment extends Fragment {
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             if (getItemViewType(position) == TYPE_LOAD_MORE) {
-                Button button = (Button) holder.itemView;
-                button.setText(R.string.community_load_more);
+                Button button = holder.itemView.findViewById(R.id.btnCommunityLoadMore);
                 button.setOnClickListener(v -> loadGallery(false));
                 return;
             }
@@ -481,32 +540,20 @@ public class CommunityFragment extends Fragment {
         }
 
         boolean alreadyLiked = likedPhotoIds.contains(photo.id);
-        AlertDialog.Builder builder = new AlertDialog.Builder(activity)
+        Button likeButton = dialogView.findViewById(R.id.btnCommunityLike);
+        likeButton.setText(alreadyLiked ? R.string.community_liked : R.string.community_like);
+        likeButton.setEnabled(!alreadyLiked);
+        if (!alreadyLiked) {
+            likeButton.setOnClickListener(v -> likePhoto(photo, likeButton, likes, shownLikes));
+        }
+        dialogView.findViewById(R.id.btnCommunityViewOnline).setOnClickListener(v -> openPhotoPage(photo.id));
+        dialogView.findViewById(R.id.btnCommunityShareLink).setOnClickListener(v -> sharePhotoLink(photo.id));
+
+        new AlertDialog.Builder(activity)
                 .setTitle(R.string.community_photo_details)
                 .setView(dialogView)
-                .setPositiveButton(alreadyLiked
-                        ? R.string.community_liked : R.string.community_like, null)
-                .setNeutralButton(R.string.gallery_publish_view_online, (dialog, which) ->
-                        openPhotoPage(photo.id))
-                .setNegativeButton(R.string.gallery_publish_share_link, (dialog, which) ->
-                        sharePhotoLink(photo.id));
-
-        AlertDialog dialog = builder.create();
-        if (alreadyLiked) {
-            dialog.setOnShowListener(d -> {
-                Button likeButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                if (likeButton != null) {
-                    likeButton.setEnabled(false);
-                }
-            });
-        } else {
-            dialog.setOnShowListener(d -> {
-                Button likeButton = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
-                if (likeButton == null) return;
-                likeButton.setOnClickListener(v -> likePhoto(photo, likeButton, likes, shownLikes));
-            });
-        }
-        dialog.show();
+                .setNegativeButton(R.string.gallery_publish_dismiss, null)
+                .show();
     }
 
     private void likePhoto(CommunityGalleryClient.Photo photo, Button likeButton,
