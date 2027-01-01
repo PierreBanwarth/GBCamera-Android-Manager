@@ -767,7 +767,10 @@ App will close now.</string>
     <string name="community_my_photos_error">Could not load your published photos: %1$s</string>
     <string name="community_my_photos_offline">Showing your locally saved publications (likes unknown).</string>
     <string name="community_hidden_badge">Hidden</string>
-    <string name="community_likes_count">%1$d likes</string>
+    <plurals name="community_likes_count">
+        <item quantity="one">%1$d like</item>
+        <item quantity="other">%1$d likes</item>
+    </plurals>
     <string name="community_likes_unknown">Likes unknown</string>
     <string name="community_featured">Featured</string>
     <string name="community_untitled">Untitled</string>

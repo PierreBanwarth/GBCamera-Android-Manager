@@ -20,7 +20,6 @@ import android.widget.TextView;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
-import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -67,8 +66,12 @@ public class CommunityFragment extends Fragment {
 
     /** The collector paginates at 60. */
     private static final int PAGE_LIMIT = 60;
-    /** Thumbnails are decoded at ~256px (the PNGs are 640x576). */
-    private static final int THUMBNAIL_TARGET_PX = 256;
+    /**
+     * Feed cards render near full screen width, so thumbnails decode at
+     * full PNG resolution (the published PNGs are 640x576; a 512px target
+     * keeps inSampleSize at 1). The 32 MB cache holds ~20 of them.
+     */
+    private static final int THUMBNAIL_TARGET_PX = 512;
     /** Detail dialog image decode target. */
     private static final int DETAIL_TARGET_PX = 1280;
     /** Amber of the live view's active mode label (UsbSerialFragment). */
@@ -102,7 +105,7 @@ public class CommunityFragment extends Fragment {
     private TextView tvSortLikes;
     private TextView tvSortFeatured;
 
-    private RecyclerView galleryGrid;
+    private RecyclerView galleryFeed;
     private RecyclerView myPhotosList;
     private View galleryPane;
     private View myPhotosPane;
@@ -111,7 +114,6 @@ public class CommunityFragment extends Fragment {
     private TextView tvMyPhotosState;
     private GalleryAdapter galleryAdapter;
     private MyPhotosAdapter myPhotosAdapter;
-    private GridLayoutManager gridLayoutManager;
 
     /** One row of the "My photos" tab: store entry merged with /mine data. */
     private static final class MyPhoto {
@@ -147,7 +149,7 @@ public class CommunityFragment extends Fragment {
 
         galleryPane = view.findViewById(R.id.communityGalleryPane);
         myPhotosPane = view.findViewById(R.id.communityMyPhotosPane);
-        galleryGrid = view.findViewById(R.id.communityGalleryGrid);
+        galleryFeed = view.findViewById(R.id.communityGalleryFeed);
         myPhotosList = view.findViewById(R.id.communityMyPhotosList);
         tvGalleryState = view.findViewById(R.id.tvCommunityGalleryState);
         btnGalleryRetry = view.findViewById(R.id.btnCommunityGalleryRetry);
@@ -159,36 +161,17 @@ public class CommunityFragment extends Fragment {
         tvSortFeatured = view.findViewById(R.id.tvSortFeatured);
         wireSortRow();
 
-        gridLayoutManager = new GridLayoutManager(getContext(), 2);
-        // The "Load more" footer spans the whole row, not one column.
-        gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-            @Override
-            public int getSpanSize(int position) {
-                return position == galleryPhotos.size() ? gridLayoutManager.getSpanCount() : 1;
-            }
-        });
-        galleryGrid.setLayoutManager(gridLayoutManager);
-        // Same tight 2dp gutters as the app's gallery grid (GridView
-        // horizontalSpacing/verticalSpacing 2dp), via a 1dp half-gap
-        // decoration around every tile.
-        galleryGrid.addItemDecoration(new GridGapDecoration());
+        // Feed rendering (one photo per row, like the site's feed): the
+        // 10:9 ratio is set on the card's ImageView, never adjustViewBounds
+        // with match_parent (the grid version collapsed every row after
+        // the first that way).
+        galleryFeed.setLayoutManager(new LinearLayoutManager(getContext()));
+        galleryFeed.addItemDecoration(new FeedItemDecoration());
         galleryAdapter = new GalleryAdapter();
-        galleryGrid.setAdapter(galleryAdapter);
-        // The activity handles orientation config changes itself, so the
-        // fragment is never recreated on rotation: recompute the column
-        // count from the grid width on every layout pass instead.
-        galleryGrid.addOnLayoutChangeListener((v, left, top, right, bottom,
-                                               oldLeft, oldTop, oldRight, oldBottom) -> {
-            int width = right - left;
-            if (width > 0) {
-                int span = Math.max(2, Math.min(3, width / 320));
-                if (gridLayoutManager.getSpanCount() != span) {
-                    gridLayoutManager.setSpanCount(span);
-                }
-            }
-        });
+        galleryFeed.setAdapter(galleryAdapter);
 
         myPhotosList.setLayoutManager(new LinearLayoutManager(getContext()));
+        myPhotosList.addItemDecoration(new FeedItemDecoration());
         myPhotosAdapter = new MyPhotosAdapter();
         myPhotosList.setAdapter(myPhotosAdapter);
 
@@ -270,19 +253,22 @@ public class CommunityFragment extends Fragment {
         }
     }
 
-    /** 2dp gutters between community tiles, like the gallery GridView spacing. */
-    private class GridGapDecoration extends RecyclerView.ItemDecoration {
+    /** Feed card margins: ~12dp sides, ~10dp vertical gap between cards. */
+    private class FeedItemDecoration extends RecyclerView.ItemDecoration {
+        private final int sideMargin;
         private final int halfGap;
 
-        GridGapDecoration() {
-            halfGap = Math.round(getResources().getDisplayMetrics().density);
+        FeedItemDecoration() {
+            float density = getResources().getDisplayMetrics().density;
+            sideMargin = Math.round(12 * density);
+            halfGap = Math.round(5 * density);
         }
 
         @Override
         public void getItemOffsets(@NonNull android.graphics.Rect outRect, @NonNull View view,
                                     @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-            outRect.left = halfGap;
-            outRect.right = halfGap;
+            outRect.left = sideMargin;
+            outRect.right = sideMargin;
             outRect.top = halfGap;
             outRect.bottom = halfGap;
         }
@@ -378,6 +364,32 @@ public class CommunityFragment extends Fragment {
         imageView.setImageDrawable(drawable);
     }
 
+    /** Localized like count (1 j'aime / n j'aimes — see the plurals). */
+    private String likesLabel(int likes) {
+        return getResources().getQuantityString(R.plurals.community_likes_count, likes, likes);
+    }
+
+    /** One meta line under the feed photo: title · @pseudo · date · palette · theme. */
+    private String buildFeedMetaLine(CommunityGalleryClient.Photo photo) {
+        List<String> parts = new ArrayList<>();
+        parts.add(photo.title == null || photo.title.isEmpty()
+                ? getString(R.string.community_untitled) : photo.title);
+        if (photo.displayName != null && !photo.displayName.isEmpty()) {
+            parts.add("@" + photo.displayName);
+        }
+        String formattedDate = CommunityGalleryClient.formatCreatedAt(photo.createdAt, Locale.getDefault());
+        if (!formattedDate.isEmpty()) {
+            parts.add(formattedDate);
+        }
+        if (photo.palette != null && !photo.palette.isEmpty()) {
+            parts.add(photo.palette);
+        }
+        if (photo.theme != null && !photo.theme.isEmpty()) {
+            parts.add(photo.theme);
+        }
+        return android.text.TextUtils.join(" · ", parts);
+    }
+
     /** Loads the thumbnail of one community photo (memory cache first). */
     private void loadThumbnail(String imageUrl, ImageView imageView) {
         if (imageUrl == null || imageUrl.isEmpty()) {
@@ -411,7 +423,7 @@ public class CommunityFragment extends Fragment {
                 });
     }
 
-    /** Grid adapter: photos + a "Load more" footer while pages remain. */
+    /** Feed adapter: one full-width photo card per row + a "Load more" footer. */
     private class GalleryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
         private static final int TYPE_PHOTO = 0;
@@ -444,11 +456,19 @@ public class CommunityFragment extends Fragment {
             }
             CommunityGalleryClient.Photo photo = galleryPhotos.get(position);
             PhotoHolder photoHolder = (PhotoHolder) holder;
-            photoHolder.likes.setText(photo.likes > 0
-                    ? getString(R.string.community_likes_count, photo.likes) : null);
-            photoHolder.likes.setVisibility(photo.likes > 0 ? View.VISIBLE : View.GONE);
             photoHolder.featuredStar.setVisibility(photo.featured ? View.VISIBLE : View.GONE);
-            loadThumbnail(photo.imageUrl, photoHolder.thumbnail);
+            loadThumbnail(photo.imageUrl, photoHolder.photo);
+            photoHolder.meta.setText(buildFeedMetaLine(photo));
+            photoHolder.likes.setText(likesLabel(photo.likes));
+            boolean alreadyLiked = likedPhotoIds.contains(photo.id);
+            photoHolder.like.setText(alreadyLiked ? R.string.community_liked : R.string.community_like);
+            photoHolder.like.setEnabled(!alreadyLiked);
+            if (!alreadyLiked) {
+                photoHolder.like.setOnClickListener(v ->
+                        likePhoto(photo, photoHolder.like, photoHolder.likes, new int[]{photo.likes}));
+            } else {
+                photoHolder.like.setOnClickListener(null);
+            }
             photoHolder.itemView.setOnClickListener(v -> showPhotoDialog(photo));
         }
 
@@ -458,15 +478,19 @@ public class CommunityFragment extends Fragment {
         }
 
         class PhotoHolder extends RecyclerView.ViewHolder {
-            final ImageView thumbnail;
+            final ImageView photo;
             final ImageView featuredStar;
+            final TextView meta;
             final TextView likes;
+            final Button like;
 
             PhotoHolder(View itemView) {
                 super(itemView);
-                thumbnail = itemView.findViewById(R.id.communityThumbnail);
+                photo = itemView.findViewById(R.id.communityPhoto);
                 featuredStar = itemView.findViewById(R.id.communityFeaturedStar);
-                likes = itemView.findViewById(R.id.communityLikesBadge);
+                meta = itemView.findViewById(R.id.tvCommunityMeta);
+                likes = itemView.findViewById(R.id.tvCommunityLikes);
+                like = itemView.findViewById(R.id.btnCommunityLike);
             }
         }
 
@@ -519,7 +543,7 @@ public class CommunityFragment extends Fragment {
             theme.setVisibility(View.GONE);
         }
         final int[] shownLikes = {photo.likes};
-        likes.setText(getString(R.string.community_likes_count, shownLikes[0]));
+        likes.setText(likesLabel(shownLikes[0]));
 
         String imageUrl = CommunityGalleryClient.resolveImageUrl(
                 com.mraulio.gbcameramanager.diagnostics.DiagnosticReportUpload.SERVER_BASE_URL, photo.imageUrl);
@@ -569,7 +593,7 @@ public class CommunityFragment extends Fragment {
         likeButton.setEnabled(false);
         // Optimistic update.
         shownLikes[0] = shownLikes[0] + 1;
-        likesView.setText(getString(R.string.community_likes_count, shownLikes[0]));
+        likesView.setText(likesLabel(shownLikes[0]));
         CommunityGalleryClient.like(photo.id, installId,
                 new CommunityGalleryClient.Listener<CommunityGalleryClient.LikeResult>() {
                     @Override
@@ -577,13 +601,14 @@ public class CommunityFragment extends Fragment {
                         if (!isAdded()) return;
                         likedPhotoIds.add(photo.id);
                         shownLikes[0] = result.likes;
-                        likesView.setText(getString(R.string.community_likes_count, shownLikes[0]));
+                        likesView.setText(likesLabel(shownLikes[0]));
                         likeButton.setText(R.string.community_liked);
-                        // Sync the grid copy too.
+                        likeButton.setEnabled(false);
+                        // Keep the model copy in sync (feed card count).
                         for (CommunityGalleryClient.Photo gridPhoto : galleryPhotos) {
                             if (gridPhoto.id.equals(photo.id)) {
                                 gridPhoto.likes = result.likes;
-                                galleryAdapter.notifyDataSetChanged();
+                                galleryAdapter.notifyItemChanged(galleryPhotos.indexOf(gridPhoto));
                                 break;
                             }
                         }
@@ -595,7 +620,7 @@ public class CommunityFragment extends Fragment {
                         if (!isAdded()) return;
                         // Revert the optimistic update.
                         shownLikes[0] = Math.max(0, shownLikes[0] - 1);
-                        likesView.setText(getString(R.string.community_likes_count, shownLikes[0]));
+                        likesView.setText(likesLabel(shownLikes[0]));
                         likeButton.setEnabled(true);
                         Utils.toast(getContext(), getString(R.string.community_like_failed));
                         recordLikeTelemetry("failed");
@@ -745,7 +770,7 @@ public class CommunityFragment extends Fragment {
                             .format(new Date(photo.publishedAt))
                     : "";
             String meta = photo.likes != null
-                    ? getString(R.string.community_likes_count, photo.likes)
+                    ? likesLabel(photo.likes)
                     : getString(R.string.community_likes_unknown);
             if (!publishedDate.isEmpty()) {
                 meta += " · " + publishedDate;

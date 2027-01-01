@@ -32,22 +32,20 @@
         android:orientation="vertical"
         android:visibility="visible">
 
-        <!-- Sort selector for the gallery tab: same style as the live
-             view's capture-mode selector (PHOTO • VIDEO • PANORAMA) —
-             white capitals, dot separators, active item in amber on a
-             translucent amber pill (LiveModeChip / LiveModeDot /
-             live_mode_pill). -->
+        <!-- Sort selector for the gallery tab: the live view's mode-selector
+             identity (white capitals, dot separators, active item in amber on
+             a translucent amber pill) at a slimmer app-chrome scale. -->
         <LinearLayout
             android:id="@+id/communitySortBar"
             android:layout_width="match_parent"
-            android:layout_height="36dp"
+            android:layout_height="40dp"
             android:background="@color/gbcamera_black"
             android:gravity="center"
             android:orientation="horizontal">
 
             <TextView
                 android:id="@+id/tvSortRecent"
-                style="@style/LiveModeChip"
+                style="@style/CommunitySortChip"
                 android:text="@string/community_sort_recent" />
 
             <TextView
@@ -56,7 +54,7 @@
 
             <TextView
                 android:id="@+id/tvSortLikes"
-                style="@style/LiveModeChip"
+                style="@style/CommunitySortChip"
                 android:text="@string/community_sort_likes" />
 
             <TextView
@@ -65,7 +63,7 @@
 
             <TextView
                 android:id="@+id/tvSortFeatured"
-                style="@style/LiveModeChip"
+                style="@style/CommunitySortChip"
                 android:text="@string/community_sort_featured" />
         </LinearLayout>
 
@@ -74,11 +72,12 @@
             android:layout_height="match_parent">
 
             <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/communityGalleryGrid"
+                android:id="@+id/communityGalleryFeed"
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:clipToPadding="false"
-                android:paddingBottom="4dp" />
+                android:paddingTop="5dp"
+                android:paddingBottom="8dp" />
 
             <LinearLayout
                 android:id="@+id/communityGalleryState"

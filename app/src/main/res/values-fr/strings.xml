@@ -581,7 +581,10 @@
     <string name="community_my_photos_error">Impossible de charger tes photos publiées : %1$s</string>
     <string name="community_my_photos_offline">Affichage de tes publications locales (j’aimes inconnus).</string>
     <string name="community_hidden_badge">Masquée</string>
-    <string name="community_likes_count">%1$d j’aimes</string>
+    <plurals name="community_likes_count">
+        <item quantity="one">%1$d j’aime</item>
+        <item quantity="other">%1$d j’aimes</item>
+    </plurals>
     <string name="community_likes_unknown">J’aimes inconnus</string>
     <string name="community_featured">Mise en avant</string>
     <string name="community_untitled">Sans titre</string>
