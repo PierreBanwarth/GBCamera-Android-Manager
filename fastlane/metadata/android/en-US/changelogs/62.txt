@@ -1,0 +1,1 @@
+Community gallery v2: the social side of the app. Publishing now takes a voluntary pseudo and credits the photo's palette; after publishing, share your photo with a link that previews it in chats. New Community screen: browse the public gallery (recent, top likes, featured), like photos, and manage your own published photos — see their likes and delete them, no account needed.
