@@ -3,12 +3,13 @@ package com.mraulio.gbcameramanager.ui.community;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
-import android.widget.MediaController;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.LruCache;
@@ -16,6 +17,7 @@ import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -57,14 +59,17 @@ import java.util.Set;
  * <ul>
  * <li>"Gallery" — the public community feed as multi-media posts (posts v2,
  *     {@code GET /api/gallery/posts}): one card per post with its media in
- *     order (photos as pixelated images, videos with a thumbnail and a
- *     play affordance opening the in-app player), title, pseudo, date,
- *     theme and a passive like count; a post detail dialog adds the like
- *     button and the share actions. When the collector predates the
- *     posts endpoint, the legacy photo feed is loaded and each photo is
- *     rendered as a one-item post. The feed is strictly the server
- *     order (chronological) — no sort selector, no client-side likes
- *     sorting (owner decision 2027-01: likes everywhere, sorting
+ *     order (photos as pixelated images, videos playing INLINE in their
+ *     tile — no player dialog), title, pseudo, date, theme and an action
+ *     row on the card itself (Instagram-style like heart, outline when
+ *     not liked and filled when liked, with the count next to it, and a
+ *     copy-link affordance). Tapping a photo or the card itself does
+ *     nothing — every action is a button on the card (owner decision
+ *     2027-01: no dialogs, no viewers from the feed). When the collector
+ *     predates the posts endpoint, the legacy photo feed is loaded and
+ *     each photo is rendered as a one-item post. The feed is strictly the
+ *     server order (chronological) — no sort selector, no client-side
+ *     likes sorting (owner decision 2027-01: likes everywhere, sorting
  *     nowhere);</li>
  * <li>"My photos" — the publications of this install (merged from the
  *     local {@link PublishedPhotosStore}, which keeps the delete tokens
@@ -87,8 +92,6 @@ public class CommunityFragment extends Fragment {
      * keeps inSampleSize at 1).
      */
     private static final int THUMBNAIL_TARGET_PX = 512;
-    /** Detail dialog image decode target. */
-    private static final int DETAIL_TARGET_PX = 1280;
 
     /** Small volumes: a simple in-memory thumbnail cache is enough. */
     private static final LruCache<String, Bitmap> thumbnailCache =
@@ -117,6 +120,9 @@ public class CommunityFragment extends Fragment {
 
     /** Post ids this install already liked (client-side liked state). */
     private final Set<String> likedPostIds = new HashSet<>();
+
+    /** The community video currently playing inline in a feed tile, if any. */
+    private InlineVideo activeVideo;
 
     private RecyclerView galleryFeed;
     private RecyclerView myPhotosList;
@@ -336,7 +342,11 @@ public class CommunityFragment extends Fragment {
         return getResources().getQuantityString(R.plurals.community_likes_count, likes, likes);
     }
 
-    /** One meta line under the post media: title · @pseudo · date · theme. */
+    /**
+     * One meta line under the post media: title · @pseudo · date · theme
+     * · palettes (the card is self-sufficient — the palettes used to be
+     * shown in the removed post detail dialog).
+     */
     private String buildFeedMetaLine(CommunityGalleryClient.Post post) {
         List<String> parts = new ArrayList<>();
         parts.add(post.title == null || post.title.isEmpty()
@@ -351,18 +361,16 @@ public class CommunityFragment extends Fragment {
         if (post.theme != null && !post.theme.isEmpty()) {
             parts.add(post.theme);
         }
-        return android.text.TextUtils.join(" · ", parts);
-    }
-
-    /** Distinct, order-kept palettes of a post's items ("bw · dmz"). */
-    private String postPalettesLabel(CommunityGalleryClient.Post post) {
         Set<String> palettes = new LinkedHashSet<>();
         for (CommunityGalleryClient.PostItem item : post.items) {
             if (item.palette != null && !item.palette.isEmpty()) {
                 palettes.add(item.palette);
             }
         }
-        return android.text.TextUtils.join(" · ", palettes);
+        if (!palettes.isEmpty()) {
+            parts.add(android.text.TextUtils.join(" · ", palettes));
+        }
+        return android.text.TextUtils.join(" · ", parts);
     }
 
     /** Absolute media URL of one post item. */
@@ -382,11 +390,15 @@ public class CommunityFragment extends Fragment {
 
     /**
      * Populates one media row with the post's items in order: photos as
-     * pixelated images, videos with a thumbnail and a play affordance
-     * opening the in-app player.
+     * pixelated images (no tap action), videos with a thumbnail poster and
+     * a play affordance that plays the video INLINE in the tile.
      */
     private void populateMediaRow(LinearLayout row, CommunityGalleryClient.Post post,
                                   int targetPx, int rowWidthPx) {
+        // A rebind replaces the row's views: stop a video of this row first.
+        if (activeVideo != null && activeVideo.videoView.getParent() == row) {
+            stopInlineVideo();
+        }
         row.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(row.getContext());
         float density = getResources().getDisplayMetrics().density;
@@ -400,14 +412,17 @@ public class CommunityFragment extends Fragment {
             tile.setLayoutParams(params);
             ImageView image = tile.findViewById(R.id.communityTileImage);
             TextView play = tile.findViewById(R.id.communityTilePlay);
+            VideoView videoView = tile.findViewById(R.id.communityTileVideo);
             final String absolute = absoluteMediaUrl(item);
             if (CommunityGalleryClient.KIND_VIDEO.equals(item.kind)) {
                 play.setVisibility(View.VISIBLE);
                 loadVideoThumbnail(absolute, image, targetPx);
-                tile.setOnClickListener(v -> showCommunityVideoDialog(absolute));
+                attachInlineVideo(tile, absolute, videoView, image, play);
             } else {
                 play.setVisibility(View.GONE);
+                videoView.setVisibility(View.GONE);
                 loadThumbnail(absolute, image, targetPx);
+                // Photos are not tappable: nothing opens from a media tap.
                 tile.setOnClickListener(null);
             }
             row.addView(tile);
@@ -517,15 +532,24 @@ public class CommunityFragment extends Fragment {
             postHolder.meta.setText(buildFeedMetaLine(post));
             postHolder.likes.setText(likesLabel(post.likes));
             boolean alreadyLiked = likedPostIds.contains(post.id);
-            postHolder.like.setText(alreadyLiked ? R.string.community_liked : R.string.community_like);
+            applyLikeHeart(postHolder.like, alreadyLiked);
             postHolder.like.setEnabled(!alreadyLiked);
             if (!alreadyLiked) {
                 postHolder.like.setOnClickListener(v ->
-                        likePost(post, postHolder.like, postHolder.likes, new int[]{post.likes}));
+                        likePost(post, postHolder, new int[]{post.likes}));
             } else {
                 postHolder.like.setOnClickListener(null);
             }
-            postHolder.itemView.setOnClickListener(v -> showPostDialog(post));
+            postHolder.copyLink.setOnClickListener(v -> copyPostLink(post));
+            // The card itself is not tappable: no dialog, no viewer.
+        }
+
+        /** Instagram-style heart: outline when not liked, filled when liked. */
+        private void applyLikeHeart(ImageButton heart, boolean liked) {
+            heart.setImageResource(liked
+                    ? R.drawable.ic_heart_filled : R.drawable.ic_heart_outline);
+            heart.setContentDescription(getString(liked
+                    ? R.string.community_liked : R.string.community_like));
         }
 
         @Override
@@ -538,7 +562,8 @@ public class CommunityFragment extends Fragment {
             final ImageView featuredStar;
             final TextView meta;
             final TextView likes;
-            final Button like;
+            final ImageButton like;
+            final ImageButton copyLink;
 
             PostHolder(View itemView) {
                 super(itemView);
@@ -547,6 +572,7 @@ public class CommunityFragment extends Fragment {
                 meta = itemView.findViewById(R.id.tvCommunityMeta);
                 likes = itemView.findViewById(R.id.tvCommunityLikes);
                 like = itemView.findViewById(R.id.btnCommunityLike);
+                copyLink = itemView.findViewById(R.id.btnCommunityCopyLink);
             }
         }
 
@@ -558,109 +584,93 @@ public class CommunityFragment extends Fragment {
     }
 
     // ------------------------------------------------------------------
-    // Post detail dialog (gallery tab)
+    // Inline community video playback (gallery tab)
     // ------------------------------------------------------------------
 
-    private void showPostDialog(CommunityGalleryClient.Post post) {
-        Activity activity = getActivity();
-        if (activity == null) return;
-        View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_community_post, null);
-        TextView title = dialogView.findViewById(R.id.tvCommunityPostTitle);
-        TextView pseudo = dialogView.findViewById(R.id.tvCommunityPostPseudo);
-        TextView date = dialogView.findViewById(R.id.tvCommunityPostDate);
-        TextView theme = dialogView.findViewById(R.id.tvCommunityPostTheme);
-        TextView palettes = dialogView.findViewById(R.id.tvCommunityPostPalettes);
-        TextView likes = dialogView.findViewById(R.id.tvCommunityPostLikes);
-        LinearLayout mediaRow = dialogView.findViewById(R.id.communityPostMediaRow);
+    /** The views of the tile whose video is playing inline. */
+    private static final class InlineVideo {
+        final VideoView videoView;
+        final ImageView poster;
+        final TextView play;
 
-        title.setText(post.title == null || post.title.isEmpty()
-                ? getString(R.string.community_untitled) : post.title);
-        if (post.displayName != null && !post.displayName.isEmpty()) {
-            pseudo.setVisibility(View.VISIBLE);
-            pseudo.setText(getString(R.string.community_by_pseudo, post.displayName));
-        } else {
-            pseudo.setVisibility(View.GONE);
+        InlineVideo(VideoView videoView, ImageView poster, TextView play) {
+            this.videoView = videoView;
+            this.poster = poster;
+            this.play = play;
         }
-        String formattedDate = CommunityGalleryClient.formatCreatedAt(post.createdAt, Locale.getDefault());
-        date.setText(formattedDate.isEmpty() ? "" : formattedDate);
-        date.setVisibility(formattedDate.isEmpty() ? View.GONE : View.VISIBLE);
-        if (post.theme != null && !post.theme.isEmpty()) {
-            theme.setVisibility(View.VISIBLE);
-            theme.setText(getString(R.string.community_theme_label, post.theme));
-        } else {
-            theme.setVisibility(View.GONE);
-        }
-        String palettesLabel = postPalettesLabel(post);
-        if (!palettesLabel.isEmpty()) {
-            palettes.setVisibility(View.VISIBLE);
-            palettes.setText(getString(R.string.community_palette_label, palettesLabel));
-        } else {
-            palettes.setVisibility(View.GONE);
-        }
-        final int[] shownLikes = {post.likes};
-        likes.setText(likesLabel(shownLikes[0]));
-
-        populateMediaRow(mediaRow, post, DETAIL_TARGET_PX, mediaRowWidth(activity));
-
-        boolean alreadyLiked = likedPostIds.contains(post.id);
-        Button likeButton = dialogView.findViewById(R.id.btnCommunityLike);
-        likeButton.setText(alreadyLiked ? R.string.community_liked : R.string.community_like);
-        likeButton.setEnabled(!alreadyLiked);
-        if (!alreadyLiked) {
-            likeButton.setOnClickListener(v -> likePost(post, likeButton, likes, shownLikes));
-        }
-        dialogView.findViewById(R.id.btnCommunityViewOnline).setOnClickListener(v -> openPostPage(post));
-        dialogView.findViewById(R.id.btnCommunityShareLink).setOnClickListener(v -> sharePostLink(post));
-
-        new AlertDialog.Builder(activity)
-                .setTitle(R.string.community_post_details)
-                .setView(dialogView)
-                .setNegativeButton(R.string.gallery_publish_dismiss, null)
-                .show();
     }
-
-    /** Media row width in the detail dialog (screen minus dialog padding). */
-    private int mediaRowWidth(Activity activity) {
-        float density = getResources().getDisplayMetrics().density;
-        return activity.getResources().getDisplayMetrics().widthPixels - Math.round(40 * density);
-    }
-
-    // ------------------------------------------------------------------
-    // In-app community video player
-    // ------------------------------------------------------------------
 
     /**
-     * Streams one community video in a dialog VideoView — the same
-     * playback widget as the gallery's live recordings.
+     * Plays one community video inline in its feed tile: the tap starts
+     * the {@link VideoView} over the thumbnail poster, further taps
+     * pause/resume — no dialog, no new screen. Only one tile plays at a
+     * time; starting another restores the previous poster.
      */
-    private void showCommunityVideoDialog(String absoluteUrl) {
-        Activity activity = getActivity();
-        if (activity == null || absoluteUrl == null || absoluteUrl.isEmpty()) return;
-        View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_community_video, null);
-        VideoView videoView = dialogView.findViewById(R.id.communityVideoView);
-        videoView.setMediaController(new MediaController(activity));
+    private void attachInlineVideo(View tile, final String absoluteUrl,
+                                   final VideoView videoView, final ImageView poster,
+                                   final TextView play) {
+        tile.setOnClickListener(v -> {
+            if (activeVideo != null && activeVideo.videoView == videoView) {
+                // This tile is already playing: toggle pause/resume.
+                if (videoView.isPlaying()) {
+                    videoView.pause();
+                    play.setVisibility(View.VISIBLE); // resume affordance
+                } else {
+                    videoView.start();
+                    play.setVisibility(View.GONE);
+                }
+                return;
+            }
+            startInlineVideo(absoluteUrl, videoView, poster, play);
+        });
+    }
+
+    private void startInlineVideo(String absoluteUrl, final VideoView videoView,
+                                  final ImageView poster, final TextView play) {
+        Context context = getContext();
+        if (context == null || absoluteUrl == null || absoluteUrl.isEmpty()) return;
+        stopInlineVideo();
+        videoView.setOnCompletionListener(mp -> stopInlineVideo());
         videoView.setOnErrorListener((player, what, extra) -> {
-            Utils.toast(activity, getString(R.string.community_video_error,
-                    "MediaPlayer " + what + "/" + extra));
+            if (isAdded()) {
+                Utils.toast(getContext(), getString(R.string.community_video_error,
+                        "MediaPlayer " + what + "/" + extra));
+            }
+            stopInlineVideo();
             return true;
         });
-        AlertDialog dialog = new AlertDialog.Builder(activity)
-                .setTitle(R.string.community_video_title)
-                .setView(dialogView)
-                .setNegativeButton(R.string.gallery_publish_dismiss, null)
-                .create();
-        dialog.setOnDismissListener(d -> videoView.stopPlayback());
-        dialog.show();
+        poster.setVisibility(View.GONE);
+        play.setVisibility(View.GONE);
+        videoView.setVisibility(View.VISIBLE);
         videoView.setVideoURI(Uri.parse(absoluteUrl));
         videoView.start();
+        activeVideo = new InlineVideo(videoView, poster, play);
+        // Telemetry: coarse fact only (a video was played inline).
+        Telemetry.record("community_video_played", new JSONObject());
+    }
+
+    /** Stops the inline playback and restores the tile's poster + play glyph. */
+    private void stopInlineVideo() {
+        if (activeVideo == null) return;
+        activeVideo.videoView.stopPlayback();
+        activeVideo.videoView.setVisibility(View.GONE);
+        activeVideo.poster.setVisibility(View.VISIBLE);
+        activeVideo.play.setVisibility(View.VISIBLE);
+        activeVideo = null;
+    }
+
+    @Override
+    public void onDestroyView() {
+        stopInlineVideo();
+        super.onDestroyView();
     }
 
     // ------------------------------------------------------------------
     // Likes
     // ------------------------------------------------------------------
 
-    private void likePost(CommunityGalleryClient.Post post, Button likeButton,
-                          TextView likesView, int[] shownLikes) {
+    private void likePost(CommunityGalleryClient.Post post, final GalleryAdapter.PostHolder holder,
+                          final int[] shownLikes) {
         Context context = getContext();
         if (context == null) return;
         String installId = Telemetry.installIdOrNull(context);
@@ -669,10 +679,10 @@ public class CommunityFragment extends Fragment {
             recordLikeTelemetry("failed");
             return;
         }
-        likeButton.setEnabled(false);
+        holder.like.setEnabled(false);
         // Optimistic update.
         shownLikes[0] = shownLikes[0] + 1;
-        likesView.setText(likesLabel(shownLikes[0]));
+        holder.likes.setText(likesLabel(shownLikes[0]));
         CommunityGalleryClient.Listener<CommunityGalleryClient.LikeResult> callback =
                 new CommunityGalleryClient.Listener<CommunityGalleryClient.LikeResult>() {
                     @Override
@@ -680,9 +690,10 @@ public class CommunityFragment extends Fragment {
                         if (!isAdded()) return;
                         likedPostIds.add(post.id);
                         shownLikes[0] = result.likes;
-                        likesView.setText(likesLabel(shownLikes[0]));
-                        likeButton.setText(R.string.community_liked);
-                        likeButton.setEnabled(false);
+                        holder.likes.setText(likesLabel(shownLikes[0]));
+                        holder.like.setImageResource(R.drawable.ic_heart_filled);
+                        holder.like.setContentDescription(getString(R.string.community_liked));
+                        holder.like.setEnabled(false);
                         // Keep the model copy in sync (feed card count).
                         for (CommunityGalleryClient.Post feedPost : galleryPosts) {
                             if (feedPost.id.equals(post.id)) {
@@ -699,8 +710,10 @@ public class CommunityFragment extends Fragment {
                         if (!isAdded()) return;
                         // Revert the optimistic update.
                         shownLikes[0] = Math.max(0, shownLikes[0] - 1);
-                        likesView.setText(likesLabel(shownLikes[0]));
-                        likeButton.setEnabled(true);
+                        holder.likes.setText(likesLabel(shownLikes[0]));
+                        holder.like.setImageResource(R.drawable.ic_heart_outline);
+                        holder.like.setContentDescription(getString(R.string.community_like));
+                        holder.like.setEnabled(true);
                         Utils.toast(getContext(), getString(R.string.community_like_failed));
                         recordLikeTelemetry("failed");
                     }
@@ -1032,12 +1045,23 @@ public class CommunityFragment extends Fragment {
                 : GalleryPublisher.photoPageUrl(post.id);
     }
 
-    private void openPostPage(CommunityGalleryClient.Post post) {
-        openPage(feedPostPageUrl(post));
-    }
-
-    private void sharePostLink(CommunityGalleryClient.Post post) {
-        shareLink(feedPostPageUrl(post), getString(R.string.gallery_publish_share_text_post));
+    /**
+     * Copies one feed post's public page URL to the clipboard — no share
+     * sheet, no browser (owner decision 2027-01: the card is
+     * self-sufficient, nothing opens from the feed).
+     */
+    private void copyPostLink(CommunityGalleryClient.Post post) {
+        Context context = getContext();
+        if (context == null) return;
+        String url = feedPostPageUrl(post);
+        ClipboardManager clipboard =
+                (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) return;
+        clipboard.setPrimaryClip(ClipData.newPlainText(
+                getString(R.string.community_tab_gallery), url));
+        Utils.toast(context, getString(R.string.community_link_copied));
+        // Telemetry: coarse fact only (a link was copied).
+        Telemetry.record("community_post_link_copied", new JSONObject());
     }
 
     private void openMyPhotoPage(MyPhoto photo) {

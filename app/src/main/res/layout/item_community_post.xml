@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One feed card of the community gallery (posts v2): the post's media
      in order inside a horizontally scrollable row (photos as images,
-     videos with a play affordance), one meta line and a like row inside a
-     10dp rounded card. Single-media posts keep the legacy full-width
-     10:9 look (tile width is set in code). -->
+     videos playing INLINE in their tile), one meta line and an action
+     row (like heart + count, copy link) inside a 10dp rounded card. The
+     card itself is NOT tappable — every action is a button on the card.
+     Single-media posts keep the legacy full-width 10:9 look (tile width
+     is set in code). -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:foreground="?attr/selectableItemBackground"
     app:cardCornerRadius="10dp"
     app:cardElevation="0dp">
 
@@ -56,32 +57,48 @@
             android:maxLines="1"
             android:textAppearance="?attr/textAppearanceBodyMedium" />
 
+        <!-- Action row: Instagram-style like heart (outline when not
+             liked, filled when liked) with the count next to it, then a
+             copy-link affordance. Nothing here opens a dialog. -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="2dp"
-            android:layout_marginBottom="8dp"
+            android:layout_marginBottom="4dp"
             android:gravity="center_vertical"
             android:orientation="horizontal">
 
+            <ImageButton
+                android:id="@+id/btnCommunityLike"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginStart="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/community_like"
+                android:padding="8dp"
+                android:src="@drawable/ic_heart_outline" />
+
             <TextView
                 android:id="@+id/tvCommunityLikes"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_weight="1"
-                android:textAppearance="?attr/textAppearanceBodySmall" />
-
-            <Button
-                android:id="@+id/btnCommunityLike"
-                style="@style/Widget.Material3.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:minWidth="0dp"
-                android:paddingHorizontal="8dp"
-                android:text="@string/community_like"
-                android:textSize="12sp" />
+                android:layout_marginStart="2dp"
+                android:textAppearance="?attr/textAppearanceBodySmall" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="1dp"
+                android:layout_weight="1" />
+
+            <ImageButton
+                android:id="@+id/btnCommunityCopyLink"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:layout_marginEnd="4dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/community_copy_link"
+                android:padding="8dp"
+                android:src="@drawable/ic_link" />
         </LinearLayout>
     </LinearLayout>
 </com.google.android.material.card.MaterialCardView>

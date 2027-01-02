@@ -781,12 +781,9 @@ App will close now.</string>
     <string name="community_likes_unknown">Likes unknown</string>
     <string name="community_featured">Featured</string>
     <string name="community_untitled">Untitled</string>
-    <string name="community_by_pseudo">by @%1$s</string>
-    <string name="community_palette_label">Palette: %1$s</string>
-    <string name="community_theme_label">Theme: %1$s</string>
-    <string name="community_post_details">Post details</string>
-    <string name="community_video_title">Community video</string>
     <string name="community_video_error">Could not play the video: %1$s</string>
+    <string name="community_copy_link">Copy link</string>
+    <string name="community_link_copied">Link copied</string>
     <string name="community_delete_confirm_post_message">The whole post (all its photos and videos) will be removed from the public gallery for everyone.</string>
     <string name="community_like">Like</string>
     <string name="community_liked">Liked</string>
