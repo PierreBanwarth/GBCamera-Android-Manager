@@ -18,12 +18,9 @@ import android.util.LruCache;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.ViewParent;
 import android.widget.Button;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.VideoView;
 
@@ -31,11 +28,13 @@ import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.tabs.TabLayout;
 import com.mraulio.gbcameramanager.R;
 import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportUpload;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import com.mraulio.gbcameramanager.ui.gallery.CarouselDots;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryPostPublisher;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryPublisher;
 import com.mraulio.gbcameramanager.ui.gallery.PublishedPhotosStore;
@@ -63,9 +62,13 @@ import java.util.Set;
  * <ul>
  * <li>"Gallery" — the public community feed as multi-media posts (posts v2,
  *     {@code GET /api/gallery/posts}): one card per post with its media in
- *     order (photos as pixelated images, videos playing INLINE in their
- *     tile — autoplayed muted and looping while visible, tap toggles the
- *     sound, no player dialog), title, pseudo, date, theme and an action
+ *     order inside an Instagram-style swipeable CAROUSEL (ViewPager2, one
+ *     media visible at a time, small page dots under the media — none for
+ *     single-media posts; photos as pixelated images, videos playing
+ *     INLINE in the current page — autoplayed muted and looping while the
+ *     page is current and visible, tap toggles the sound, and only the
+ *     current page's video plays: a swipe pauses the outgoing page and
+ *     starts the incoming one), title, pseudo, date, theme and an action
  *     row on the card itself (Instagram-style like heart, outline when
  *     not liked and filled when liked, with the count next to it, and a
  *     copy-link affordance). Tapping a photo or the card itself does
@@ -396,60 +399,36 @@ public class CommunityFragment extends Fragment {
                 DiagnosticReportUpload.SERVER_BASE_URL, item.url);
     }
 
-    /** Width of one media tile: full card for single-media posts. */
-    private int mediaTileWidth(int itemCount, int availableWidthDp) {
+    /** Height of the post's media carousel: full card width, 10:9 like
+     * the published photos (the carousel shows one media at a time). */
+    private int mediaCarouselHeight(int availableWidthDp) {
         float density = getResources().getDisplayMetrics().density;
         int width = availableWidthDp > 0 ? availableWidthDp
                 : getResources().getDisplayMetrics().widthPixels - Math.round(24 * density);
-        if (itemCount <= 1) return width;
-        return Math.round(width * 0.62f);
+        return Math.round(width * 0.9f);
     }
 
     /**
-     * Populates one media row with the post's items in order: photos as
-     * pixelated images (no tap action), videos autoplaying INLINE in their
-     * tile (muted, looping) over their thumbnail poster.
+     * Populates one post's media carousel (Instagram-style, one media
+     * visible at a time): photos as pixelated images (no tap action),
+     * videos autoplaying INLINE in the current page (muted, looping)
+     * over their thumbnail poster. Only the current page's video plays:
+     * the page-change callback re-syncs the post's inline videos, so the
+     * outgoing page pauses and the incoming one starts.
      */
-    private void populateMediaRow(LinearLayout row, CommunityGalleryClient.Post post,
-                                  int targetPx, int rowWidthPx) {
-        // A rebind replaces the row's views: the old tiles' attach-state
+    private void populateMediaCarousel(final GalleryAdapter.PostHolder holder,
+                                       CommunityGalleryClient.Post post,
+                                       int rowWidthPx) {
+        // A rebind replaces the pages: the old tiles' attach-state
         // listeners release their playback on the removal (detached from
         // window), so nothing keeps playing from a rebound card.
-        row.removeAllViews();
-        LayoutInflater inflater = LayoutInflater.from(row.getContext());
-        float density = getResources().getDisplayMetrics().density;
-        int tileWidth = mediaTileWidth(post.items.size(), rowWidthPx);
-        int tileHeight = Math.round(tileWidth * 0.9f); // 10:9 like the published photos
-        for (final CommunityGalleryClient.PostItem item : post.items) {
-            View tile = inflater.inflate(R.layout.item_community_media_tile, row, false);
-            LinearLayout.LayoutParams params =
-                    new LinearLayout.LayoutParams(tileWidth, tileHeight);
-            params.setMarginEnd(Math.round(4 * density));
-            tile.setLayoutParams(params);
-            ImageView image = tile.findViewById(R.id.communityTileImage);
-            ImageView muteBadge = tile.findViewById(R.id.communityTileMute);
-            VideoView videoView = tile.findViewById(R.id.communityTileVideo);
-            final String absolute = absoluteMediaUrl(item);
-            if (CommunityGalleryClient.KIND_VIDEO.equals(item.kind)) {
-                loadVideoThumbnail(absolute, image, targetPx);
-                attachInlineVideo(tile, absolute, videoView, image, muteBadge);
-            } else {
-                videoView.setVisibility(View.GONE);
-                muteBadge.setVisibility(View.GONE);
-                loadThumbnail(absolute, image, targetPx);
-                // Photos are not tappable: nothing opens from a media tap.
-                tile.setOnClickListener(null);
-            }
-            row.addView(tile);
-        }
-        // A card's media row scrolls horizontally: a tile scrolled out of
-        // the row must pause (the feed's vertical scroll is already
-        // covered by the tiles' attach-state listeners).
-        ViewParent scrollerParent = row.getParent();
-        if (scrollerParent instanceof HorizontalScrollView) {
-            ((HorizontalScrollView) scrollerParent).setOnScrollChangeListener(
-                    (v, scrollX, scrollY, oldScrollX, oldScrollY) -> syncInlineVideos());
-        }
+        int tileHeight = mediaCarouselHeight(rowWidthPx);
+        ViewGroup.LayoutParams pagerParams = holder.mediaPager.getLayoutParams();
+        pagerParams.height = tileHeight;
+        holder.mediaPager.setLayoutParams(pagerParams);
+        holder.mediaAdapter.submit(post);
+        holder.mediaPager.setCurrentItem(0, false);
+        holder.mediaDots.update(post.items.size(), 0);
     }
 
     /** Loads the thumbnail of one community photo (memory cache first). */
@@ -550,8 +529,7 @@ public class CommunityFragment extends Fragment {
             PostHolder postHolder = (PostHolder) holder;
             postHolder.featuredStar.setVisibility(
                     !galleryPostsMode && post.featured ? View.VISIBLE : View.GONE);
-            populateMediaRow(postHolder.mediaRow, post, THUMBNAIL_TARGET_PX,
-                    galleryFeed.getWidth());
+            populateMediaCarousel(postHolder, post, galleryFeed.getWidth());
             postHolder.meta.setText(buildFeedMetaLine(post));
             postHolder.likes.setText(likesLabel(post.likes));
             boolean alreadyLiked = likedPostIds.contains(post.id);
@@ -581,7 +559,9 @@ public class CommunityFragment extends Fragment {
         }
 
         class PostHolder extends RecyclerView.ViewHolder {
-            final LinearLayout mediaRow;
+            final ViewPager2 mediaPager;
+            final CarouselDots mediaDots;
+            final MediaPagerAdapter mediaAdapter;
             final ImageView featuredStar;
             final TextView meta;
             final TextView likes;
@@ -590,12 +570,108 @@ public class CommunityFragment extends Fragment {
 
             PostHolder(View itemView) {
                 super(itemView);
-                mediaRow = itemView.findViewById(R.id.communityMediaRow);
+                mediaPager = itemView.findViewById(R.id.communityMediaPager);
+                mediaDots = new CarouselDots(
+                        itemView.findViewById(R.id.communityMediaDots));
                 featuredStar = itemView.findViewById(R.id.communityFeaturedStar);
                 meta = itemView.findViewById(R.id.tvCommunityMeta);
                 likes = itemView.findViewById(R.id.tvCommunityLikes);
                 like = itemView.findViewById(R.id.btnCommunityLike);
                 copyLink = itemView.findViewById(R.id.btnCommunityCopyLink);
+                mediaAdapter = new MediaPagerAdapter(mediaPager);
+                mediaPager.setAdapter(mediaAdapter);
+                // Carousel page changes: update the dots and re-sync the
+                // post's inline videos — the outgoing page's video pauses,
+                // the incoming page's starts (never two videos of the
+                // same post at once).
+                mediaPager.registerOnPageChangeCallback(new ViewPager2.OnPageChangeCallback() {
+                    @Override
+                    public void onPageSelected(int position) {
+                        mediaDots.update(mediaAdapter.getItemCount(), position);
+                        syncInlineVideos();
+                    }
+
+                    @Override
+                    public void onPageScrolled(int position, float positionOffset,
+                                               int positionOffsetPixels) {
+                        // While the swipe is in flight, so a page that
+                        // just became visible starts without waiting for
+                        // the settle.
+                        syncInlineVideos();
+                    }
+                });
+            }
+        }
+
+        /**
+         * One media page of a post's carousel: photo (pixelated) or
+         * video (poster until the first decoded frame, then INLINE
+         * playback in this page).
+         */
+        class MediaPagerAdapter extends RecyclerView.Adapter<MediaTileHolder> {
+            private final ViewPager2 pager;
+            private CommunityGalleryClient.Post post;
+            private final List<String> urls = new ArrayList<>();
+
+            MediaPagerAdapter(ViewPager2 pager) {
+                this.pager = pager;
+            }
+
+            /** Replaces the carousel's content with one post's media. */
+            void submit(CommunityGalleryClient.Post newPost) {
+                post = newPost;
+                urls.clear();
+                for (CommunityGalleryClient.PostItem item : newPost.items) {
+                    urls.add(absoluteMediaUrl(item));
+                }
+                notifyDataSetChanged();
+            }
+
+            @NonNull
+            @Override
+            public MediaTileHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+                View page = LayoutInflater.from(parent.getContext())
+                        .inflate(R.layout.item_community_media_tile, parent, false);
+                page.setLayoutParams(new RecyclerView.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                return new MediaTileHolder(page);
+            }
+
+            @Override
+            public void onBindViewHolder(@NonNull MediaTileHolder holder, int position) {
+                CommunityGalleryClient.PostItem item = post.items.get(position);
+                final String absolute = urls.get(position);
+                if (CommunityGalleryClient.KIND_VIDEO.equals(item.kind)) {
+                    loadVideoThumbnail(absolute, holder.image, THUMBNAIL_TARGET_PX);
+                    attachInlineVideo(holder.tile, absolute, holder.videoView,
+                            holder.image, holder.muteBadge, pager, position);
+                } else {
+                    holder.videoView.setVisibility(View.GONE);
+                    holder.muteBadge.setVisibility(View.GONE);
+                    loadThumbnail(absolute, holder.image, THUMBNAIL_TARGET_PX);
+                    // Photos are not tappable: nothing opens from a media tap.
+                    holder.tile.setOnClickListener(null);
+                }
+            }
+
+            @Override
+            public int getItemCount() {
+                return post == null ? 0 : post.items.size();
+            }
+        }
+
+        class MediaTileHolder extends RecyclerView.ViewHolder {
+            final View tile;
+            final ImageView image;
+            final ImageView muteBadge;
+            final VideoView videoView;
+
+            MediaTileHolder(View itemView) {
+                super(itemView);
+                tile = itemView.findViewById(R.id.communityMediaTile);
+                image = itemView.findViewById(R.id.communityTileImage);
+                muteBadge = itemView.findViewById(R.id.communityTileMute);
+                videoView = itemView.findViewById(R.id.communityTileVideo);
             }
         }
 
@@ -612,9 +688,10 @@ public class CommunityFragment extends Fragment {
     // ------------------------------------------------------------------
 
     /**
-     * One feed video tile: its views, its URL and its playback state.
-     * Videos autoplay muted and loop while their tile is visible; a tap
-     * toggles the sound (never two tiles with sound at the same time).
+     * One feed video page: its views, its URL, its carousel position and
+     * its playback state. Videos autoplay muted and loop while their
+     * page is the carousel's CURRENT page and is visible; a tap toggles
+     * the sound (never two tiles with sound at the same time).
      */
     private static final class InlineVideo {
         final View tile;
@@ -622,6 +699,10 @@ public class CommunityFragment extends Fragment {
         final VideoView videoView;
         final ImageView poster;
         final ImageView muteBadge;
+        /** The post's carousel this page belongs to. */
+        final ViewPager2 pager;
+        /** The page's position inside its carousel. */
+        final int page;
         /** Prepared MediaPlayer of the current playback (null released). */
         MediaPlayer player;
         /** True once the MediaPlayer is prepared (first frame decoding). */
@@ -634,26 +715,30 @@ public class CommunityFragment extends Fragment {
         boolean muted = true;
 
         InlineVideo(View tile, String url, VideoView videoView, ImageView poster,
-                    ImageView muteBadge) {
+                    ImageView muteBadge, ViewPager2 pager, int page) {
             this.tile = tile;
             this.url = url;
             this.videoView = videoView;
             this.poster = poster;
             this.muteBadge = muteBadge;
+            this.pager = pager;
+            this.page = page;
         }
     }
 
     /**
-     * Wires one video tile for inline autoplay, Instagram-style: playback
-     * starts when the tile attaches to the feed (and is visible) and is
-     * released when it detaches (scrolled away, card rebound or recycled,
-     * screen exit); a tap toggles the sound — there is no tap-to-play.
+     * Wires one video page for inline autoplay, Instagram-style: playback
+     * starts when the page attaches to the feed (and is the carousel's
+     * current, visible page) and is released when it detaches (scrolled
+     * away, swiped far enough out, card rebound or recycled, screen
+     * exit); a tap toggles the sound — there is no tap-to-play.
      */
     private void attachInlineVideo(View tile, final String absoluteUrl,
                                    final VideoView videoView, final ImageView poster,
-                                   final ImageView muteBadge) {
+                                   final ImageView muteBadge, final ViewPager2 pager,
+                                   final int page) {
         final InlineVideo entry =
-                new InlineVideo(tile, absoluteUrl, videoView, poster, muteBadge);
+                new InlineVideo(tile, absoluteUrl, videoView, poster, muteBadge, pager, page);
         tile.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
@@ -683,13 +768,16 @@ public class CommunityFragment extends Fragment {
     }
 
     /**
-     * Starts, resumes or pauses one tile's playback to match its current
-     * visibility: visible tiles play (muted, looping), tiles scrolled out
-     * pause, errored tiles never play again.
+     * Starts, resumes or pauses one page's playback to match its current
+     * state: only the carousel's CURRENT page plays, and only while it
+     * is on screen (muted, looping); pages swiped out and cards scrolled
+     * away pause, errored pages never play again.
      */
     private void syncInlineVideo(InlineVideo entry) {
         if (entry.errored) return;
-        boolean shouldPlay = playbackActive && isInlineVideoTileVisible(entry.tile);
+        boolean pageCurrent = entry.pager == null
+                || entry.pager.getCurrentItem() == entry.page;
+        boolean shouldPlay = playbackActive && pageCurrent && isInlineVideoTileVisible(entry.tile);
         if (shouldPlay) {
             if (!entry.prepared && !entry.preparing) {
                 startInlineVideo(entry);

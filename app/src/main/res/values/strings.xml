@@ -144,6 +144,16 @@
     <string name="gallery_publish_post_progress">Publishing the post…</string>
     <string name="gallery_publish_post_success">Post published to the community gallery</string>
     <string name="gallery_publish_share_text_post">My Game Boy Camera post:</string>
+    <string name="gallery_compose_title">Compose a community post</string>
+    <string name="gallery_compose_add_media">Add media</string>
+    <string name="gallery_compose_remove">Remove from the post</string>
+    <string name="gallery_compose_strip">Post media — swipe to browse</string>
+    <string name="gallery_compose_page">Media %1$d of %2$d</string>
+    <string name="gallery_compose_picker_title">Add media to the post</string>
+    <string name="gallery_compose_picker_hint">Pick media to add to the same post — %1$d left of %2$d.</string>
+    <string name="gallery_compose_picker_add">Add</string>
+    <string name="community_post_media">Post media — swipe to browse</string>
+    <string name="community_post_page">Media %1$d of %2$d</string>
     <string name="gallery_viewer_finish_editing">Back to photo</string>
     <string name="gallery_delete_action">Delete</string>
     <string name="gallery_delete_photo_confirm">Permanently delete this Game Boy photo from the app?</string>

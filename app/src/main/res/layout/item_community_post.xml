@@ -1,11 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One feed card of the community gallery (posts v2): the post's media
-     in order inside a horizontally scrollable row (photos as images,
-     videos playing INLINE in their tile), one meta line and an action
-     row (like heart + count, copy link) inside a 10dp rounded card. The
-     card itself is NOT tappable — every action is a button on the card.
-     Single-media posts keep the legacy full-width 10:9 look (tile width
-     is set in code). -->
+     in order inside an Instagram-style swipeable CAROUSEL (ViewPager2 —
+     one media visible at a time, small page dots under the media, none
+     for single-media posts; photos as pixelated images, videos playing
+     INLINE in the current page — muted, looping, autoplayed while
+     visible), one meta line and an action row (like heart + count, copy
+     link) inside a 10dp rounded card. The card itself is NOT tappable —
+     every action is a button on the card. The media height keeps the
+     legacy 10:9 look (set from code at bind). -->
 <com.google.android.material.card.MaterialCardView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
@@ -22,18 +24,11 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content">
 
-            <HorizontalScrollView
+            <androidx.viewpager2.widget.ViewPager2
+                android:id="@+id/communityMediaPager"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:overScrollMode="never"
-                android:scrollbars="none">
-
-                <LinearLayout
-                    android:id="@+id/communityMediaRow"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal" />
-            </HorizontalScrollView>
+                android:contentDescription="@string/community_post_media" />
 
             <ImageView
                 android:id="@+id/communityFeaturedStar"
@@ -43,6 +38,17 @@
                 android:layout_margin="6dp"
                 android:contentDescription="@string/community_featured"
                 android:src="@drawable/ic_star"
+                android:visibility="gone" />
+
+            <!-- Instagram-style page dots, bottom-center of the media
+                 (hidden for single-media posts; populated from code). -->
+            <LinearLayout
+                android:id="@+id/communityMediaDots"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="bottom|center_horizontal"
+                android:layout_marginBottom="8dp"
+                android:orientation="horizontal"
                 android:visibility="gone" />
         </FrameLayout>
 

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One tile of the compose dialog's add-media picker: photo or live
+     video thumbnail with the gallery grid's multi-select state (teal
+     overlay + check, same drawables as the grid tiles). -->
+<androidx.cardview.widget.CardView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="96dp"
+    android:foreground="?attr/selectableItemBackground"
+    app:cardBackgroundColor="@color/imageview_bg"
+    app:cardCornerRadius="10dp"
+    app:cardElevation="0dp">
+
+    <ImageView
+        android:id="@+id/composePickerThumbnail"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:contentDescription="@null"
+        android:scaleType="centerCrop" />
+
+    <!-- Video marker (the tile shows the video's poster). -->
+    <TextView
+        android:id="@+id/composePickerVideoBadge"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:layout_gravity="center"
+        android:background="@drawable/bg_video_play"
+        android:gravity="center"
+        android:text="▶"
+        android:textColor="@android:color/white"
+        android:textSize="20sp"
+        android:visibility="gone" />
+
+    <!-- Multi-select state: same overlay + check as the gallery grid. -->
+    <View
+        android:id="@+id/composePickerOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_gallery_selection_overlay"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/composePickerCheck"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="6dp"
+        android:contentDescription="@string/photo_selected"
+        android:src="@drawable/ic_gallery_selected"
+        android:visibility="gone" />
+</androidx.cardview.widget.CardView>

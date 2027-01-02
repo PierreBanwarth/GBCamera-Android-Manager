@@ -124,6 +124,16 @@
     <string name="gallery_publish_post_progress">Publication du post…</string>
     <string name="gallery_publish_post_success">Post publié dans la galerie communautaire</string>
     <string name="gallery_publish_share_text_post">Mon post Game Boy Camera :</string>
+    <string name="gallery_compose_title">Composer un post communautaire</string>
+    <string name="gallery_compose_add_media">Ajouter un média</string>
+    <string name="gallery_compose_remove">Retirer du post</string>
+    <string name="gallery_compose_strip">Médias du post — glisse pour parcourir</string>
+    <string name="gallery_compose_page">Média %1$d sur %2$d</string>
+    <string name="gallery_compose_picker_title">Ajouter des médias au post</string>
+    <string name="gallery_compose_picker_hint">Choisis des médias à ajouter au même post — %1$d restant(s) sur %2$d.</string>
+    <string name="gallery_compose_picker_add">Ajouter</string>
+    <string name="community_post_media">Médias du post — glisse pour parcourir</string>
+    <string name="community_post_page">Média %1$d sur %2$d</string>
     <string name="capture_session_active">Session active : %1$s · %2$s</string>
     <string name="capture_session_new">Nouvelle session</string>
     <string name="capture_session_create">Démarrer la session</string>

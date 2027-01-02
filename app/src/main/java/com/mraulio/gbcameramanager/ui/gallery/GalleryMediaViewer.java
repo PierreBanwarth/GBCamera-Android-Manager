@@ -29,7 +29,6 @@ import android.widget.VideoView;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.CheckBox;
-import android.widget.EditText;
 import android.widget.Spinner;
 
 import androidx.appcompat.app.AlertDialog;
@@ -57,7 +56,6 @@ import java.io.InputStream;
 import java.io.IOException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -992,81 +990,55 @@ final class GalleryMediaViewer {
                 }).show();
     }
 
+    /**
+     * Opens the Instagram-style COMPOSE dialog ("a post is a COLLECTION
+     * of media, not one media"): the currently viewed photo/video is
+     * item 1 of a draft post, more media can join the same post from the
+     * add-media picker (capped at 6 items), and Publish sends the whole
+     * draft as ONE post through the posts endpoint — with the legacy
+     * photo-by-photo fallback on old collectors, as in the grid path.
+     */
     private void showPublishDialog() {
         GalleryTimeline.Item item = currentItem();
         if (item == null || (item.image == null && !item.isVideo())) return;
-        View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_publish_gallery, null);
-        EditText titleInput = dialogView.findViewById(R.id.editPublishTitle);
-        EditText pseudoInput = dialogView.findViewById(R.id.editPublishPseudo);
-        pseudoInput.setText(PublishedPhotosStore.loadDisplayName(activity));
-        Telemetry.record("gallery_publish_opened", null);
-        new AlertDialog.Builder(activity)
-                .setTitle(R.string.gallery_publish_title)
-                .setView(dialogView)
-                .setPositiveButton(R.string.gallery_publish_button, (dialog, which) -> {
-                    String pseudo = GalleryPublisher.normalizeDisplayName(pseudoInput.getText().toString());
-                    // Persist the voluntary pseudo only when the user actually publishes.
-                    PublishedPhotosStore.saveDisplayName(activity, pseudo);
-                    String title = titleInput.getText().toString();
-                    if (item.isVideo()) {
-                        // Posts v2: a one-video post via the posts endpoint,
-                        // same guards and legacy fallback as the grid path.
-                        publishVideoPost(item.video, title, pseudo);
-                        return;
+        JSONObject openedPayload = new JSONObject();
+        try {
+            openedPayload.put("compose", true);
+            openedPayload.put("count", 1);
+            openedPayload.put("video_count", item.isVideo() ? 1 : 0);
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("gallery_publish_opened", openedPayload);
+        PostComposeDialog.show(activity, items, item,
+                new PostComposeDialog.Listener() {
+                    @Override
+                    public void onPublishDraft(List<GbcImage> photos,
+                                               List<LiveVideoLibrary.Video> videos,
+                                               String title, String pseudo) {
+                        // Persist the voluntary pseudo only when the user
+                        // actually publishes.
+                        PublishedPhotosStore.saveDisplayName(activity, pseudo);
+                        publishDraftPost(photos, videos, title, pseudo);
                     }
-                    Utils.toast(activity, activity.getString(R.string.gallery_publish_progress));
-                    GalleryPublisher.publish(activity, item.image, title, pseudo,
-                            new GalleryPublisher.Listener() {
-                                @Override
-                                public void onPublished(String id, String deleteToken, boolean isPost) {
-                                    if (root.getVisibility() != VISIBLE) return;
-                                    // Owner request: no popup after a successful
-                                    // send — toast only; the Community screen's
-                                    // "My photos" tab keeps view/share/delete.
-                                    Utils.toast(activity, activity.getString(
-                                            isPost ? R.string.gallery_publish_post_success
-                                                    : R.string.gallery_publish_success));
-                                }
-
-                                @Override
-                                public void onPublished(String photoId, String deleteToken) {
-                                    if (root.getVisibility() != VISIBLE) return;
-                                    Utils.toast(activity, activity.getString(R.string.gallery_publish_success));
-                                }
-
-                                @Override
-                                public void onFailure(String message) {
-                                    if (root.getVisibility() != VISIBLE) return;
-                                    Utils.toast(activity, activity.getString(R.string.gallery_publish_failed,
-                                            message == null ? "" : message));
-                                }
-                            });
-                })
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+                });
     }
 
     /**
-     * Publishes one live video from the viewer as a one-video community
-     * post (posts v2): the client-side size guard runs before any upload,
-     * then {@link GalleryBatchPublisher#publishSelection} builds the
-     * media, re-checks the post limits and POSTs to /api/gallery/posts.
-     * An older collector (404, no posts endpoint) cannot take videos and
-     * the per-item failure is reported; the legacy fallback stays
-     * photo-only.
+     * Publishes the composed draft (photos AND live videos) as ONE
+     * community post (posts v2): {@link GalleryBatchPublisher#publishSelection}
+     * builds the media, re-checks the post limits and POSTs to
+     * /api/gallery/posts. An older collector (404, no posts endpoint)
+     * falls back to the legacy sequential per-photo publish; videos are
+     * reported as per-item failures there.
      */
-    private void publishVideoPost(LiveVideoLibrary.Video video, String rawTitle, String pseudo) {
+    private void publishDraftPost(List<GbcImage> photos, List<LiveVideoLibrary.Video> videos,
+                                  String rawTitle, String pseudo) {
+        if (photos.isEmpty() && videos.isEmpty()) return;
         final String title = GalleryPublisher.normalizeTitle(rawTitle);
-        long size = GalleryPostPublisher.uriSizeBytes(activity, video.uri);
-        if (size > GalleryPostPublisher.MAX_VIDEO_BYTES) {
-            Utils.toast(activity, activity.getString(R.string.gallery_publish_video_too_large,
-                    video.name == null ? "" : video.name));
-            return;
-        }
+        final int itemCount = photos.size() + videos.size();
         Utils.toast(activity, activity.getString(R.string.gallery_publish_progress));
         final StringBuilder failure = new StringBuilder();
-        GalleryBatchPublisher.publishSelection(activity, new ArrayList<>(),
-                Collections.singletonList(video), title, pseudo,
+        GalleryBatchPublisher.publishSelection(activity, photos, videos, title, pseudo,
                 new GalleryBatchPublisher.SelectionListener() {
                     @Override
                     public void onPostPublished(String postId, String deleteToken) {
@@ -1077,8 +1049,9 @@ final class GalleryMediaViewer {
                                 PublishedPhotosStore.Entry.KIND_POST, System.currentTimeMillis()));
                         JSONObject payload = new JSONObject();
                         try {
-                            payload.put("count", 1);
-                            payload.put("video_count", 1);
+                            payload.put("count", itemCount);
+                            payload.put("photo_count", photos.size());
+                            payload.put("video_count", videos.size());
                             payload.put("mode", "post");
                             payload.put("success", true);
                         } catch (JSONException ignored) {
@@ -1094,15 +1067,30 @@ final class GalleryMediaViewer {
                         // Legacy fallback: a video cannot be published
                         // through the old single-photo API.
                         if (errorMessage != null) failure.append(itemName == null ? "" : itemName)
-                                .append(" — ").append(errorMessage);
+                                .append(" — ").append(errorMessage).append('\n');
                     }
 
                     @Override
                     public void onFinished(int published, int failed) {
                         if (root.getVisibility() != VISIBLE) return;
-                        Utils.toast(activity, activity.getString(R.string.gallery_publish_failed,
-                                failure.length() > 0 ? failure.toString()
-                                        : activity.getString(R.string.gallery_publish_video_legacy)));
+                        JSONObject payload = new JSONObject();
+                        try {
+                            payload.put("count", itemCount);
+                            payload.put("photo_count", photos.size());
+                            payload.put("video_count", videos.size());
+                            payload.put("success_count", published);
+                            payload.put("failed_count", failed);
+                            payload.put("mode", "legacy");
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("gallery_publish_batch", payload);
+                        if (failed == 0) {
+                            Utils.toast(activity, activity.getString(R.string.gallery_publish_success));
+                        } else {
+                            Utils.toast(activity, activity.getString(R.string.gallery_publish_failed,
+                                    failure.length() > 0 ? failure.toString().trim()
+                                            : activity.getString(R.string.gallery_publish_video_legacy)));
+                        }
                     }
 
                     @Override

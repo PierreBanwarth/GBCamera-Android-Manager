@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Inactive page dot of a swipeable media carousel/strip (Instagram
+     style): small translucent white dot over the media. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="oval">
+    <solid android:color="#99FFFFFF" />
+</shape>
