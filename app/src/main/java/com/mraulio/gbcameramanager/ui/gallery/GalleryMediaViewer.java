@@ -64,6 +64,7 @@ import java.util.Locale;
 import java.util.UUID;
 
 import static android.view.View.GONE;
+import static android.view.View.INVISIBLE;
 import static android.view.View.VISIBLE;
 
 @UnstableApi
@@ -292,9 +293,17 @@ final class GalleryMediaViewer {
         photoTools.removeAllViews();
         photoToolsScroll.setVisibility(GONE);
         mediaActions.setVisibility(VISIBLE);
-        editButton.setVisibility(GONE);
+        // Reserve the slots this media WILL show, INVISIBLE during the
+        // async load/preparation: the action buttons share equal weights,
+        // so toggling a sibling GONE -> VISIBLE after the decode made the
+        // other icons visibly shift on every page change. INVISIBLE keeps
+        // the layout stable; the load/prepare callbacks switch to VISIBLE
+        // as before, and a media type that never shows them keeps GONE.
+        boolean willEdit = item.image != null || item.isVideo() || item.isPanoramaImage();
+        boolean willPublish = item.image != null || item.isVideo();
+        editButton.setVisibility(willEdit ? INVISIBLE : GONE);
         deleteButton.setVisibility(VISIBLE);
-        publishButton.setVisibility(GONE);
+        publishButton.setVisibility(willPublish ? INVISIBLE : GONE);
         shareButton.setEnabled(item.image == null);
         progressBar.setVisibility(GONE);
         titleView.setVisibility(GONE);
