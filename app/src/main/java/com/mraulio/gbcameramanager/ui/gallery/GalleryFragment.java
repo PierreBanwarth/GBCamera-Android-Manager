@@ -43,6 +43,7 @@ import android.app.AlertDialog;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.BroadcastReceiver;
 import android.content.IntentFilter;
@@ -205,6 +206,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     public static List<GbcImage> filteredGbcImages = Collections.synchronizedList(new ArrayList<>());
     static boolean updatingFromChangeImage = false;
     static List<Integer> selectedImages = new ArrayList<>();
+    /** Live videos selected in multi-select mode (posts v2): parallel to
+     * selectedImages, which keeps photo indexes for the other batch tools. */
+    static List<LiveVideoLibrary.Video> selectedVideos = new ArrayList<>();
     static int itemsPerPage = StaticValues.imagesPage;
     static int startIndex = 0;
     static int endIndex = 0;
@@ -323,7 +327,11 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     openGalleryViewer(item);
                     return;
                 }
-                if (item.isVideo() || item.isPanoramaImage()) return;
+                if (item.isVideo()) {
+                    toggleVideoSelection(item.video);
+                    return;
+                }
+                if (item.isPanoramaImage()) return;
                 int globalImageIndex = item.photoIndex;
                 toggleGallerySelection(globalImageIndex);
             }
@@ -334,8 +342,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             @Override
             public boolean onItemLongClick(AdapterView<?> parent, View view, int position, long id) {
                 GalleryTimeline.Item item = galleryTimelineItem(position);
-                if (item == null || item.isVideo() || item.isPanoramaImage() || item.isSessionHeader()
+                if (item == null || item.isPanoramaImage() || item.isSessionHeader()
                     || item.isSessionHeaderFiller() || item.isSessionGap() || item.isSpacer()) return true;
+                if (item.isVideo()) {
+                    toggleVideoSelection(item.video);
+                    return true;
+                }
                 toggleGallerySelection(item.photoIndex);
                 return true;
             }
@@ -369,7 +381,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         popup.getMenu().findItem(R.id.action_gbstorage_sync)
                 .setVisible(showGbStorage && selectionMode[0] && !selectedImages.isEmpty());
         popup.getMenu().findItem(R.id.action_publish_community)
-                .setVisible(selectionMode[0] && !selectedImages.isEmpty());
+                .setVisible(selectionMode[0]
+                        && (!selectedImages.isEmpty() || !selectedVideos.isEmpty()));
         popup.setOnMenuItemClickListener(this::onOptionsItemSelected);
         popup.show();
     }
@@ -684,12 +697,17 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 new UnifiedGalleryAdapter.Listener() {
                     @Override
                     public void onVideoClick(LiveVideoLibrary.Video video) {
-                        if (activeGallery != null && !selectionMode[0]) {
-                            for (GalleryTimeline.Item item : galleryTimeline) {
-                                if (item.isVideo() && item.video == video) {
-                                    activeGallery.openGalleryViewer(item);
-                                    break;
-                                }
+                        if (activeGallery == null) return;
+                        if (selectionMode[0]) {
+                            // Posts v2: live videos join the multi-select and
+                            // can be published inside a community post.
+                            activeGallery.toggleVideoSelection(video);
+                            return;
+                        }
+                        for (GalleryTimeline.Item item : galleryTimeline) {
+                            if (item.isVideo() && item.video == video) {
+                                activeGallery.openGalleryViewer(item);
+                                break;
                             }
                         }
                     }
@@ -697,6 +715,11 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     @Override
                     public void onThumbnailNeeded(GalleryTimeline.Item item, int position) {
                         loadGalleryThumbnail(item, position, generation);
+                    }
+
+                    @Override
+                    public boolean isVideoSelected(LiveVideoLibrary.Video video) {
+                        return selectedVideos.contains(video);
                     }
                 });
         gridView.setAdapter(adapter);
@@ -831,8 +854,9 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
             tv.setVisibility(VISIBLE);
             return;
         }
-        if (!selectedImages.isEmpty()) {
-            tv.setText(tv.getContext().getString(R.string.selected_images) + selectedImages.size());
+        if (!selectedImages.isEmpty() || !selectedVideos.isEmpty()) {
+            tv.setText(tv.getContext().getString(R.string.selected_images)
+                    + (selectedImages.size() + selectedVideos.size()));
             tv.setVisibility(VISIBLE);
         } else if (!selectedFilterTags.isEmpty() || !hiddenFilterTags.isEmpty() || filterByDate) {
             tv.setText(tv.getContext().getString(R.string.filtered_images) + filteredGbcImages.size());
@@ -1782,7 +1806,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 }
                 return true;
             case R.id.action_publish_community:
-                if (selectionMode[0] && !selectedImages.isEmpty()) {
+                if (selectionMode[0] && (!selectedImages.isEmpty() || !selectedVideos.isEmpty())) {
                     publishSelectedToCommunity();
                 } else {
                     Utils.toast(getContext(), getString(R.string.no_selected));
@@ -2444,6 +2468,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     public static void hideSelectionOptions(Activity activity) {
         showEditMenuButton = false;
         selectedImages.clear();
+        selectedVideos.clear();
         selectionMode[0] = false;
         alreadyMultiSelect = false;
         notifyGalleryTimelineAdapter();
@@ -2459,11 +2484,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     }
 
     /**
-     * Batch publish of the multi-selected photos to the community gallery
-     * (multi-select mode of the phone gallery grid). The credit fields
-     * (title, pseudo) are asked once for the whole batch; each photo keeps
-     * its own palette credit, and photos are published sequentially with
-     * progress and per-item success/failure (GalleryBatchPublisher).
+     * Publish of the multi-selected media (photos AND live videos) to the
+     * community gallery as ONE post (posts v2, GalleryBatchPublisher). The
+     * credit fields (title, pseudo) are asked once for the whole post; each
+     * photo keeps its own palette credit. When the collector predates the
+     * posts endpoint, the publisher falls back to the legacy sequential
+     * single-photo publishes (with per-item progress).
      */
     private void publishSelectedToCommunity() {
         List<GbcImage> batch = new ArrayList<>();
@@ -2474,7 +2500,25 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 batch.add(filteredGbcImages.get(index));
             }
         }
-        if (batch.isEmpty()) return;
+        List<LiveVideoLibrary.Video> videos = new ArrayList<>(selectedVideos);
+        if (batch.isEmpty() && videos.isEmpty()) return;
+
+        // Client-side post limits, with a clear message before anything is
+        // rendered or uploaded (the publisher re-checks server-side limits).
+        int itemCount = batch.size() + videos.size();
+        if (itemCount > GalleryPostPublisher.MAX_POST_ITEMS) {
+            Utils.toast(getContext(), getString(R.string.gallery_publish_post_max_items,
+                    GalleryPostPublisher.MAX_POST_ITEMS, itemCount));
+            return;
+        }
+        for (LiveVideoLibrary.Video video : videos) {
+            long size = GalleryPostPublisher.uriSizeBytes(requireContext(), video.uri);
+            if (size > GalleryPostPublisher.MAX_VIDEO_BYTES) {
+                Utils.toast(getContext(), getString(R.string.gallery_publish_video_too_large,
+                        video.name == null ? "" : video.name));
+                return;
+            }
+        }
 
         View dialogView = LayoutInflater.from(requireContext())
                 .inflate(R.layout.dialog_publish_gallery, null);
@@ -2486,57 +2530,123 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         JSONObject openedPayload = new JSONObject();
         try {
             openedPayload.put("batch", true);
-            openedPayload.put("count", batch.size());
+            openedPayload.put("count", itemCount);
+            openedPayload.put("video_count", videos.size());
         } catch (JSONException ignored) {
         }
         Telemetry.record("gallery_publish_opened", openedPayload);
         final List<GbcImage> publishBatch = batch;
+        final List<LiveVideoLibrary.Video> publishVideos = videos;
         new AlertDialog.Builder(requireContext())
-                .setTitle(getString(R.string.gallery_publish_batch_title, publishBatch.size()))
+                .setTitle(getString(R.string.gallery_publish_batch_title, itemCount))
                 .setView(dialogView)
                 .setPositiveButton(R.string.gallery_publish_button, (dialog, which) -> {
                     String pseudo = GalleryPublisher.normalizeDisplayName(pseudoInput.getText().toString());
                     // Persist the voluntary pseudo only when the user actually publishes.
                     PublishedPhotosStore.saveDisplayName(requireContext(), pseudo);
-                    startBatchPublish(publishBatch, titleInput.getText().toString(), pseudo);
+                    startSelectionPublish(publishBatch, publishVideos,
+                            titleInput.getText().toString(), pseudo);
                 })
                 .setNegativeButton(R.string.cancel, null)
                 .show();
     }
 
-    private void startBatchPublish(List<GbcImage> batch, String title, String pseudo) {
+    private void startSelectionPublish(List<GbcImage> photos, List<LiveVideoLibrary.Video> videos,
+                                       String title, String pseudo) {
+        int itemCount = photos.size() + videos.size();
         LoadingDialog progress = new LoadingDialog(requireContext(),
-                getString(R.string.gallery_publish_batch_progress, 0, batch.size()));
+                getString(R.string.gallery_publish_post_progress));
         progress.showDialog();
         List<String> failures = new ArrayList<>();
-        GalleryBatchPublisher.publishAll(requireContext(), batch, title, pseudo,
-                new GalleryBatchPublisher.Listener() {
+        GalleryBatchPublisher.publishSelection(requireContext(), photos, videos, title, pseudo,
+                new GalleryBatchPublisher.SelectionListener() {
                     @Override
-                    public void onItemDone(int done, int total, GbcImage image,
+                    public void onPostPublished(String postId, String deleteToken) {
+                        if (!isAdded()) return;
+                        progress.dismissDialog();
+                        hideSelectionOptions(getActivity());
+                        JSONObject payload = new JSONObject();
+                        try {
+                            payload.put("count", itemCount);
+                            payload.put("photo_count", photos.size());
+                            payload.put("video_count", videos.size());
+                            payload.put("mode", "post");
+                            payload.put("success", true);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("gallery_publish_batch", payload);
+                        showPostPublishedDialog(GalleryPostPublisher.postPageUrl(postId));
+                    }
+
+                    @Override
+                    public void onItemDone(int done, int total, String itemName,
                                            String photoId, String errorMessage) {
+                        if (!isAdded()) return;
                         progress.setLoadingDialogText(getString(
                                 R.string.gallery_publish_batch_progress, done, total));
                         if (errorMessage != null) {
-                            String name = image.getName() == null ? "" : image.getName();
-                            failures.add(name + " — " + errorMessage);
+                            failures.add(itemName + " — " + errorMessage);
                         }
                     }
 
                     @Override
                     public void onFinished(int published, int failed) {
+                        if (!isAdded()) return;
                         progress.dismissDialog();
                         JSONObject batchPayload = new JSONObject();
                         try {
-                            batchPayload.put("count", batch.size());
+                            batchPayload.put("count", itemCount);
                             batchPayload.put("success_count", published);
                             batchPayload.put("failed_count", failed);
+                            batchPayload.put("mode", "legacy");
                         } catch (JSONException ignored) {
                         }
                         Telemetry.record("gallery_publish_batch", batchPayload);
-                        if (!isAdded()) return;
+                        if (failed == 0) {
+                            hideSelectionOptions(getActivity());
+                        }
                         showBatchPublishSummary(published, failed, failures);
                     }
+
+                    @Override
+                    public void onFailure(String message) {
+                        if (!isAdded()) return;
+                        progress.dismissDialog();
+                        Utils.toast(getContext(), getString(R.string.gallery_publish_failed,
+                                message == null ? "" : message));
+                    }
                 });
+    }
+
+    /** One-post success dialog: view the post online, share its link, close. */
+    private void showPostPublishedDialog(String url) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.gallery_publish_post_success)
+                .setMessage(getString(R.string.gallery_publish_post_summary))
+                .setPositiveButton(R.string.gallery_publish_view_online, (dialog, which) -> {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                    } catch (ActivityNotFoundException | SecurityException error) {
+                        Utils.toast(getContext(), getString(R.string.gallery_publish_open_error,
+                                error.getMessage() == null ? error.getClass().getSimpleName()
+                                        : error.getMessage()));
+                    }
+                })
+                .setNegativeButton(R.string.gallery_publish_share_link, (dialog, which) -> {
+                    Intent intent = new Intent(Intent.ACTION_SEND);
+                    intent.setType("text/plain");
+                    intent.putExtra(Intent.EXTRA_TEXT,
+                            getString(R.string.gallery_publish_share_text_post) + " " + url);
+                    try {
+                        startActivity(Intent.createChooser(intent, getString(R.string.share)));
+                    } catch (ActivityNotFoundException error) {
+                        Utils.toast(getContext(), getString(R.string.gallery_publish_open_error,
+                                error.getMessage() == null ? error.getClass().getSimpleName()
+                                        : error.getMessage()));
+                    }
+                })
+                .setNeutralButton(R.string.gallery_publish_dismiss, null);
+        builder.show();
     }
 
     /** End-of-batch summary: total published, with per-item failure details. */
@@ -2559,6 +2669,7 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
     private void toggleGallerySelection(int globalImageIndex) {
         if (!selectionMode[0]) {
             selectedImages.clear();
+            selectedVideos.clear();
             selectionMode[0] = true;
             alreadyMultiSelect = false;
         }
@@ -2567,12 +2678,41 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         } else {
             selectedImages.add(globalImageIndex);
         }
-        if (selectedImages.isEmpty()) {
+        if (selectedImages.isEmpty() && selectedVideos.isEmpty()) {
             hideSelectionOptions(getActivity());
             return;
         }
-        alreadyMultiSelect = selectedImages.size() > 1;
-        showEditMenuButton = selectedImages.size() > 1;
+        alreadyMultiSelect = selectedImages.size() + selectedVideos.size() > 1;
+        showEditMenuButton = selectedImages.size() + selectedVideos.size() > 1;
+        if (StaticValues.fab != null) StaticValues.fab.show();
+        updateTitleText();
+        if (getActivity() != null) getActivity().invalidateOptionsMenu();
+        notifyGalleryTimelineAdapter();
+    }
+
+    /**
+     * Toggles one live video in the multi-select mode (posts v2). Kept in a
+     * parallel list: the other batch tools (delete, collage, sync…) still
+     * operate on photo indexes only.
+     */
+    private void toggleVideoSelection(LiveVideoLibrary.Video video) {
+        if (!selectionMode[0]) {
+            selectedImages.clear();
+            selectedVideos.clear();
+            selectionMode[0] = true;
+            alreadyMultiSelect = false;
+        }
+        if (selectedVideos.contains(video)) {
+            selectedVideos.remove(video);
+        } else {
+            selectedVideos.add(video);
+        }
+        if (selectedImages.isEmpty() && selectedVideos.isEmpty()) {
+            hideSelectionOptions(getActivity());
+            return;
+        }
+        alreadyMultiSelect = selectedImages.size() + selectedVideos.size() > 1;
+        showEditMenuButton = selectedImages.size() + selectedVideos.size() > 1;
         if (StaticValues.fab != null) StaticValues.fab.show();
         updateTitleText();
         if (getActivity() != null) getActivity().invalidateOptionsMenu();

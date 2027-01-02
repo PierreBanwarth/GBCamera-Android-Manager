@@ -24,4 +24,22 @@
         android:text="▶"
         android:textColor="@android:color/white"
         android:textSize="20sp" />
+
+    <!-- Multi-select state (posts v2): same overlay + check as photo tiles. -->
+    <View
+        android:id="@+id/galleryVideoSelectionOverlay"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_gallery_selection_overlay"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/galleryVideoSelectionCheck"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:layout_gravity="top|start"
+        android:layout_margin="6dp"
+        android:contentDescription="@string/photo_selected"
+        android:src="@drawable/ic_gallery_selected"
+        android:visibility="gone" />
 </androidx.cardview.widget.CardView>

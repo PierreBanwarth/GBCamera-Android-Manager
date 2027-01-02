@@ -34,23 +34,41 @@ public final class PublishedPhotosStore {
     private static final Type entryListType = new TypeToken<List<Entry>>() {
     }.getType();
 
-    /** One photo published by this install. */
+    /** One published entry of this install: a multi-media post or a legacy photo. */
     public static final class Entry {
+        /** The id is a multi-media post id (posts endpoint). */
+        public static final String KIND_POST = "post";
+        /** The id is a legacy photo id (original single-photo endpoint). */
+        public static final String KIND_PHOTO = "photo";
+
         public String id;
         public String title;
         @SerializedName("display_name")
         public String displayName;
         @SerializedName("delete_token")
         public String deleteToken;
+        /** "post" or "photo"; null on records written before posts existed. */
+        public String kind;
         @SerializedName("published_at")
         public long publishedAt;
 
         public Entry(String id, String title, String displayName, String deleteToken, long publishedAt) {
+            this(id, title, displayName, deleteToken, KIND_PHOTO, publishedAt);
+        }
+
+        public Entry(String id, String title, String displayName, String deleteToken,
+                     String kind, long publishedAt) {
             this.id = id == null ? "" : id;
             this.title = title == null ? "" : title;
             this.displayName = displayName == null ? "" : displayName;
             this.deleteToken = deleteToken == null ? "" : deleteToken;
+            this.kind = kind == null ? KIND_PHOTO : kind;
             this.publishedAt = publishedAt;
+        }
+
+        /** True when the id targets the posts endpoint (share/delete URLs). */
+        public boolean isPost() {
+            return KIND_POST.equals(kind);
         }
     }
 

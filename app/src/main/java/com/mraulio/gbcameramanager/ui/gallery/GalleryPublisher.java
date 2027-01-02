@@ -19,6 +19,8 @@ import java.io.UnsupportedEncodingException;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLEncoder;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
@@ -84,6 +86,14 @@ public final class GalleryPublisher {
 
     public interface Listener {
         void onPublished(String photoId, String deleteToken);
+
+        /**
+         * Publish result with the target endpoint: a multi-media post id
+         * (posts endpoint) or a legacy photo id (older collector fallback).
+         */
+        default void onPublished(String id, String deleteToken, boolean isPost) {
+            onPublished(id, deleteToken);
+        }
 
         void onFailure(String message);
     }
@@ -186,12 +196,59 @@ public final class GalleryPublisher {
             try {
                 byte[] png = GalleryUtils.renderPngBytes(image,
                         new GalleryUtils.ExportOptions(true, PUBLISH_EXPORT_SIZE, false, false));
+                // Posts endpoint first: one photo is a one-item post. An
+                // older collector answers 404 there and the publish falls
+                // back to the legacy single-photo endpoint below.
+                List<GalleryPostPublisher.Media> media = new ArrayList<>();
+                media.add(GalleryPostPublisher.Media.photo(0, palette, png));
+                GalleryPostPublisher.publish(context, title, installId, displayName,
+                        "", media, new GalleryPostPublisher.Listener() {
+                            @Override
+                            public void onPublished(String postId, String deleteToken) {
+                                PublishedPhotosStore.add(context, new PublishedPhotosStore.Entry(
+                                        postId, title, displayName, deleteToken,
+                                        PublishedPhotosStore.Entry.KIND_POST,
+                                        System.currentTimeMillis()));
+                                recordResult(true, png.length, title.length() > 0,
+                                        displayName.length() > 0, null);
+                                postMain(() -> listener.onPublished(postId, deleteToken, true));
+                            }
+
+                            @Override
+                            public void onUnsupported() {
+                                publishLegacy(context, png, title, installId, displayName,
+                                        palette, listener);
+                            }
+
+                            @Override
+                            public void onFailure(String message) {
+                                recordResult(false, 0, title.length() > 0,
+                                        displayName.length() > 0, message);
+                                postMain(() -> listener.onFailure(message));
+                            }
+                        });
+            } catch (IOException | RuntimeException e) {
+                String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+                recordResult(false, 0, title.length() > 0, displayName.length() > 0, message);
+                postMain(() -> listener.onFailure(message));
+            }
+        });
+    }
+
+    /**
+     * Legacy fallback: the collector predates the posts endpoint, publish
+     * the already rendered PNG through the original single-photo API.
+     */
+    private static void publishLegacy(Context context, byte[] png, String title, String installId,
+                                      String displayName, String palette, Listener listener) {
+        postBackground(() -> {
+            try {
                 PublishResult result = doPublish(png, title, installId, displayName, palette);
                 PublishedPhotosStore.add(context, new PublishedPhotosStore.Entry(
                         result.photoId, title, displayName, result.deleteToken,
-                        System.currentTimeMillis()));
+                        PublishedPhotosStore.Entry.KIND_PHOTO, System.currentTimeMillis()));
                 recordResult(true, png.length, title.length() > 0, displayName.length() > 0, null);
-                postMain(() -> listener.onPublished(result.photoId, result.deleteToken));
+                postMain(() -> listener.onPublished(result.photoId, result.deleteToken, false));
             } catch (IOException | RuntimeException e) {
                 String message = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
                 recordResult(false, 0, title.length() > 0, displayName.length() > 0, message);

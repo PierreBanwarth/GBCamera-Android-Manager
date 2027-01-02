@@ -176,4 +176,150 @@ public class GalleryBatchPublisherTest {
         assertEquals(0, finished[0]);
         assertEquals(0, finished[1]);
     }
-}
+
+// ------------------------------------------------------------------
+// Selection publish (posts v2): the whole selection as ONE post, with
+// a legacy sequential fallback when the collector predates the posts
+// endpoint.
+// ------------------------------------------------------------------
+
+    private static GalleryPostPublisher.Media fakeMedia(int index, String palette) {
+        return GalleryPostPublisher.Media.photo(index, palette, new byte[1]);
+    }
+
+    /** Records everything the SelectionListener receives. */
+    private static class RecordingSelectionListener
+            implements GalleryBatchPublisher.SelectionListener {
+        final List<String> events = new ArrayList<>();
+        String postId;
+        String postToken;
+        String failure;
+        int finishedPublished = -1;
+        int finishedFailed = -1;
+
+        @Override
+        public void onPostPublished(String postId, String deleteToken) {
+            this.postId = postId;
+            this.postToken = deleteToken;
+            events.add("post:" + postId);
+        }
+
+        @Override
+        public void onItemDone(int done, int total, String itemName,
+                               String photoId, String errorMessage) {
+            events.add("item:" + done + "/" + total + ":" + itemName + ":"
+                    + (errorMessage == null ? "ok" : errorMessage));
+        }
+
+        @Override
+        public void onFinished(int published, int failed) {
+            this.finishedPublished = published;
+            this.finishedFailed = failed;
+            events.add("finished:" + published + "/" + failed);
+        }
+
+        @Override
+        public void onFailure(String message) {
+            this.failure = message;
+            events.add("failure:" + message);
+        }
+    }
+
+    @Test
+    public void selectionPublishesAsOnePostWithPerMediaPalettes() {
+        List<GbcImage> photos = Arrays.asList(image("a", "A"), image("b", "B"));
+        RecordingSelectionListener listener = new RecordingSelectionListener();
+        List<GalleryPostPublisher.Media> captured[] = new List[1];
+        GalleryBatchPublisher.publishSelection(null, photos, new ArrayList<>(), "T", "P",
+                "install-1", listener,
+                (p, v) -> Arrays.asList(fakeMedia(0, "pal-a"), fakeMedia(1, "pal-b")),
+                (media, postListener) -> {
+                    captured[0] = media;
+                    postListener.onPublished("post-1", "tok-1");
+                },
+                (image, itemListener) -> {
+                    throw new AssertionError("legacy step must not run");
+                });
+        org.junit.Assert.assertEquals("post-1", listener.postId);
+        org.junit.Assert.assertEquals("tok-1", listener.postToken);
+        org.junit.Assert.assertNull(listener.failure);
+        org.junit.Assert.assertEquals(2, captured[0].size());
+        org.junit.Assert.assertEquals("pal-a,pal-b",
+                GalleryPostPublisher.buildPalettesCsv(captured[0]));
+    }
+
+    @Test
+    public void selectionGuardRejectsMoreThanSixMedia() {
+        List<GbcImage> photos = Arrays.asList(image("a", "A"));
+        RecordingSelectionListener listener = new RecordingSelectionListener();
+        List<GalleryPostPublisher.Media> seven = new ArrayList<>();
+        for (int i = 0; i < 7; i++) {
+            seven.add(fakeMedia(i, "bw"));
+        }
+        GalleryBatchPublisher.publishSelection(null, photos, new ArrayList<>(), "T", "P",
+                "install-1", listener,
+                (p, v) -> seven,
+                (media, postListener) -> {
+                    throw new AssertionError("post step must not run");
+                },
+                (image, itemListener) -> {
+                    throw new AssertionError("legacy step must not run");
+                });
+        org.junit.Assert.assertNotNull(listener.failure);
+        org.junit.Assert.assertTrue(listener.failure, listener.failure.contains("at most 6"));
+    }
+
+    @Test
+    public void mediaBuilderFailureBecomesOnFailure() {
+        List<GbcImage> photos = Arrays.asList(image("a", "A"));
+        RecordingSelectionListener listener = new RecordingSelectionListener();
+        GalleryBatchPublisher.publishSelection(null, photos, new ArrayList<>(), "T", "P",
+                "install-1", listener,
+                (p, v) -> {
+                    throw new java.io.IOException("render error");
+                },
+                (media, postListener) -> {
+                    throw new AssertionError("post step must not run");
+                },
+                (image, itemListener) -> {
+                    throw new AssertionError("legacy step must not run");
+                });
+        org.junit.Assert.assertEquals("render error", listener.failure);
+    }
+
+    @Test
+    public void unsupportedPostsEndpointFallsBackToLegacySequentialPublish() {
+        List<GbcImage> photos = Arrays.asList(image("a", "A"), image("b", "B"), image("c", "C"));
+        RecordingSelectionListener listener = new RecordingSelectionListener();
+        GalleryBatchPublisher.publishSelection(null, photos, new ArrayList<>(), "T", "P",
+                "install-1", listener,
+                (p, v) -> Arrays.asList(fakeMedia(0, "x"), fakeMedia(1, "x"), fakeMedia(2, "x")),
+                (media, postListener) -> postListener.onUnsupported(),
+                // Legacy step: synchronous single-photo publishes.
+                (image, itemListener) ->
+                        itemListener.onPublished("id-" + image.getHashCode(), "token"));
+        org.junit.Assert.assertNull(listener.postId);
+        org.junit.Assert.assertEquals(Arrays.asList(
+                "item:1/3:A:ok", "item:2/3:B:ok", "item:3/3:C:ok",
+                "finished:3/0"), listener.events);
+    }
+
+    @Test
+    public void legacyFallbackReportsVideosAsPerItemFailures() {
+        List<GbcImage> photos = Arrays.asList(image("a", "A"));
+        List<LiveVideoLibrary.Video> videos = Arrays.asList(
+                new LiveVideoLibrary.Video("GBCamera_Live_x.mp4", null),
+                new LiveVideoLibrary.Video("GBCamera_Live_y.mp4", null));
+        RecordingSelectionListener listener = new RecordingSelectionListener();
+        GalleryBatchPublisher.publishSelection(null, photos, videos, "T", "P",
+                "install-1", listener,
+                (p, v) -> Arrays.asList(fakeMedia(0, "x"), fakeMedia(1, ""), fakeMedia(2, "")),
+                (media, postListener) -> postListener.onUnsupported(),
+                (image, itemListener) ->
+                        itemListener.onPublished("id-" + image.getHashCode(), "token"));
+        org.junit.Assert.assertEquals(Arrays.asList(
+                "item:1/3:GBCamera_Live_x.mp4:The collector does not support videos in posts",
+                "item:2/3:GBCamera_Live_y.mp4:The collector does not support videos in posts",
+                "item:3/3:A:ok",
+                "finished:1/2"), listener.events);
+    }}

@@ -29,6 +29,11 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
     interface Listener {
         void onVideoClick(LiveVideoLibrary.Video video);
         void onThumbnailNeeded(GalleryTimeline.Item item, int position);
+
+        /** Multi-select state of one live video (posts v2). */
+        default boolean isVideoSelected(LiveVideoLibrary.Video video) {
+            return false;
+        }
     }
 
     private final Context context;
@@ -166,6 +171,9 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
         } else {
             holder.thumbnail.setImageBitmap(item.thumbnail);
         }
+        boolean videoSelected = listener.isVideoSelected(item.video);
+        holder.selectionOverlay.setVisibility(videoSelected ? View.VISIBLE : View.GONE);
+        holder.selectionCheck.setVisibility(videoSelected ? View.VISIBLE : View.GONE);
         int tileHeight = mediaThumbnailHeight();
         ViewGroup.LayoutParams thumbnailLayout = holder.thumbnail.getLayoutParams();
         if (thumbnailLayout.height != tileHeight) {
@@ -222,9 +230,13 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
 
     private static final class VideoHolder {
         final ImageView thumbnail;
+        final View selectionOverlay;
+        final ImageView selectionCheck;
 
         VideoHolder(View row) {
             thumbnail = row.findViewById(R.id.galleryVideoThumbnail);
+            selectionOverlay = row.findViewById(R.id.galleryVideoSelectionOverlay);
+            selectionCheck = row.findViewById(R.id.galleryVideoSelectionCheck);
         }
     }
 }

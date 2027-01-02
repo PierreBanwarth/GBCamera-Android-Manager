@@ -2,6 +2,7 @@ package com.mraulio.gbcameramanager.ui.community;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
 import android.os.Handler;
 import android.os.Looper;
 
@@ -23,6 +24,7 @@ import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
@@ -51,6 +53,11 @@ public final class CommunityGalleryClient {
     public static final int MAX_LIMIT = 120;
     public static final int DEFAULT_LIMIT = 60;
 
+    /** Posts endpoint pagination (posts v2 contract): limit 1..30, default 20. */
+    public static final int POSTS_MIN_LIMIT = 1;
+    public static final int POSTS_MAX_LIMIT = 30;
+    public static final int POSTS_DEFAULT_LIMIT = 20;
+
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 30000;
     private static final int MAX_ERROR_BYTES = 1024;
@@ -64,11 +71,23 @@ public final class CommunityGalleryClient {
     private static ExecutorService executor;
     private static Handler main;
 
+    /** Dedicated to network video thumbnails: slow fetches must not block the feed. */
+    private static ExecutorService thumbnailExecutor;
+
     private static void ensureRuntime() {
         synchronized (CommunityGalleryClient.class) {
             if (executor == null) {
                 executor = Executors.newSingleThreadExecutor();
                 main = new Handler(Looper.getMainLooper());
+            }
+        }
+    }
+
+    private static void ensureThumbnailRuntime() {
+        ensureRuntime();
+        synchronized (CommunityGalleryClient.class) {
+            if (thumbnailExecutor == null) {
+                thumbnailExecutor = Executors.newSingleThreadExecutor();
             }
         }
     }
@@ -128,6 +147,29 @@ public final class CommunityGalleryClient {
     public static String buildDeleteUrl(String baseUrl, String photoId) {
         return trimTrailingSlash(baseUrl) + "/api/gallery/photos/"
                 + encodePathSegment(photoId);
+    }
+
+    /**
+     * Builds the posts feed URL (posts v2):
+     * {@code {base}/api/gallery/posts?limit=<1..30>&offset=<n>}. Pure and
+     * JVM-testable.
+     */
+    public static String buildPostsListUrl(String baseUrl, int limit, int offset) {
+        return trimTrailingSlash(baseUrl) + "/api/gallery/posts"
+                + "?limit=" + clampPostsLimit(limit)
+                + "&offset=" + Math.max(0, offset);
+    }
+
+    /** Builds the post like endpoint URL. Pure and JVM-testable. */
+    public static String buildPostLikeUrl(String baseUrl, String postId) {
+        return trimTrailingSlash(baseUrl) + "/api/gallery/posts/"
+                + encodePathSegment(postId) + "/like";
+    }
+
+    /** Builds the post delete endpoint URL. Pure and JVM-testable. */
+    public static String buildPostDeleteUrl(String baseUrl, String postId) {
+        return trimTrailingSlash(baseUrl) + "/api/gallery/posts/"
+                + encodePathSegment(postId);
     }
 
     /**
@@ -191,6 +233,14 @@ public final class CommunityGalleryClient {
             return DEFAULT_LIMIT;
         }
         return Math.min(limit, MAX_LIMIT);
+    }
+
+    /** Posts endpoint limit range: 1..30. */
+    static int clampPostsLimit(int limit) {
+        if (limit < POSTS_MIN_LIMIT) {
+            return POSTS_DEFAULT_LIMIT;
+        }
+        return Math.min(limit, POSTS_MAX_LIMIT);
     }
 
     static String normalizeSort(String sort) {
@@ -278,6 +328,116 @@ public final class CommunityGalleryClient {
         }
     }
 
+    // ------------------------------------------------------------------
+    // Posts v2 models (multi-media posts)
+    // ------------------------------------------------------------------
+
+    public static final String KIND_PHOTO = "photo";
+    public static final String KIND_VIDEO = "video";
+
+    /** One media of a community post. */
+    public static final class PostItem {
+        public final String id;
+        /** "photo" or "video". */
+        public final String kind;
+        public final String palette;
+        public final int width;
+        public final int height;
+        /** Relative media URL on the collector ({@code /api/gallery/posts/<pid>/media/<iid>}). */
+        public final String url;
+
+        PostItem(String id, String kind, String palette, int width, int height, String url) {
+            this.id = id;
+            this.kind = kind;
+            this.palette = palette;
+            this.width = width;
+            this.height = height;
+            this.url = url;
+        }
+    }
+
+    /** One community post: 1..6 media plus shared credit fields. */
+    public static final class Post {
+        public final String id;
+        public final String title;
+        public final String displayName;
+        public final String theme;
+        public final String createdAt;
+        /** Server like count at fetch time; updated locally after a like. */
+        public int likes;
+        /** Featured state — only meaningful for legacy single-photo feed items. */
+        public final boolean featured;
+        public final List<PostItem> items;
+
+        Post(String id, String title, String displayName, String theme, String createdAt,
+             int likes, boolean featured, List<PostItem> items) {
+            this.id = id;
+            this.title = title;
+            this.displayName = displayName;
+            this.theme = theme;
+            this.createdAt = createdAt;
+            this.likes = likes;
+            this.featured = featured;
+            this.items = items;
+        }
+
+        static Post fromJson(JSONObject object) throws JSONException {
+            List<PostItem> items = new ArrayList<>();
+            JSONArray array = object.optJSONArray("items");
+            if (array != null) {
+                for (int i = 0; i < array.length(); i++) {
+                    JSONObject item = array.getJSONObject(i);
+                    items.add(new PostItem(
+                            item.optString("id", ""),
+                            item.optString("kind", KIND_PHOTO),
+                            item.optString("palette", ""),
+                            item.optInt("width", 0),
+                            item.optInt("height", 0),
+                            item.optString("url", "")));
+                }
+            }
+            return new Post(
+                    object.optString("id", ""),
+                    object.optString("title", ""),
+                    object.optString("display_name", ""),
+                    object.optString("theme", ""),
+                    object.optString("created_at", ""),
+                    object.optInt("likes", 0),
+                    object.optBoolean("featured", false),
+                    items);
+        }
+    }
+
+    /**
+     * One page of the public feed, whatever the collector generation:
+     * postsMode true = the posts endpoint answered (multi-media posts);
+     * postsMode false = legacy single-photo feed, each photo wrapped as a
+     * one-item post.
+     */
+    public static final class Feed {
+        public final boolean postsMode;
+        public final int total;
+        public final List<Post> posts;
+
+        Feed(boolean postsMode, int total, List<Post> posts) {
+            this.postsMode = postsMode;
+            this.total = total;
+            this.posts = posts;
+        }
+    }
+
+    /**
+     * Pure mapping of one legacy feed photo to a one-item post (the
+     * fallback when the collector predates the posts endpoint).
+     * JVM-testable.
+     */
+    public static Post postFromLegacyPhoto(Photo photo) {
+        List<PostItem> items = new ArrayList<>();
+        items.add(new PostItem(photo.id, KIND_PHOTO, photo.palette, 0, 0, photo.imageUrl));
+        return new Post(photo.id, photo.title, photo.displayName, photo.theme,
+                photo.createdAt, photo.likes, photo.featured, items);
+    }
+
     /** Result of a like call (already_liked true = not counted again). */
     public static final class LikeResult {
         public final int likes;
@@ -334,6 +494,138 @@ public final class CommunityGalleryClient {
             } catch (IOException | RuntimeException e) {
                 String message = errorMessage(e);
                 postMain(() -> listener.onFailure(message));
+            }
+        });
+    }
+
+    /**
+     * Loads one page of the public feed on whatever collector generation
+     * answers: the multi-media posts endpoint first (posts v2); when it
+     * answers 404 (older collector), the legacy photo feed, with each
+     * photo wrapped as a one-item post ({@link Feed#postsMode} tells the
+     * caller which mode is active).
+     */
+    public static void listFeed(String sort, int limit, int offset, Listener<Feed> listener) {
+        final String postsUrl = buildPostsListUrl(DiagnosticReportUpload.SERVER_BASE_URL, limit, offset);
+        final String legacyUrl = buildListUrl(DiagnosticReportUpload.SERVER_BASE_URL, sort, limit, offset);
+        postBackground(() -> {
+            try {
+                HttpResult result = fetch(postsUrl);
+                if (result.code == HttpURLConnection.HTTP_OK) {
+                    Feed feed = parsePostsFeed(result.body);
+                    postMain(() -> listener.onSuccess(feed));
+                    return;
+                }
+                if (result.code != HttpURLConnection.HTTP_NOT_FOUND) {
+                    throw new IOException("HTTP " + result.code
+                            + (result.code >= 400 && !result.body.isEmpty() ? " — " + result.body : ""));
+                }
+                // Legacy collector: photo feed wrapped as one-item posts.
+                HttpResult legacy = fetch(legacyUrl);
+                if (legacy.code != HttpURLConnection.HTTP_OK) {
+                    throw new IOException("HTTP " + legacy.code
+                            + (legacy.code >= 400 && !legacy.body.isEmpty() ? " — " + legacy.body : ""));
+                }
+                ListPage page = parseListPage(legacy.body);
+                Feed feed = new Feed(false, page.total, mapPhotosToPosts(page.photos));
+                postMain(() -> listener.onSuccess(feed));
+            } catch (IOException | RuntimeException e) {
+                String message = errorMessage(e);
+                postMain(() -> listener.onFailure(message));
+            }
+        });
+    }
+
+    /** Likes one community post (X-Like-Client like the photo endpoint). */
+    public static void likePost(String postId, String installId, Listener<LikeResult> listener) {
+        final String url = buildPostLikeUrl(DiagnosticReportUpload.SERVER_BASE_URL, postId);
+        postBackground(() -> {
+            try {
+                String body = post(url, "X-Like-Client", installId);
+                LikeResult result = parseLikeResponse(body);
+                postMain(() -> listener.onSuccess(result));
+            } catch (IOException | RuntimeException e) {
+                String message = errorMessage(e);
+                postMain(() -> listener.onFailure(message));
+            }
+        });
+    }
+
+    /**
+     * Deletes one publication with its delete token: the posts endpoint
+     * for post ids, with automatic fallback to the legacy photo endpoint
+     * (older collectors, and legacy photo ids still work both ways).
+     */
+    public static void deletePublication(boolean isPost, String id, String deleteToken,
+                                         DeleteListener listener) {
+        final String postUrl = buildPostDeleteUrl(DiagnosticReportUpload.SERVER_BASE_URL, id);
+        final String photoUrl = buildDeleteUrl(DiagnosticReportUpload.SERVER_BASE_URL, id);
+        postBackground(() -> {
+            try {
+                HttpResult result;
+                if (isPost) {
+                    result = delete(postUrl, deleteToken);
+                    if (result.code == HttpURLConnection.HTTP_NOT_FOUND) {
+                        result = delete(photoUrl, deleteToken);
+                    }
+                } else {
+                    result = delete(photoUrl, deleteToken);
+                    if (result.code == HttpURLConnection.HTTP_NOT_FOUND) {
+                        result = delete(postUrl, deleteToken);
+                    }
+                }
+                if (result.code == HttpURLConnection.HTTP_OK) {
+                    postMain(listener::onDeleted);
+                } else if (result.code == HttpURLConnection.HTTP_NOT_FOUND) {
+                    postMain(listener::onNotFound);
+                } else if (result.code == HttpURLConnection.HTTP_FORBIDDEN) {
+                    postMain(listener::onForbidden);
+                } else {
+                    String message = "HTTP " + result.code;
+                    postMain(() -> listener.onFailure(message));
+                }
+            } catch (IOException | RuntimeException e) {
+                String message = errorMessage(e);
+                postMain(() -> listener.onFailure(message));
+            }
+        });
+    }
+
+    /**
+     * Extracts a thumbnail frame of one community video over the network
+     * (MediaMetadataRetriever), downscaled to about {@code targetPx}.
+     * Runs on a dedicated executor: a slow video fetch never blocks the
+     * feed's own requests.
+     */
+    public static void downloadVideoThumbnail(String absoluteUrl, int targetPx,
+                                               Listener<Bitmap> listener) {
+        if (absoluteUrl == null || absoluteUrl.isEmpty()) {
+            postMain(() -> listener.onFailure("No video URL"));
+            return;
+        }
+        ensureThumbnailRuntime();
+        thumbnailExecutor.execute(() -> {
+            MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+            try {
+                retriever.setDataSource(absoluteUrl, new HashMap<String, String>());
+                Bitmap frame = retriever.getFrameAtTime(0);
+                if (frame == null) {
+                    throw new IOException("Could not extract a video frame");
+                }
+                int sample = computeInSampleSize(frame.getWidth(), frame.getHeight(), targetPx);
+                Bitmap result = sample <= 1 ? frame
+                        : Bitmap.createScaledBitmap(frame,
+                                Math.max(1, frame.getWidth() / sample),
+                                Math.max(1, frame.getHeight() / sample), true);
+                postMain(() -> listener.onSuccess(result));
+            } catch (IOException | RuntimeException e) {
+                String message = errorMessage(e);
+                postMain(() -> listener.onFailure(message));
+            } finally {
+                try {
+                    retriever.release();
+                } catch (IOException ignored) {
+                }
             }
         });
     }
@@ -428,8 +720,7 @@ public final class CommunityGalleryClient {
     // Parsing (org.json, device only)
     // ------------------------------------------------------------------
 
-    static ListPage parseListPage(String responseBody) throws IOException {
-        try {
+    static ListPage parseListPage(String responseBody) throws IOException {        try {
             JSONObject body = new JSONObject(responseBody == null ? "{}" : responseBody);
             JSONArray array = body.optJSONArray("photos");
             List<Photo> photos = new ArrayList<>();
@@ -460,6 +751,34 @@ public final class CommunityGalleryClient {
         }
     }
 
+    /** Parses the posts feed response: {"total":N,"posts":[...]} (device only). */
+    static Feed parsePostsFeed(String responseBody) throws IOException {
+        try {
+            JSONObject body = new JSONObject(responseBody == null ? "{}" : responseBody);
+            JSONArray array = body.optJSONArray("posts");
+            List<Post> posts = new ArrayList<>();
+            if (array != null) {
+                for (int i = 0; i < array.length(); i++) {
+                    posts.add(Post.fromJson(array.getJSONObject(i)));
+                }
+            }
+            return new Feed(true, body.optInt("total", posts.size()), posts);
+        } catch (JSONException e) {
+            throw new IOException("Invalid collector response");
+        }
+    }
+
+    /** Maps a legacy photo feed page to posts (device only). */
+    static List<Post> mapPhotosToPosts(List<Photo> photos) {
+        List<Post> posts = new ArrayList<>();
+        if (photos != null) {
+            for (Photo photo : photos) {
+                posts.add(postFromLegacyPhoto(photo));
+            }
+        }
+        return posts;
+    }
+
     static LikeResult parseLikeResponse(String responseBody) throws IOException {
         try {
             JSONObject body = new JSONObject(responseBody == null ? "{}" : responseBody);
@@ -472,6 +791,55 @@ public final class CommunityGalleryClient {
     // ------------------------------------------------------------------
     // HTTP plumbing
     // ------------------------------------------------------------------
+
+    /** One HTTP exchange: status code plus the body (error detail on failures). */
+    private static final class HttpResult {
+        final int code;
+        final String body;
+
+        HttpResult(int code, String body) {
+            this.code = code;
+            this.body = body == null ? "" : body;
+        }
+    }
+
+    /** GET returning code + body whatever the status (feed branching on 404). */
+    private static HttpResult fetch(String url) throws IOException {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setRequestMethod("GET");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            int code = connection.getResponseCode();
+            String body = code >= 400 ? readErrorDetail(connection) : readInputStream(connection);
+            return new HttpResult(code, body);
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
+
+    /** DELETE with the delete token, returning code + error detail. */
+    private static HttpResult delete(String url, String deleteToken) throws IOException {
+        HttpURLConnection connection = null;
+        try {
+            connection = (HttpURLConnection) new URL(url).openConnection();
+            connection.setRequestMethod("DELETE");
+            connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            connection.setReadTimeout(READ_TIMEOUT_MS);
+            if (deleteToken != null && !deleteToken.isEmpty()) {
+                connection.setRequestProperty("X-Delete-Token", deleteToken);
+            }
+            int code = connection.getResponseCode();
+            return new HttpResult(code, code >= 400 ? readErrorDetail(connection) : "");
+        } finally {
+            if (connection != null) {
+                connection.disconnect();
+            }
+        }
+    }
 
     private static String get(String url) throws IOException {
         HttpURLConnection connection = null;

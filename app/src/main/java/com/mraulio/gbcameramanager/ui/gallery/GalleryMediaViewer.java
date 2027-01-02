@@ -998,9 +998,20 @@ final class GalleryMediaViewer {
                     GalleryPublisher.publish(activity, item.image, titleInput.getText().toString(), pseudo,
                             new GalleryPublisher.Listener() {
                                 @Override
+                                public void onPublished(String id, String deleteToken, boolean isPost) {
+                                    if (root.getVisibility() != VISIBLE) return;
+                                    // Posts v2: one photo publishes as a one-item
+                                    // post (post share page), with automatic
+                                    // fallback to the legacy photo page.
+                                    showPublishedDialog(isPost
+                                            ? GalleryPostPublisher.postPageUrl(id)
+                                            : GalleryPublisher.photoPageUrl(id));
+                                }
+
+                                @Override
                                 public void onPublished(String photoId, String deleteToken) {
                                     if (root.getVisibility() != VISIBLE) return;
-                                    showPublishedDialog(photoId);
+                                    showPublishedDialog(GalleryPublisher.photoPageUrl(photoId));
                                 }
 
                                 @Override
@@ -1020,8 +1031,7 @@ final class GalleryMediaViewer {
      * public link, or dismiss. The delete token is already stored by
      * GalleryPublisher (PublishedPhotosStore) and is never shown.
      */
-    private void showPublishedDialog(String photoId) {
-        String url = GalleryPublisher.photoPageUrl(photoId);
+    private void showPublishedDialog(String url) {
         new AlertDialog.Builder(activity)
                 .setTitle(R.string.gallery_publish_success)
                 .setPositiveButton(R.string.gallery_publish_view_online, (dialog, which) -> {

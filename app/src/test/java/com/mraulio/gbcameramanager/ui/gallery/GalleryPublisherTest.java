@@ -181,4 +181,22 @@ public class GalleryPublisherTest {
         assertTrue(PublishedPhotosStore.deserialize(
                 PublishedPhotosStore.serialize(null)).isEmpty());
     }
-}
+
+    @Test
+    public void storeEntriesKeepTheirKindAndOldEntriesStayPhotos() {
+        // New post entries serialize with kind "post".
+        PublishedPhotosStore.Entry post = new PublishedPhotosStore.Entry(
+                "post-1", "T", "P", "tok", PublishedPhotosStore.Entry.KIND_POST, 1L);
+        String json = PublishedPhotosStore.serialize(
+                new ArrayList<>(java.util.Collections.singletonList(post)));
+        assertTrue(json.contains("\"kind\":\"post\""));
+        assertTrue(PublishedPhotosStore.deserialize(json).get(0).isPost());
+
+        // Records written before posts existed deserialize as photos.
+        String legacyJson = "[{\"id\":\"ph-1\",\"title\":\"T\",\"display_name\":\"\","
+                + "\"delete_token\":\"tok\",\"published_at\":2}]";
+        PublishedPhotosStore.Entry legacy =
+                PublishedPhotosStore.deserialize(legacyJson).get(0);
+        assertEquals("ph-1", legacy.id);
+        org.junit.Assert.assertFalse(legacy.isPost());
+    }}

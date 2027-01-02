@@ -8,6 +8,7 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
+import android.widget.MediaController;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.LruCache;
@@ -16,7 +17,9 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.VideoView;
 
 import androidx.annotation.NonNull;
 import androidx.fragment.app.Fragment;
@@ -25,7 +28,9 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.tabs.TabLayout;
 import com.mraulio.gbcameramanager.R;
+import com.mraulio.gbcameramanager.diagnostics.DiagnosticReportUpload;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
+import com.mraulio.gbcameramanager.ui.gallery.GalleryPostPublisher;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryPublisher;
 import com.mraulio.gbcameramanager.ui.gallery.PublishedPhotosStore;
 import com.mraulio.gbcameramanager.utils.StaticValues;
@@ -41,6 +46,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -49,27 +55,34 @@ import java.util.Set;
 /**
  * Community gallery browser with two tabs:
  * <ul>
- * <li>"Gallery" — the public community feed, sortable
- * (recent / top likes / featured) with a thumbnail grid and a
- * per-photo detail dialog (big pixelated image, like button, view
- * online, share link);</li>
- * <li>"My photos" — the photos this install published (merged from the
- * local {@link PublishedPhotosStore}, which keeps the delete tokens,
- * and the collector's /mine endpoint, which knows the current like
- * counts and the moderated/hidden state), with view/share/delete
- * actions.</li>
+ * <li>"Gallery" — the public community feed as multi-media posts (posts v2,
+ *     {@code GET /api/gallery/posts}): one card per post with its media in
+ *     order (photos as pixelated images, videos with a thumbnail and a
+ *     play affordance opening the in-app player), title, pseudo, date,
+ *     theme and a passive like count; a post detail dialog adds the like
+ *     button and the share actions. When the collector predates the
+ *     posts endpoint, the legacy photo feed is loaded and each photo is
+ *     rendered as a one-item post (featured sorts then stay
+ *     server-side);</li>
+ * <li>"My photos" — the publications of this install (merged from the
+ *     local {@link PublishedPhotosStore}, which keeps the delete tokens
+ *     and whether the id is a post or a legacy photo, and the collector's
+ *     /mine endpoint), with view/share/delete actions.</li>
  * </ul>
  * Telemetry only carries coarse facts (sort, has_display_name,
  * result) — never titles, pseudos or delete tokens.
  */
 public class CommunityFragment extends Fragment {
 
-    /** The collector paginates at 60. */
+    /**
+     * The collector paginates photos at 60; the posts endpoint caps at 30
+     * (the client clamps).
+     */
     private static final int PAGE_LIMIT = 60;
     /**
-     * Feed cards render near full screen width, so thumbnails decode at
+     * Feed tiles render near full screen width, so thumbnails decode at
      * full PNG resolution (the published PNGs are 640x576; a 512px target
-     * keeps inSampleSize at 1). The 32 MB cache holds ~20 of them.
+     * keeps inSampleSize at 1).
      */
     private static final int THUMBNAIL_TARGET_PX = 512;
     /** Detail dialog image decode target. */
@@ -87,19 +100,24 @@ public class CommunityFragment extends Fragment {
             };
 
     // Gallery tab state
-    private final List<CommunityGalleryClient.Photo> galleryPhotos = new ArrayList<>();
+    private final List<CommunityGalleryClient.Post> galleryPosts = new ArrayList<>();
     private String currentSort = CommunityGalleryClient.SORT_RECENT;
     private int galleryTotal = 0;
     private boolean galleryLoading = false;
     /** Sort changed while a load was in flight: reload once it finishes. */
     private boolean galleryReloadPending = false;
+    /**
+     * True once the collector answered on the posts endpoint (multi-media
+     * posts); false when it fell back to the legacy photo feed.
+     */
+    private boolean galleryPostsMode = true;
 
     // My photos tab state
     private final List<MyPhoto> myPhotos = new ArrayList<>();
     private boolean myPhotosLoadedOnce = false;
 
-    /** Photo ids this install already liked (client-side liked state). */
-    private final Set<String> likedPhotoIds = new HashSet<>();
+    /** Post ids this install already liked (client-side liked state). */
+    private final Set<String> likedPostIds = new HashSet<>();
 
     private TextView tvSortRecent;
     private TextView tvSortLikes;
@@ -118,6 +136,8 @@ public class CommunityFragment extends Fragment {
     /** One row of the "My photos" tab: store entry merged with /mine data. */
     private static final class MyPhoto {
         final String id;
+        /** Post id (posts endpoint) or legacy photo id — picks URLs + delete endpoint. */
+        final boolean isPost;
         final String title;
         final String imageUrl;
         /** Null when /mine is unavailable (unknown like count). */
@@ -126,9 +146,10 @@ public class CommunityFragment extends Fragment {
         final long publishedAt;
         final String deleteToken;
 
-        MyPhoto(String id, String title, String imageUrl, Integer likes,
+        MyPhoto(String id, boolean isPost, String title, String imageUrl, Integer likes,
                 boolean hidden, long publishedAt, String deleteToken) {
             this.id = id;
+            this.isPost = isPost;
             this.title = title;
             this.imageUrl = imageUrl;
             this.likes = likes;
@@ -161,10 +182,7 @@ public class CommunityFragment extends Fragment {
         tvSortFeatured = view.findViewById(R.id.tvSortFeatured);
         wireSortRow();
 
-        // Feed rendering (one photo per row, like the site's feed): the
-        // 10:9 ratio is set on the card's ImageView, never adjustViewBounds
-        // with match_parent (the grid version collapsed every row after
-        // the first that way).
+        // Feed rendering (one post per row, like the site's feed).
         galleryFeed.setLayoutManager(new LinearLayoutManager(getContext()));
         galleryFeed.addItemDecoration(new FeedItemDecoration());
         galleryAdapter = new GalleryAdapter();
@@ -251,6 +269,9 @@ public class CommunityFragment extends Fragment {
             // Translucent amber pill behind the active label
             labels[i].setBackgroundResource(selected ? R.drawable.live_mode_pill : 0);
         }
+        // The posts endpoint has no featured flag: that sort only exists on
+        // the legacy photo feed.
+        tvSortFeatured.setVisibility(galleryPostsMode ? View.GONE : View.VISIBLE);
     }
 
     /** Feed card margins: ~12dp sides, ~10dp vertical gap between cards. */
@@ -266,7 +287,7 @@ public class CommunityFragment extends Fragment {
 
         @Override
         public void getItemOffsets(@NonNull android.graphics.Rect outRect, @NonNull View view,
-                                    @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
+                                   @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
             outRect.left = sideMargin;
             outRect.right = sideMargin;
             outRect.top = halfGap;
@@ -279,7 +300,7 @@ public class CommunityFragment extends Fragment {
     // ------------------------------------------------------------------
 
     private boolean galleryHasMore() {
-        return galleryPhotos.size() < galleryTotal;
+        return galleryPosts.size() < galleryTotal;
     }
 
     private void loadGallery(boolean reset) {
@@ -290,18 +311,18 @@ public class CommunityFragment extends Fragment {
             return;
         }
         final boolean resetPage = reset;
-        final int offset = resetPage ? 0 : galleryPhotos.size();
+        final int offset = resetPage ? 0 : galleryPosts.size();
         if (resetPage) {
-            galleryPhotos.clear();
+            galleryPosts.clear();
             galleryTotal = 0;
             galleryAdapter.notifyDataSetChanged();
         }
         galleryLoading = true;
         showGalleryState(getString(R.string.community_loading), false);
-        CommunityGalleryClient.listPhotos(currentSort, PAGE_LIMIT, offset,
-                new CommunityGalleryClient.Listener<CommunityGalleryClient.ListPage>() {
+        CommunityGalleryClient.listFeed(currentSort, PAGE_LIMIT, offset,
+                new CommunityGalleryClient.Listener<CommunityGalleryClient.Feed>() {
                     @Override
-                    public void onSuccess(CommunityGalleryClient.ListPage page) {
+                    public void onSuccess(CommunityGalleryClient.Feed feed) {
                         if (!isAdded()) return;
                         galleryLoading = false;
                         if (galleryReloadPending) {
@@ -309,13 +330,29 @@ public class CommunityFragment extends Fragment {
                             loadGallery(true);
                             return;
                         }
+                        boolean modeChanged = feed.postsMode != galleryPostsMode;
+                        galleryPostsMode = feed.postsMode;
                         if (resetPage) {
-                            galleryPhotos.clear();
+                            galleryPosts.clear();
                         }
-                        galleryPhotos.addAll(page.photos);
-                        galleryTotal = page.total;
+                        galleryPosts.addAll(feed.posts);
+                        galleryTotal = feed.total;
+                        // The posts endpoint only paginates chronologically;
+                        // the like sort is applied client-side on what is
+                        // loaded.
+                        if (galleryPostsMode
+                                && CommunityGalleryClient.SORT_LIKES.equals(currentSort)) {
+                            sortGalleryByLikes();
+                        }
+                        if (modeChanged) {
+                            if (galleryPostsMode
+                                    && CommunityGalleryClient.SORT_FEATURED.equals(currentSort)) {
+                                currentSort = CommunityGalleryClient.SORT_RECENT;
+                            }
+                            updateSortSelectionUi();
+                        }
                         galleryAdapter.notifyDataSetChanged();
-                        if (galleryPhotos.isEmpty()) {
+                        if (galleryPosts.isEmpty()) {
                             showGalleryState(getString(R.string.community_empty), false);
                         } else {
                             showGalleryState(null, false);
@@ -331,7 +368,7 @@ public class CommunityFragment extends Fragment {
                             loadGallery(true);
                             return;
                         }
-                        if (galleryPhotos.isEmpty()) {
+                        if (galleryPosts.isEmpty()) {
                             showGalleryState(getString(R.string.community_error, message), true);
                         } else {
                             showGalleryState(null, false);
@@ -339,6 +376,15 @@ public class CommunityFragment extends Fragment {
                         }
                     }
                 });
+    }
+
+    private void sortGalleryByLikes() {
+        Collections.sort(galleryPosts, new Comparator<CommunityGalleryClient.Post>() {
+            @Override
+            public int compare(CommunityGalleryClient.Post left, CommunityGalleryClient.Post right) {
+                return Integer.compare(right.likes, left.likes);
+            }
+        });
     }
 
     private void showGalleryState(String message, boolean showRetry) {
@@ -369,42 +415,97 @@ public class CommunityFragment extends Fragment {
         return getResources().getQuantityString(R.plurals.community_likes_count, likes, likes);
     }
 
-    /** One meta line under the feed photo: title · @pseudo · date · palette · theme. */
-    private String buildFeedMetaLine(CommunityGalleryClient.Photo photo) {
+    /** One meta line under the post media: title · @pseudo · date · theme. */
+    private String buildFeedMetaLine(CommunityGalleryClient.Post post) {
         List<String> parts = new ArrayList<>();
-        parts.add(photo.title == null || photo.title.isEmpty()
-                ? getString(R.string.community_untitled) : photo.title);
-        if (photo.displayName != null && !photo.displayName.isEmpty()) {
-            parts.add("@" + photo.displayName);
+        parts.add(post.title == null || post.title.isEmpty()
+                ? getString(R.string.community_untitled) : post.title);
+        if (post.displayName != null && !post.displayName.isEmpty()) {
+            parts.add("@" + post.displayName);
         }
-        String formattedDate = CommunityGalleryClient.formatCreatedAt(photo.createdAt, Locale.getDefault());
+        String formattedDate = CommunityGalleryClient.formatCreatedAt(post.createdAt, Locale.getDefault());
         if (!formattedDate.isEmpty()) {
             parts.add(formattedDate);
         }
-        if (photo.palette != null && !photo.palette.isEmpty()) {
-            parts.add(photo.palette);
-        }
-        if (photo.theme != null && !photo.theme.isEmpty()) {
-            parts.add(photo.theme);
+        if (post.theme != null && !post.theme.isEmpty()) {
+            parts.add(post.theme);
         }
         return android.text.TextUtils.join(" · ", parts);
     }
 
+    /** Distinct, order-kept palettes of a post's items ("bw · dmz"). */
+    private String postPalettesLabel(CommunityGalleryClient.Post post) {
+        Set<String> palettes = new LinkedHashSet<>();
+        for (CommunityGalleryClient.PostItem item : post.items) {
+            if (item.palette != null && !item.palette.isEmpty()) {
+                palettes.add(item.palette);
+            }
+        }
+        return android.text.TextUtils.join(" · ", palettes);
+    }
+
+    /** Absolute media URL of one post item. */
+    private static String absoluteMediaUrl(CommunityGalleryClient.PostItem item) {
+        return CommunityGalleryClient.resolveImageUrl(
+                DiagnosticReportUpload.SERVER_BASE_URL, item.url);
+    }
+
+    /** Width of one media tile: full card for single-media posts. */
+    private int mediaTileWidth(int itemCount, int availableWidthDp) {
+        float density = getResources().getDisplayMetrics().density;
+        int width = availableWidthDp > 0 ? availableWidthDp
+                : getResources().getDisplayMetrics().widthPixels - Math.round(24 * density);
+        if (itemCount <= 1) return width;
+        return Math.round(width * 0.62f);
+    }
+
+    /**
+     * Populates one media row with the post's items in order: photos as
+     * pixelated images, videos with a thumbnail and a play affordance
+     * opening the in-app player.
+     */
+    private void populateMediaRow(LinearLayout row, CommunityGalleryClient.Post post,
+                                  int targetPx, int rowWidthPx) {
+        row.removeAllViews();
+        LayoutInflater inflater = LayoutInflater.from(row.getContext());
+        float density = getResources().getDisplayMetrics().density;
+        int tileWidth = mediaTileWidth(post.items.size(), rowWidthPx);
+        int tileHeight = Math.round(tileWidth * 0.9f); // 10:9 like the published photos
+        for (final CommunityGalleryClient.PostItem item : post.items) {
+            View tile = inflater.inflate(R.layout.item_community_media_tile, row, false);
+            LinearLayout.LayoutParams params =
+                    new LinearLayout.LayoutParams(tileWidth, tileHeight);
+            params.setMarginEnd(Math.round(4 * density));
+            tile.setLayoutParams(params);
+            ImageView image = tile.findViewById(R.id.communityTileImage);
+            TextView play = tile.findViewById(R.id.communityTilePlay);
+            final String absolute = absoluteMediaUrl(item);
+            if (CommunityGalleryClient.KIND_VIDEO.equals(item.kind)) {
+                play.setVisibility(View.VISIBLE);
+                loadVideoThumbnail(absolute, image, targetPx);
+                tile.setOnClickListener(v -> showCommunityVideoDialog(absolute));
+            } else {
+                play.setVisibility(View.GONE);
+                loadThumbnail(absolute, image, targetPx);
+                tile.setOnClickListener(null);
+            }
+            row.addView(tile);
+        }
+    }
+
     /** Loads the thumbnail of one community photo (memory cache first). */
-    private void loadThumbnail(String imageUrl, ImageView imageView) {
-        if (imageUrl == null || imageUrl.isEmpty()) {
+    private void loadThumbnail(String absoluteUrl, ImageView imageView, int targetPx) {
+        if (absoluteUrl == null || absoluteUrl.isEmpty()) {
             return;
         }
-        String absolute = CommunityGalleryClient.resolveImageUrl(
-                com.mraulio.gbcameramanager.diagnostics.DiagnosticReportUpload.SERVER_BASE_URL, imageUrl);
-        String cacheKey = absolute + "@" + THUMBNAIL_TARGET_PX;
+        String cacheKey = absoluteUrl + "@" + targetPx;
         Bitmap cached = thumbnailCache.get(cacheKey);
         if (cached != null) {
             setPixelatedBitmap(imageView, cached);
             return;
         }
         imageView.setTag(cacheKey);
-        CommunityGalleryClient.downloadImage(absolute, THUMBNAIL_TARGET_PX,
+        CommunityGalleryClient.downloadImage(absoluteUrl, targetPx,
                 new CommunityGalleryClient.Listener<Bitmap>() {
                     @Override
                     public void onSuccess(Bitmap bitmap) {
@@ -423,18 +524,49 @@ public class CommunityFragment extends Fragment {
                 });
     }
 
-    /** Feed adapter: one full-width photo card per row + a "Load more" footer. */
+    /** Loads the first frame of one community video (memory cache first). */
+    private void loadVideoThumbnail(String absoluteUrl, ImageView imageView, int targetPx) {
+        if (absoluteUrl == null || absoluteUrl.isEmpty()) {
+            return;
+        }
+        String cacheKey = absoluteUrl + "@video" + targetPx;
+        Bitmap cached = thumbnailCache.get(cacheKey);
+        if (cached != null) {
+            setPixelatedBitmap(imageView, cached);
+            return;
+        }
+        imageView.setTag(cacheKey);
+        CommunityGalleryClient.downloadVideoThumbnail(absoluteUrl, targetPx,
+                new CommunityGalleryClient.Listener<Bitmap>() {
+                    @Override
+                    public void onSuccess(Bitmap bitmap) {
+                        if (!isAdded()) return;
+                        thumbnailCache.put(cacheKey, bitmap);
+                        if (cacheKey.equals(imageView.getTag())) {
+                            setPixelatedBitmap(imageView, bitmap);
+                        }
+                    }
+
+                    @Override
+                    public void onFailure(String message) {
+                        // Placeholder + play glyph stays; the video still
+                        // plays on tap.
+                    }
+                });
+    }
+
+    /** Feed adapter: one full-width post card per row + a "Load more" footer. */
     private class GalleryAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
-        private static final int TYPE_PHOTO = 0;
+        private static final int TYPE_POST = 0;
         private static final int TYPE_LOAD_MORE = 1;
 
         @Override
         public int getItemViewType(int position) {
-            if (position == galleryPhotos.size()) {
+            if (position == galleryPosts.size()) {
                 return TYPE_LOAD_MORE;
             }
-            return TYPE_PHOTO;
+            return TYPE_POST;
         }
 
         @NonNull
@@ -444,7 +576,7 @@ public class CommunityFragment extends Fragment {
             if (viewType == TYPE_LOAD_MORE) {
                 return new LoadMoreHolder(inflater.inflate(R.layout.item_community_load_more, parent, false));
             }
-            return new PhotoHolder(inflater.inflate(R.layout.item_community_photo, parent, false));
+            return new PostHolder(inflater.inflate(R.layout.item_community_post, parent, false));
         }
 
         @Override
@@ -454,39 +586,41 @@ public class CommunityFragment extends Fragment {
                 button.setOnClickListener(v -> loadGallery(false));
                 return;
             }
-            CommunityGalleryClient.Photo photo = galleryPhotos.get(position);
-            PhotoHolder photoHolder = (PhotoHolder) holder;
-            photoHolder.featuredStar.setVisibility(photo.featured ? View.VISIBLE : View.GONE);
-            loadThumbnail(photo.imageUrl, photoHolder.photo);
-            photoHolder.meta.setText(buildFeedMetaLine(photo));
-            photoHolder.likes.setText(likesLabel(photo.likes));
-            boolean alreadyLiked = likedPhotoIds.contains(photo.id);
-            photoHolder.like.setText(alreadyLiked ? R.string.community_liked : R.string.community_like);
-            photoHolder.like.setEnabled(!alreadyLiked);
+            CommunityGalleryClient.Post post = galleryPosts.get(position);
+            PostHolder postHolder = (PostHolder) holder;
+            postHolder.featuredStar.setVisibility(
+                    !galleryPostsMode && post.featured ? View.VISIBLE : View.GONE);
+            populateMediaRow(postHolder.mediaRow, post, THUMBNAIL_TARGET_PX,
+                    galleryFeed.getWidth());
+            postHolder.meta.setText(buildFeedMetaLine(post));
+            postHolder.likes.setText(likesLabel(post.likes));
+            boolean alreadyLiked = likedPostIds.contains(post.id);
+            postHolder.like.setText(alreadyLiked ? R.string.community_liked : R.string.community_like);
+            postHolder.like.setEnabled(!alreadyLiked);
             if (!alreadyLiked) {
-                photoHolder.like.setOnClickListener(v ->
-                        likePhoto(photo, photoHolder.like, photoHolder.likes, new int[]{photo.likes}));
+                postHolder.like.setOnClickListener(v ->
+                        likePost(post, postHolder.like, postHolder.likes, new int[]{post.likes}));
             } else {
-                photoHolder.like.setOnClickListener(null);
+                postHolder.like.setOnClickListener(null);
             }
-            photoHolder.itemView.setOnClickListener(v -> showPhotoDialog(photo));
+            postHolder.itemView.setOnClickListener(v -> showPostDialog(post));
         }
 
         @Override
         public int getItemCount() {
-            return galleryPhotos.size() + (galleryHasMore() ? 1 : 0);
+            return galleryPosts.size() + (galleryHasMore() ? 1 : 0);
         }
 
-        class PhotoHolder extends RecyclerView.ViewHolder {
-            final ImageView photo;
+        class PostHolder extends RecyclerView.ViewHolder {
+            final LinearLayout mediaRow;
             final ImageView featuredStar;
             final TextView meta;
             final TextView likes;
             final Button like;
 
-            PhotoHolder(View itemView) {
+            PostHolder(View itemView) {
                 super(itemView);
-                photo = itemView.findViewById(R.id.communityPhoto);
+                mediaRow = itemView.findViewById(R.id.communityMediaRow);
                 featuredStar = itemView.findViewById(R.id.communityFeaturedStar);
                 meta = itemView.findViewById(R.id.tvCommunityMeta);
                 likes = itemView.findViewById(R.id.tvCommunityLikes);
@@ -502,86 +636,109 @@ public class CommunityFragment extends Fragment {
     }
 
     // ------------------------------------------------------------------
-    // Photo detail dialog (gallery tab)
+    // Post detail dialog (gallery tab)
     // ------------------------------------------------------------------
 
-    private void showPhotoDialog(CommunityGalleryClient.Photo photo) {
+    private void showPostDialog(CommunityGalleryClient.Post post) {
         Activity activity = getActivity();
         if (activity == null) return;
-        View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_community_photo, null);
-        ImageView image = dialogView.findViewById(R.id.ivCommunityPhoto);
-        ImageView featuredStar = dialogView.findViewById(R.id.ivCommunityFeatured);
-        TextView title = dialogView.findViewById(R.id.tvCommunityPhotoTitle);
-        TextView pseudo = dialogView.findViewById(R.id.tvCommunityPhotoPseudo);
-        TextView date = dialogView.findViewById(R.id.tvCommunityPhotoDate);
-        TextView palette = dialogView.findViewById(R.id.tvCommunityPhotoPalette);
-        TextView theme = dialogView.findViewById(R.id.tvCommunityPhotoTheme);
-        TextView likes = dialogView.findViewById(R.id.tvCommunityPhotoLikes);
+        View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_community_post, null);
+        TextView title = dialogView.findViewById(R.id.tvCommunityPostTitle);
+        TextView pseudo = dialogView.findViewById(R.id.tvCommunityPostPseudo);
+        TextView date = dialogView.findViewById(R.id.tvCommunityPostDate);
+        TextView theme = dialogView.findViewById(R.id.tvCommunityPostTheme);
+        TextView palettes = dialogView.findViewById(R.id.tvCommunityPostPalettes);
+        TextView likes = dialogView.findViewById(R.id.tvCommunityPostLikes);
+        LinearLayout mediaRow = dialogView.findViewById(R.id.communityPostMediaRow);
 
-        title.setText(photo.title == null || photo.title.isEmpty()
-                ? getString(R.string.community_untitled) : photo.title);
-        featuredStar.setVisibility(photo.featured ? View.VISIBLE : View.GONE);
-        if (photo.displayName != null && !photo.displayName.isEmpty()) {
+        title.setText(post.title == null || post.title.isEmpty()
+                ? getString(R.string.community_untitled) : post.title);
+        if (post.displayName != null && !post.displayName.isEmpty()) {
             pseudo.setVisibility(View.VISIBLE);
-            pseudo.setText(getString(R.string.community_by_pseudo, photo.displayName));
+            pseudo.setText(getString(R.string.community_by_pseudo, post.displayName));
         } else {
             pseudo.setVisibility(View.GONE);
         }
-        String formattedDate = CommunityGalleryClient.formatCreatedAt(photo.createdAt, Locale.getDefault());
+        String formattedDate = CommunityGalleryClient.formatCreatedAt(post.createdAt, Locale.getDefault());
         date.setText(formattedDate.isEmpty() ? "" : formattedDate);
         date.setVisibility(formattedDate.isEmpty() ? View.GONE : View.VISIBLE);
-        if (photo.palette != null && !photo.palette.isEmpty()) {
-            palette.setVisibility(View.VISIBLE);
-            palette.setText(getString(R.string.community_palette_label, photo.palette));
-        } else {
-            palette.setVisibility(View.GONE);
-        }
-        if (photo.theme != null && !photo.theme.isEmpty()) {
+        if (post.theme != null && !post.theme.isEmpty()) {
             theme.setVisibility(View.VISIBLE);
-            theme.setText(getString(R.string.community_theme_label, photo.theme));
+            theme.setText(getString(R.string.community_theme_label, post.theme));
         } else {
             theme.setVisibility(View.GONE);
         }
-        final int[] shownLikes = {photo.likes};
+        String palettesLabel = postPalettesLabel(post);
+        if (!palettesLabel.isEmpty()) {
+            palettes.setVisibility(View.VISIBLE);
+            palettes.setText(getString(R.string.community_palette_label, palettesLabel));
+        } else {
+            palettes.setVisibility(View.GONE);
+        }
+        final int[] shownLikes = {post.likes};
         likes.setText(likesLabel(shownLikes[0]));
 
-        String imageUrl = CommunityGalleryClient.resolveImageUrl(
-                com.mraulio.gbcameramanager.diagnostics.DiagnosticReportUpload.SERVER_BASE_URL, photo.imageUrl);
-        if (!imageUrl.isEmpty()) {
-            CommunityGalleryClient.downloadImage(imageUrl, DETAIL_TARGET_PX,
-                    new CommunityGalleryClient.Listener<Bitmap>() {
-                        @Override
-                        public void onSuccess(Bitmap bitmap) {
-                            if (!isAdded()) return;
-                            setPixelatedBitmap(image, bitmap);
-                        }
+        populateMediaRow(mediaRow, post, DETAIL_TARGET_PX, mediaRowWidth(activity));
 
-                        @Override
-                        public void onFailure(String message) {
-                            // Placeholder stays.
-                        }
-                    });
-        }
-
-        boolean alreadyLiked = likedPhotoIds.contains(photo.id);
+        boolean alreadyLiked = likedPostIds.contains(post.id);
         Button likeButton = dialogView.findViewById(R.id.btnCommunityLike);
         likeButton.setText(alreadyLiked ? R.string.community_liked : R.string.community_like);
         likeButton.setEnabled(!alreadyLiked);
         if (!alreadyLiked) {
-            likeButton.setOnClickListener(v -> likePhoto(photo, likeButton, likes, shownLikes));
+            likeButton.setOnClickListener(v -> likePost(post, likeButton, likes, shownLikes));
         }
-        dialogView.findViewById(R.id.btnCommunityViewOnline).setOnClickListener(v -> openPhotoPage(photo.id));
-        dialogView.findViewById(R.id.btnCommunityShareLink).setOnClickListener(v -> sharePhotoLink(photo.id));
+        dialogView.findViewById(R.id.btnCommunityViewOnline).setOnClickListener(v -> openPostPage(post));
+        dialogView.findViewById(R.id.btnCommunityShareLink).setOnClickListener(v -> sharePostLink(post));
 
         new AlertDialog.Builder(activity)
-                .setTitle(R.string.community_photo_details)
+                .setTitle(R.string.community_post_details)
                 .setView(dialogView)
                 .setNegativeButton(R.string.gallery_publish_dismiss, null)
                 .show();
     }
 
-    private void likePhoto(CommunityGalleryClient.Photo photo, Button likeButton,
-                           TextView likesView, int[] shownLikes) {
+    /** Media row width in the detail dialog (screen minus dialog padding). */
+    private int mediaRowWidth(Activity activity) {
+        float density = getResources().getDisplayMetrics().density;
+        return activity.getResources().getDisplayMetrics().widthPixels - Math.round(40 * density);
+    }
+
+    // ------------------------------------------------------------------
+    // In-app community video player
+    // ------------------------------------------------------------------
+
+    /**
+     * Streams one community video in a dialog VideoView — the same
+     * playback widget as the gallery's live recordings.
+     */
+    private void showCommunityVideoDialog(String absoluteUrl) {
+        Activity activity = getActivity();
+        if (activity == null || absoluteUrl == null || absoluteUrl.isEmpty()) return;
+        View dialogView = LayoutInflater.from(activity).inflate(R.layout.dialog_community_video, null);
+        VideoView videoView = dialogView.findViewById(R.id.communityVideoView);
+        videoView.setMediaController(new MediaController(activity));
+        videoView.setOnErrorListener((player, what, extra) -> {
+            Utils.toast(activity, getString(R.string.community_video_error,
+                    "MediaPlayer " + what + "/" + extra));
+            return true;
+        });
+        AlertDialog dialog = new AlertDialog.Builder(activity)
+                .setTitle(R.string.community_video_title)
+                .setView(dialogView)
+                .setNegativeButton(R.string.gallery_publish_dismiss, null)
+                .create();
+        dialog.setOnDismissListener(d -> videoView.stopPlayback());
+        dialog.show();
+        videoView.setVideoURI(Uri.parse(absoluteUrl));
+        videoView.start();
+    }
+
+    // ------------------------------------------------------------------
+    // Likes
+    // ------------------------------------------------------------------
+
+    private void likePost(CommunityGalleryClient.Post post, Button likeButton,
+                          TextView likesView, int[] shownLikes) {
         Context context = getContext();
         if (context == null) return;
         String installId = Telemetry.installIdOrNull(context);
@@ -594,21 +751,21 @@ public class CommunityFragment extends Fragment {
         // Optimistic update.
         shownLikes[0] = shownLikes[0] + 1;
         likesView.setText(likesLabel(shownLikes[0]));
-        CommunityGalleryClient.like(photo.id, installId,
+        CommunityGalleryClient.Listener<CommunityGalleryClient.LikeResult> callback =
                 new CommunityGalleryClient.Listener<CommunityGalleryClient.LikeResult>() {
                     @Override
                     public void onSuccess(CommunityGalleryClient.LikeResult result) {
                         if (!isAdded()) return;
-                        likedPhotoIds.add(photo.id);
+                        likedPostIds.add(post.id);
                         shownLikes[0] = result.likes;
                         likesView.setText(likesLabel(shownLikes[0]));
                         likeButton.setText(R.string.community_liked);
                         likeButton.setEnabled(false);
                         // Keep the model copy in sync (feed card count).
-                        for (CommunityGalleryClient.Photo gridPhoto : galleryPhotos) {
-                            if (gridPhoto.id.equals(photo.id)) {
-                                gridPhoto.likes = result.likes;
-                                galleryAdapter.notifyItemChanged(galleryPhotos.indexOf(gridPhoto));
+                        for (CommunityGalleryClient.Post feedPost : galleryPosts) {
+                            if (feedPost.id.equals(post.id)) {
+                                feedPost.likes = result.likes;
+                                galleryAdapter.notifyItemChanged(galleryPosts.indexOf(feedPost));
                                 break;
                             }
                         }
@@ -625,7 +782,13 @@ public class CommunityFragment extends Fragment {
                         Utils.toast(getContext(), getString(R.string.community_like_failed));
                         recordLikeTelemetry("failed");
                     }
-                });
+                };
+        if (galleryPostsMode) {
+            CommunityGalleryClient.likePost(post.id, installId, callback);
+        } else {
+            // Legacy feed: the post id is the photo id.
+            CommunityGalleryClient.like(post.id, installId, callback);
+        }
     }
 
     private void recordLikeTelemetry(String result) {
@@ -650,7 +813,7 @@ public class CommunityFragment extends Fragment {
         // Store-only view first (unknown likes), replaced when /mine answers.
         myPhotos.clear();
         for (PublishedPhotosStore.Entry entry : storeEntries) {
-            myPhotos.add(new MyPhoto(entry.id, entry.title, null, null,
+            myPhotos.add(new MyPhoto(entry.id, entry.isPost(), entry.title, null, null,
                     false, entry.publishedAt, entry.deleteToken));
         }
         sortMyPhotos();
@@ -687,7 +850,11 @@ public class CommunityFragment extends Fragment {
                             if (publishedAt == 0) {
                                 publishedAt = entry != null ? entry.publishedAt : 0;
                             }
-                            myPhotos.add(new MyPhoto(photo.id, photo.title, photo.imageUrl,
+                            // The kind comes from the local store: the same id
+                            // may be a post id or a legacy photo id.
+                            myPhotos.add(new MyPhoto(photo.id,
+                                    entry != null ? entry.isPost() : false,
+                                    photo.title, photo.imageUrl,
                                     photo.likes, photo.hidden != 0, publishedAt,
                                     entry != null ? entry.deleteToken : null));
                             seen.add(photo.id);
@@ -696,8 +863,8 @@ public class CommunityFragment extends Fragment {
                         // elsewhere): keep them so the user can clean up.
                         for (PublishedPhotosStore.Entry entry : storeEntries) {
                             if (!seen.contains(entry.id)) {
-                                myPhotos.add(new MyPhoto(entry.id, entry.title, null,
-                                        null, false, entry.publishedAt, entry.deleteToken));
+                                myPhotos.add(new MyPhoto(entry.id, entry.isPost(), entry.title,
+                                        null, null, false, entry.publishedAt, entry.deleteToken));
                             }
                         }
                         sortMyPhotos();
@@ -780,9 +947,9 @@ public class CommunityFragment extends Fragment {
             // No delete token (entry not in the local store): the server
             // would refuse the delete, so keep the button disabled.
             holder.delete.setEnabled(photo.deleteToken != null && !photo.deleteToken.isEmpty());
-            loadThumbnail(photo.imageUrl, holder.thumbnail);
-            holder.viewOnline.setOnClickListener(v -> openPhotoPage(photo.id));
-            holder.share.setOnClickListener(v -> sharePhotoLink(photo.id));
+            loadThumbnail(photo.imageUrl, holder.thumbnail, THUMBNAIL_TARGET_PX);
+            holder.viewOnline.setOnClickListener(v -> openMyPhotoPage(photo));
+            holder.share.setOnClickListener(v -> shareMyPhotoLink(photo));
             holder.delete.setOnClickListener(v -> confirmDelete(photo, holder.getAdapterPosition()));
         }
 
@@ -822,7 +989,9 @@ public class CommunityFragment extends Fragment {
         if (context == null) return;
         AlertDialog.Builder builder = new AlertDialog.Builder(context, R.style.DestructiveAlertDialog);
         builder.setTitle(R.string.community_delete_confirm_title);
-        builder.setMessage(R.string.community_delete_confirm_message);
+        builder.setMessage(photo.isPost
+                ? R.string.community_delete_confirm_post_message
+                : R.string.community_delete_confirm_message);
         builder.setPositiveButton(R.string.gallery_delete_action, new DialogInterface.OnClickListener() {
             @Override
             public void onClick(DialogInterface dialog, int which) {
@@ -836,7 +1005,10 @@ public class CommunityFragment extends Fragment {
     private void deletePhoto(MyPhoto photo, int position) {
         Context context = getContext();
         if (context == null) return;
-        CommunityGalleryClient.delete(photo.id, photo.deleteToken,
+        // Post ids go to the posts delete endpoint (with an automatic
+        // fallback to the legacy photo endpoint inside the client);
+        // legacy photo ids keep their original endpoint.
+        CommunityGalleryClient.deletePublication(photo.isPost, photo.id, photo.deleteToken,
                 new CommunityGalleryClient.DeleteListener() {
                     @Override
                     public void onDeleted() {
@@ -890,9 +1062,9 @@ public class CommunityFragment extends Fragment {
             showMyPhotosState(getString(R.string.community_my_photos_empty));
         }
         // Also drop it from the open gallery feed, if present.
-        for (int i = 0; i < galleryPhotos.size(); i++) {
-            if (galleryPhotos.get(i).id.equals(photoId)) {
-                galleryPhotos.remove(i);
+        for (int i = 0; i < galleryPosts.size(); i++) {
+            if (galleryPosts.get(i).id.equals(photoId)) {
+                galleryPosts.remove(i);
                 galleryAdapter.notifyDataSetChanged();
                 break;
             }
@@ -931,25 +1103,51 @@ public class CommunityFragment extends Fragment {
     // Share page actions (same UX as the post-publish dialog)
     // ------------------------------------------------------------------
 
-    private void openPhotoPage(String photoId) {
+    /** Public page of one feed post: post page (posts v2) or legacy photo page. */
+    private String feedPostPageUrl(CommunityGalleryClient.Post post) {
+        return galleryPostsMode
+                ? GalleryPostPublisher.postPageUrl(post.id)
+                : GalleryPublisher.photoPageUrl(post.id);
+    }
+
+    private void openPostPage(CommunityGalleryClient.Post post) {
+        openPage(feedPostPageUrl(post));
+    }
+
+    private void sharePostLink(CommunityGalleryClient.Post post) {
+        shareLink(feedPostPageUrl(post), getString(R.string.gallery_publish_share_text_post));
+    }
+
+    private void openMyPhotoPage(MyPhoto photo) {
+        openPage(photo.isPost
+                ? GalleryPostPublisher.postPageUrl(photo.id)
+                : GalleryPublisher.photoPageUrl(photo.id));
+    }
+
+    private void shareMyPhotoLink(MyPhoto photo) {
+        shareLink(photo.isPost
+                        ? GalleryPostPublisher.postPageUrl(photo.id)
+                        : GalleryPublisher.photoPageUrl(photo.id),
+                getString(R.string.gallery_publish_share_text_post));
+    }
+
+    private void openPage(String url) {
         Activity activity = getActivity();
         if (activity == null) return;
         try {
-            activity.startActivity(new Intent(Intent.ACTION_VIEW,
-                    Uri.parse(GalleryPublisher.photoPageUrl(photoId))));
+            activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
         } catch (ActivityNotFoundException | SecurityException error) {
             Utils.toast(activity, getString(R.string.gallery_publish_open_error,
                     error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
         }
     }
 
-    private void sharePhotoLink(String photoId) {
+    private void shareLink(String url, String prefixText) {
         Activity activity = getActivity();
         if (activity == null) return;
         Intent intent = new Intent(Intent.ACTION_SEND);
         intent.setType("text/plain");
-        intent.putExtra(Intent.EXTRA_TEXT, activity.getString(R.string.gallery_publish_share_text)
-                + " " + GalleryPublisher.photoPageUrl(photoId));
+        intent.putExtra(Intent.EXTRA_TEXT, prefixText + " " + url);
         try {
             activity.startActivity(Intent.createChooser(intent, activity.getString(R.string.share)));
         } catch (ActivityNotFoundException error) {
