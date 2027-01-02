@@ -1,0 +1,1 @@
+Fil communautaire : toucher une photo, une vidéo ou une carte n'ouvre plus rien (fin du dialogue détail et du lecteur vidéo plein écran). Chaque carte porte un cœur de like façon Instagram (contour, rempli en rouge quand aimé) avec son compteur et un bouton lien qui copie l'URL du post ; les vidéos se lisent directement dans la carte.

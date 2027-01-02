@@ -1,0 +1,1 @@
+Community feed: tapping a photo, a video or a card no longer opens anything (the detail dialog and video player dialog are gone). Each card carries an Instagram-style like heart (outline, fills in red when liked) with its count and a link button that copies the post URL; videos play inline inside the card.
