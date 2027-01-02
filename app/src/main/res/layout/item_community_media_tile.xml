@@ -1,8 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- One media tile of a community post card: photo (ImageView, pixelated
-     once loaded) or video (thumbnail poster + play affordance; playback
-     happens INLINE in this tile's VideoView — no dialog, no new screen).
-     The size and the play overlay are set from code. -->
+     once loaded) or video (thumbnail poster shown until the first decoded
+     frame; the video then plays INLINE in this tile's VideoView — muted,
+     looping, autoplayed while visible — no dialog, no new screen). Tapping
+     a video tile toggles its sound; the small speaker-off badge (set from
+     code) marks the muted state. The size is set from code. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/communityMediaTile"
     android:layout_width="wrap_content"
@@ -18,23 +20,26 @@
         android:scaleType="fitCenter"
         android:src="@drawable/gallery_media_placeholder" />
 
-    <!-- Inline player (hidden until the tile is tapped; covers the poster,
-         letterboxed to the video's aspect ratio by VideoView itself). -->
+    <!-- Inline player (hidden until the tile becomes visible; covers the
+         poster, letterboxed to the video's aspect ratio by VideoView
+         itself). -->
     <VideoView
         android:id="@+id/communityTileVideo"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:visibility="gone" />
 
-    <TextView
-        android:id="@+id/communityTilePlay"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:layout_gravity="center"
-        android:background="@drawable/bg_video_play"
-        android:gravity="center"
-        android:text="▶"
-        android:textColor="@android:color/white"
-        android:textSize="20sp"
+    <!-- Muted-state badge: shown from code while the video plays muted
+         (autoplay default); tapping the tile unmutes it. -->
+    <ImageView
+        android:id="@+id/communityTileMute"
+        android:layout_width="22dp"
+        android:layout_height="22dp"
+        android:layout_gravity="top|end"
+        android:layout_margin="4dp"
+        android:background="@drawable/bg_community_mute_badge"
+        android:contentDescription="@string/community_video_muted"
+        android:padding="3dp"
+        android:src="@drawable/ic_community_mute"
         android:visibility="gone" />
 </FrameLayout>

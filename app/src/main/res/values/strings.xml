@@ -782,6 +782,8 @@ App will close now.</string>
     <string name="community_featured">Featured</string>
     <string name="community_untitled">Untitled</string>
     <string name="community_video_error">Could not play the video: %1$s</string>
+    <string name="community_video_muted">Video muted — tap to turn the sound on</string>
+    <string name="community_video_sound">Tap the video to mute the sound</string>
     <string name="community_copy_link">Copy link</string>
     <string name="community_link_copied">Link copied</string>
     <string name="community_delete_confirm_post_message">The whole post (all its photos and videos) will be removed from the public gallery for everyone.</string>

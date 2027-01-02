@@ -9,14 +9,18 @@ import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.graphics.drawable.BitmapDrawable;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.util.LruCache;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
 import android.widget.ImageButton;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -60,7 +64,8 @@ import java.util.Set;
  * <li>"Gallery" — the public community feed as multi-media posts (posts v2,
  *     {@code GET /api/gallery/posts}): one card per post with its media in
  *     order (photos as pixelated images, videos playing INLINE in their
- *     tile — no player dialog), title, pseudo, date, theme and an action
+ *     tile — autoplayed muted and looping while visible, tap toggles the
+ *     sound, no player dialog), title, pseudo, date, theme and an action
  *     row on the card itself (Instagram-style like heart, outline when
  *     not liked and filled when liked, with the count next to it, and a
  *     copy-link affordance). Tapping a photo or the card itself does
@@ -121,8 +126,17 @@ public class CommunityFragment extends Fragment {
     /** Post ids this install already liked (client-side liked state). */
     private final Set<String> likedPostIds = new HashSet<>();
 
-    /** The community video currently playing inline in a feed tile, if any. */
-    private InlineVideo activeVideo;
+    /**
+     * Inline videos of the gallery feed: one entry per video tile
+     * currently attached to a feed card (autoplay runs only on attached,
+     * visible tiles — never off screen).
+     */
+    private final List<InlineVideo> inlineVideos = new ArrayList<>();
+    /**
+     * False while the fragment is paused: every inline playback is
+     * released and autoplay/resume is suspended until the next resume.
+     */
+    private boolean playbackActive = true;
 
     private RecyclerView galleryFeed;
     private RecyclerView myPhotosList;
@@ -210,6 +224,9 @@ public class CommunityFragment extends Fragment {
                 if (!gallery && !myPhotosLoadedOnce) {
                     refreshMyPhotos();
                 }
+                // Pane visibility changed: pause the gallery's inline
+                // videos when their pane is hidden, resume on return.
+                syncInlineVideos();
             }
 
             @Override
@@ -390,15 +407,14 @@ public class CommunityFragment extends Fragment {
 
     /**
      * Populates one media row with the post's items in order: photos as
-     * pixelated images (no tap action), videos with a thumbnail poster and
-     * a play affordance that plays the video INLINE in the tile.
+     * pixelated images (no tap action), videos autoplaying INLINE in their
+     * tile (muted, looping) over their thumbnail poster.
      */
     private void populateMediaRow(LinearLayout row, CommunityGalleryClient.Post post,
                                   int targetPx, int rowWidthPx) {
-        // A rebind replaces the row's views: stop a video of this row first.
-        if (activeVideo != null && activeVideo.videoView.getParent() == row) {
-            stopInlineVideo();
-        }
+        // A rebind replaces the row's views: the old tiles' attach-state
+        // listeners release their playback on the removal (detached from
+        // window), so nothing keeps playing from a rebound card.
         row.removeAllViews();
         LayoutInflater inflater = LayoutInflater.from(row.getContext());
         float density = getResources().getDisplayMetrics().density;
@@ -411,21 +427,28 @@ public class CommunityFragment extends Fragment {
             params.setMarginEnd(Math.round(4 * density));
             tile.setLayoutParams(params);
             ImageView image = tile.findViewById(R.id.communityTileImage);
-            TextView play = tile.findViewById(R.id.communityTilePlay);
+            ImageView muteBadge = tile.findViewById(R.id.communityTileMute);
             VideoView videoView = tile.findViewById(R.id.communityTileVideo);
             final String absolute = absoluteMediaUrl(item);
             if (CommunityGalleryClient.KIND_VIDEO.equals(item.kind)) {
-                play.setVisibility(View.VISIBLE);
                 loadVideoThumbnail(absolute, image, targetPx);
-                attachInlineVideo(tile, absolute, videoView, image, play);
+                attachInlineVideo(tile, absolute, videoView, image, muteBadge);
             } else {
-                play.setVisibility(View.GONE);
                 videoView.setVisibility(View.GONE);
+                muteBadge.setVisibility(View.GONE);
                 loadThumbnail(absolute, image, targetPx);
                 // Photos are not tappable: nothing opens from a media tap.
                 tile.setOnClickListener(null);
             }
             row.addView(tile);
+        }
+        // A card's media row scrolls horizontally: a tile scrolled out of
+        // the row must pause (the feed's vertical scroll is already
+        // covered by the tiles' attach-state listeners).
+        ViewParent scrollerParent = row.getParent();
+        if (scrollerParent instanceof HorizontalScrollView) {
+            ((HorizontalScrollView) scrollerParent).setOnScrollChangeListener(
+                    (v, scrollX, scrollY, oldScrollX, oldScrollY) -> syncInlineVideos());
         }
     }
 
@@ -486,8 +509,8 @@ public class CommunityFragment extends Fragment {
 
                     @Override
                     public void onFailure(String message) {
-                        // Placeholder + play glyph stays; the video still
-                        // plays on tap.
+                        // Placeholder poster stays; the video still
+                        // autoplays inline once its tile is visible.
                     }
                 });
     }
@@ -584,84 +607,231 @@ public class CommunityFragment extends Fragment {
     }
 
     // ------------------------------------------------------------------
-    // Inline community video playback (gallery tab)
+    // Inline community video playback (gallery tab) — Instagram-style:
+    // visible tiles autoplay MUTED and LOOP; a tap toggles the sound.
     // ------------------------------------------------------------------
 
-    /** The views of the tile whose video is playing inline. */
+    /**
+     * One feed video tile: its views, its URL and its playback state.
+     * Videos autoplay muted and loop while their tile is visible; a tap
+     * toggles the sound (never two tiles with sound at the same time).
+     */
     private static final class InlineVideo {
+        final View tile;
+        final String url;
         final VideoView videoView;
         final ImageView poster;
-        final TextView play;
+        final ImageView muteBadge;
+        /** Prepared MediaPlayer of the current playback (null released). */
+        MediaPlayer player;
+        /** True once the MediaPlayer is prepared (first frame decoding). */
+        boolean prepared = false;
+        /** True from setVideoURI until prepared/released (no re-prepare). */
+        boolean preparing = false;
+        /** Playback failed: stay on the poster, never autoplay again. */
+        boolean errored = false;
+        /** Autoplay default: muted. A tap toggles it. */
+        boolean muted = true;
 
-        InlineVideo(VideoView videoView, ImageView poster, TextView play) {
+        InlineVideo(View tile, String url, VideoView videoView, ImageView poster,
+                    ImageView muteBadge) {
+            this.tile = tile;
+            this.url = url;
             this.videoView = videoView;
             this.poster = poster;
-            this.play = play;
+            this.muteBadge = muteBadge;
         }
     }
 
     /**
-     * Plays one community video inline in its feed tile: the tap starts
-     * the {@link VideoView} over the thumbnail poster, further taps
-     * pause/resume — no dialog, no new screen. Only one tile plays at a
-     * time; starting another restores the previous poster.
+     * Wires one video tile for inline autoplay, Instagram-style: playback
+     * starts when the tile attaches to the feed (and is visible) and is
+     * released when it detaches (scrolled away, card rebound or recycled,
+     * screen exit); a tap toggles the sound — there is no tap-to-play.
      */
     private void attachInlineVideo(View tile, final String absoluteUrl,
                                    final VideoView videoView, final ImageView poster,
-                                   final TextView play) {
-        tile.setOnClickListener(v -> {
-            if (activeVideo != null && activeVideo.videoView == videoView) {
-                // This tile is already playing: toggle pause/resume.
-                if (videoView.isPlaying()) {
-                    videoView.pause();
-                    play.setVisibility(View.VISIBLE); // resume affordance
-                } else {
-                    videoView.start();
-                    play.setVisibility(View.GONE);
+                                   final ImageView muteBadge) {
+        final InlineVideo entry =
+                new InlineVideo(tile, absoluteUrl, videoView, poster, muteBadge);
+        tile.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                if (!inlineVideos.contains(entry)) {
+                    inlineVideos.add(entry);
                 }
-                return;
+                syncInlineVideo(entry);
             }
-            startInlineVideo(absoluteUrl, videoView, poster, play);
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                releaseInlineVideo(entry);
+                inlineVideos.remove(entry);
+            }
         });
+        tile.setOnClickListener(v -> toggleInlineVideoSound(entry));
     }
 
-    private void startInlineVideo(String absoluteUrl, final VideoView videoView,
-                                  final ImageView poster, final TextView play) {
+    /** True when the tile is on screen enough to play (>= ~25% visible). */
+    private boolean isInlineVideoTileVisible(View tile) {
+        if (!tile.isAttachedToWindow() || !tile.isShown() || tile.getWidth() <= 0) {
+            return false;
+        }
+        Rect bounds = new Rect();
+        return tile.getGlobalVisibleRect(bounds)
+                && bounds.width() >= tile.getWidth() / 4;
+    }
+
+    /**
+     * Starts, resumes or pauses one tile's playback to match its current
+     * visibility: visible tiles play (muted, looping), tiles scrolled out
+     * pause, errored tiles never play again.
+     */
+    private void syncInlineVideo(InlineVideo entry) {
+        if (entry.errored) return;
+        boolean shouldPlay = playbackActive && isInlineVideoTileVisible(entry.tile);
+        if (shouldPlay) {
+            if (!entry.prepared && !entry.preparing) {
+                startInlineVideo(entry);
+            } else if (entry.prepared && !entry.videoView.isPlaying()) {
+                entry.videoView.start();
+            }
+        } else if (entry.videoView.isPlaying()) {
+            entry.videoView.pause();
+        }
+    }
+
+    /** {@link #syncInlineVideo} over every attached feed video. */
+    private void syncInlineVideos() {
+        for (InlineVideo entry : new ArrayList<>(inlineVideos)) {
+            syncInlineVideo(entry);
+        }
+    }
+
+    /**
+     * Prepares and starts one tile's inline playback (muted, looping):
+     * the poster stays over the tile until the first frame is decoded,
+     * then playback loops; an error falls back to the poster + toast.
+     */
+    private void startInlineVideo(final InlineVideo entry) {
         Context context = getContext();
-        if (context == null || absoluteUrl == null || absoluteUrl.isEmpty()) return;
-        stopInlineVideo();
-        videoView.setOnCompletionListener(mp -> stopInlineVideo());
-        videoView.setOnErrorListener((player, what, extra) -> {
+        if (context == null || entry.url == null || entry.url.isEmpty()) return;
+        entry.preparing = true;
+        entry.videoView.setOnPreparedListener(mp -> {
+            entry.preparing = false;
+            entry.prepared = true;
+            entry.player = mp;
+            // VideoView has no setVolume: the MediaPlayer is muted here
+            // (and on every sound toggle).
+            applyInlineVideoVolume(entry);
+            // The first frame is decoding: hand the tile over to the video.
+            entry.poster.setVisibility(View.GONE);
+        });
+        entry.videoView.setOnCompletionListener(mp -> {
+            // Instagram-style loop: restart at once (stopPlayback releases
+            // the player, so a released tile never loops).
+            entry.videoView.start();
+        });
+        entry.videoView.setOnErrorListener((player, what, extra) -> {
+            entry.errored = true;
+            releaseInlineVideo(entry);
+            entry.muteBadge.setVisibility(View.GONE);
             if (isAdded()) {
                 Utils.toast(getContext(), getString(R.string.community_video_error,
                         "MediaPlayer " + what + "/" + extra));
             }
-            stopInlineVideo();
             return true;
         });
-        poster.setVisibility(View.GONE);
-        play.setVisibility(View.GONE);
-        videoView.setVisibility(View.VISIBLE);
-        videoView.setVideoURI(Uri.parse(absoluteUrl));
-        videoView.start();
-        activeVideo = new InlineVideo(videoView, poster, play);
-        // Telemetry: coarse fact only (a video was played inline).
-        Telemetry.record("community_video_played", new JSONObject());
+        entry.videoView.setVideoURI(Uri.parse(entry.url));
+        entry.videoView.setVisibility(View.VISIBLE);
+        entry.videoView.start(); // Queued until prepared, then muted.
+        updateInlineVideoMuteUi(entry);
     }
 
-    /** Stops the inline playback and restores the tile's poster + play glyph. */
-    private void stopInlineVideo() {
-        if (activeVideo == null) return;
-        activeVideo.videoView.stopPlayback();
-        activeVideo.videoView.setVisibility(View.GONE);
-        activeVideo.poster.setVisibility(View.VISIBLE);
-        activeVideo.play.setVisibility(View.VISIBLE);
-        activeVideo = null;
+    /**
+     * Toggles the sound of one inline video, Instagram-style: unmuting
+     * mutes every other feed video first — two tiles never play with
+     * sound at the same time.
+     */
+    private void toggleInlineVideoSound(InlineVideo entry) {
+        if (entry.errored) return;
+        setInlineVideoMuted(entry, !entry.muted);
+    }
+
+    /** Applies the muted state of one inline video (volume + badge). */
+    private void setInlineVideoMuted(InlineVideo entry, boolean muted) {
+        if (!muted) {
+            // At most one video with sound across the whole feed.
+            for (InlineVideo other : new ArrayList<>(inlineVideos)) {
+                if (other != entry && !other.muted) {
+                    setInlineVideoMuted(other, true);
+                }
+            }
+            // Telemetry: coarse fact only (a sound was turned on).
+            Telemetry.record("community_video_unmuted", new JSONObject());
+        }
+        entry.muted = muted;
+        applyInlineVideoVolume(entry);
+        updateInlineVideoMuteUi(entry);
+    }
+
+    /** Mutes/unmutes the prepared MediaPlayer (no-op while released). */
+    private void applyInlineVideoVolume(InlineVideo entry) {
+        if (entry.player != null) {
+            entry.player.setVolume(entry.muted ? 0f : 1f, entry.muted ? 0f : 1f);
+        }
+    }
+
+    /** Shows the speaker-off badge while muted (clean GB style). */
+    private void updateInlineVideoMuteUi(InlineVideo entry) {
+        entry.muteBadge.setVisibility(entry.muted ? View.VISIBLE : View.GONE);
+        entry.tile.setContentDescription(getString(entry.muted
+                ? R.string.community_video_muted : R.string.community_video_sound));
+    }
+
+    /**
+     * Releases one tile's playback (no sound, no MediaPlayer) and
+     * restores the poster: used on detach, fragment pause and errors. The
+     * entry stays reusable — a re-attach or resume re-prepares it (muted
+     * unless the user had turned the sound on for this tile).
+     */
+    private void releaseInlineVideo(InlineVideo entry) {
+        entry.preparing = false;
+        entry.prepared = false;
+        entry.player = null;
+        entry.videoView.stopPlayback();
+        entry.videoView.setVisibility(View.GONE);
+        entry.poster.setVisibility(View.VISIBLE);
+    }
+
+    /** {@link #releaseInlineVideo} over every attached feed video. */
+    private void releaseInlineVideos() {
+        for (InlineVideo entry : new ArrayList<>(inlineVideos)) {
+            releaseInlineVideo(entry);
+        }
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        // Back on screen: the visible tiles autoplay again.
+        playbackActive = true;
+        syncInlineVideos();
+    }
+
+    @Override
+    public void onPause() {
+        // Leaving the screen: release every inline playback (no sound, no
+        // buffered stream); the tiles restart muted-visible on resume.
+        playbackActive = false;
+        releaseInlineVideos();
+        super.onPause();
     }
 
     @Override
     public void onDestroyView() {
-        stopInlineVideo();
+        releaseInlineVideos();
+        inlineVideos.clear();
         super.onDestroyView();
     }
 

@@ -596,6 +596,8 @@
     <string name="community_featured">Mise en avant</string>
     <string name="community_untitled">Sans titre</string>
     <string name="community_video_error">Impossible de lire la vidéo : %1$s</string>
+    <string name="community_video_muted">Vidéo muette — touchez pour activer le son</string>
+    <string name="community_video_sound">Touchez la vidéo pour couper le son</string>
     <string name="community_copy_link">Copier le lien</string>
     <string name="community_link_copied">Lien copié</string>
     <string name="community_delete_confirm_post_message">Le post entier (toutes ses photos et vidéos) sera retiré de la galerie publique pour tout le monde.</string>
