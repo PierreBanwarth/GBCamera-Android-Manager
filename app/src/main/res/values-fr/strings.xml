@@ -108,11 +108,10 @@
     <string name="gallery_publish_progress">Publication…</string>
     <string name="gallery_publish_success">Photo publiée dans la galerie communautaire</string>
     <string name="gallery_publish_failed">Échec de la publication : %1$s</string>
-    <string name="gallery_publish_view_online">Voir en ligne</string>
-    <string name="gallery_publish_share_link">Partager le lien</string>
-    <string name="gallery_publish_share_text">Ma photo Game Boy Camera :</string>
     <string name="gallery_publish_open_error">Impossible d’ouvrir le lien : %1$s</string>
     <string name="gallery_publish_dismiss">Fermer</string>
+    <string name="gallery_publish_view_online">Voir en ligne</string>
+    <string name="gallery_publish_share_link">Partager le lien</string>
     <string name="gallery_publish_selected">Publier la sélection dans la galerie communautaire</string>
     <string name="gallery_publish_batch_title">Publier %1$d médias dans la galerie communautaire</string>
     <string name="gallery_publish_batch_consent">Les photos et vidéos sélectionnées sont envoyées ensemble dans la galerie communautaire, en un seul post, et affichées sur une page web publique. Pas de compte — seulement les médias, le titre optionnel partagé par le post, ton pseudo optionnel et la palette propre à chaque photo.</string>
@@ -124,7 +123,6 @@
     <string name="gallery_publish_video_legacy">Le serveur communautaire ne gère pas encore les vidéos ; publiez la vidéo depuis une sélection dans la grille de la galerie.</string>
     <string name="gallery_publish_post_progress">Publication du post…</string>
     <string name="gallery_publish_post_success">Post publié dans la galerie communautaire</string>
-    <string name="gallery_publish_post_summary">Tous les médias sélectionnés ont été publiés en un seul post.</string>
     <string name="gallery_publish_share_text_post">Mon post Game Boy Camera :</string>
     <string name="capture_session_active">Session active : %1$s · %2$s</string>
     <string name="capture_session_new">Nouvelle session</string>

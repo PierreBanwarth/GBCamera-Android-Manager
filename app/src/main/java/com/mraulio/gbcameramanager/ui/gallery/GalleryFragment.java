@@ -2592,7 +2592,10 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                         } catch (JSONException ignored) {
                         }
                         Telemetry.record("gallery_publish_batch", payload);
-                        showPostPublishedDialog(GalleryPostPublisher.postPageUrl(postId));
+                        // Owner request: no popup after a successful send —
+                        // a toast only; view/share stay available from the
+                        // Community screen's "My photos" tab.
+                        Utils.toast(getContext(), getString(R.string.gallery_publish_post_success));
                     }
 
                     @Override
@@ -2635,52 +2638,21 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                 });
     }
 
-    /** One-post success dialog: view the post online, share its link, close. */
-    private void showPostPublishedDialog(String url) {
-        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.gallery_publish_post_success)
-                .setMessage(getString(R.string.gallery_publish_post_summary))
-                .setPositiveButton(R.string.gallery_publish_view_online, (dialog, which) -> {
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (ActivityNotFoundException | SecurityException error) {
-                        Utils.toast(getContext(), getString(R.string.gallery_publish_open_error,
-                                error.getMessage() == null ? error.getClass().getSimpleName()
-                                        : error.getMessage()));
-                    }
-                })
-                .setNegativeButton(R.string.gallery_publish_share_link, (dialog, which) -> {
-                    Intent intent = new Intent(Intent.ACTION_SEND);
-                    intent.setType("text/plain");
-                    intent.putExtra(Intent.EXTRA_TEXT,
-                            getString(R.string.gallery_publish_share_text_post) + " " + url);
-                    try {
-                        startActivity(Intent.createChooser(intent, getString(R.string.share)));
-                    } catch (ActivityNotFoundException error) {
-                        Utils.toast(getContext(), getString(R.string.gallery_publish_open_error,
-                                error.getMessage() == null ? error.getClass().getSimpleName()
-                                        : error.getMessage()));
-                    }
-                })
-                .setNeutralButton(R.string.gallery_publish_dismiss, null);
-        builder.show();
-    }
-
-    /** End-of-batch summary: total published, with per-item failure details. */
+    /** End-of-batch summary: a toast when everything published, a dialog
+     * only when something failed (it lists the per-item errors). */
     private void showBatchPublishSummary(int published, int failed, List<String> failures) {
-        int total = published + failed;
-        String summary = getString(R.string.gallery_publish_batch_summary, published, total);
-        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
-                .setTitle(failures.isEmpty() ? R.string.gallery_publish_success
-                        : R.string.gallery_publish_batch_failed_title)
-                .setMessage(summary)
-                .setPositiveButton(R.string.gallery_publish_dismiss, null);
-        if (!failures.isEmpty()) {
-            StringBuilder message = new StringBuilder(summary);
-            for (String failure : failures) message.append("\n• ").append(failure);
-            builder.setMessage(message);
+        if (failures.isEmpty()) {
+            Utils.toast(getContext(), getString(R.string.gallery_publish_success));
+            return;
         }
-        builder.show();
+        String summary = getString(R.string.gallery_publish_batch_summary, published, published + failed);
+        StringBuilder message = new StringBuilder(summary);
+        for (String failure : failures) message.append("\n• ").append(failure);
+        new AlertDialog.Builder(requireContext())
+                .setTitle(R.string.gallery_publish_batch_failed_title)
+                .setMessage(message)
+                .setPositiveButton(R.string.gallery_publish_dismiss, null)
+                .show();
     }
 
     private void toggleGallerySelection(int globalImageIndex) {

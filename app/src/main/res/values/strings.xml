@@ -128,11 +128,10 @@
     <string name="gallery_publish_progress">Publishing…</string>
     <string name="gallery_publish_success">Photo published to the community gallery</string>
     <string name="gallery_publish_failed">Publishing failed: %1$s</string>
-    <string name="gallery_publish_view_online">View online</string>
-    <string name="gallery_publish_share_link">Share link</string>
-    <string name="gallery_publish_share_text">My Game Boy Camera photo:</string>
     <string name="gallery_publish_open_error">Could not open the link: %1$s</string>
     <string name="gallery_publish_dismiss">Close</string>
+    <string name="gallery_publish_view_online">View online</string>
+    <string name="gallery_publish_share_link">Share link</string>
     <string name="gallery_publish_selected">Publish selection to the community gallery</string>
     <string name="gallery_publish_batch_title">Publish %1$d media to the community gallery</string>
     <string name="gallery_publish_batch_consent">The selected photos and videos are sent together to the community gallery as one post and displayed on a public web page. No account — only the media, the optional title shared by the post, your optional pseudo, and each photo\'s own palette.</string>
@@ -144,7 +143,6 @@
     <string name="gallery_publish_video_legacy">The community server does not support videos yet; publish the video as part of a selection from the gallery grid instead.</string>
     <string name="gallery_publish_post_progress">Publishing the post…</string>
     <string name="gallery_publish_post_success">Post published to the community gallery</string>
-    <string name="gallery_publish_post_summary">All the selected media were published as one post.</string>
     <string name="gallery_publish_share_text_post">My Game Boy Camera post:</string>
     <string name="gallery_viewer_finish_editing">Back to photo</string>
     <string name="gallery_delete_action">Delete</string>

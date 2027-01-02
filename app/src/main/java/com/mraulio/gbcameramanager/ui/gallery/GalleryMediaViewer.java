@@ -1011,18 +1011,18 @@ final class GalleryMediaViewer {
                                 @Override
                                 public void onPublished(String id, String deleteToken, boolean isPost) {
                                     if (root.getVisibility() != VISIBLE) return;
-                                    // Posts v2: one photo publishes as a one-item
-                                    // post (post share page), with automatic
-                                    // fallback to the legacy photo page.
-                                    showPublishedDialog(isPost
-                                            ? GalleryPostPublisher.postPageUrl(id)
-                                            : GalleryPublisher.photoPageUrl(id));
+                                    // Owner request: no popup after a successful
+                                    // send — toast only; the Community screen's
+                                    // "My photos" tab keeps view/share/delete.
+                                    Utils.toast(activity, activity.getString(
+                                            isPost ? R.string.gallery_publish_post_success
+                                                    : R.string.gallery_publish_success));
                                 }
 
                                 @Override
                                 public void onPublished(String photoId, String deleteToken) {
                                     if (root.getVisibility() != VISIBLE) return;
-                                    showPublishedDialog(GalleryPublisher.photoPageUrl(photoId));
+                                    Utils.toast(activity, activity.getString(R.string.gallery_publish_success));
                                 }
 
                                 @Override
@@ -1076,7 +1076,7 @@ final class GalleryMediaViewer {
                         }
                         Telemetry.record("gallery_publish_batch", payload);
                         if (root.getVisibility() != VISIBLE) return;
-                        showPublishedDialog(GalleryPostPublisher.postPageUrl(postId));
+                        Utils.toast(activity, activity.getString(R.string.gallery_publish_post_success));
                     }
 
                     @Override
@@ -1103,40 +1103,6 @@ final class GalleryMediaViewer {
                                 message == null ? "" : message));
                     }
                 });
-    }
-
-    /**
-     * Success dialog after a publish: view the photo online, share its
-     * public link, or dismiss. The delete token is already stored by
-     * GalleryPublisher (PublishedPhotosStore) and is never shown.
-     */
-    private void showPublishedDialog(String url) {
-        new AlertDialog.Builder(activity)
-                .setTitle(R.string.gallery_publish_success)
-                .setPositiveButton(R.string.gallery_publish_view_online, (dialog, which) -> {
-                    try {
-                        activity.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-                    } catch (ActivityNotFoundException | SecurityException error) {
-                        Log.e("GalleryMediaViewer", "Could not open published photo page", error);
-                        Utils.toast(activity, activity.getString(R.string.gallery_publish_open_error,
-                                error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
-                    }
-                })
-                .setNegativeButton(R.string.gallery_publish_share_link, (dialog, which) -> {
-                    Intent intent = new Intent(Intent.ACTION_SEND);
-                    intent.setType("text/plain");
-                    intent.putExtra(Intent.EXTRA_TEXT, activity.getString(R.string.gallery_publish_share_text)
-                            + " " + url);
-                    try {
-                        activity.startActivity(Intent.createChooser(intent, activity.getString(R.string.share)));
-                    } catch (ActivityNotFoundException | SecurityException error) {
-                        Log.e("GalleryMediaViewer", "Could not share published photo link", error);
-                        Utils.toast(activity, activity.getString(R.string.gallery_publish_open_error,
-                                error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage()));
-                    }
-                })
-                .setNeutralButton(R.string.gallery_publish_dismiss, null)
-                .show();
     }
 
     private void shareCurrentMedia() {
