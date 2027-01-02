@@ -39,6 +39,7 @@ import com.mraulio.gbcameramanager.ui.gallery.GalleryUtils;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.utils.DiskCache;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
+import com.mraulio.gbcameramanager.utils.PhoneGallerySync;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
@@ -502,6 +503,13 @@ public final class GbStorageSyncManager {
                 if (GalleryFragment.diskCache != null) {
                     GalleryFragment.diskCache.put(gbcImage.getHashCode(), bitmap);
                 }
+                // Mirror the downloaded photo into the phone's media store
+                // (Google Photos / system gallery). Best-effort.
+                Bitmap mirrorBitmap = bitmap;
+                if (mirrorBitmap != null && gbcImage.getRotation() != 0) {
+                    mirrorBitmap = Utils.rotateBitmap(mirrorBitmap, gbcImage);
+                }
+                PhoneGallerySync.insertPhoto(context, mirrorBitmap, gbcImage.getHashCode());
                 Utils.retrieveTags(Utils.gbcImagesList);
                 MAIN.post(() -> callback.onResult(new RemoteImageResult(true, context.getString(R.string.gbstorage_remote_downloaded), detailedImage, bitmap)));
             } catch (Exception exception) {

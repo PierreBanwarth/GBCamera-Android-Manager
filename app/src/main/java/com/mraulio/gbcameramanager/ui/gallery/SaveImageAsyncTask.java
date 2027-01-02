@@ -19,6 +19,7 @@ import com.mraulio.gbcameramanager.model.ImageData;
 import com.mraulio.gbcameramanager.model.PanoramaFrame;
 import com.mraulio.gbcameramanager.model.PanoramaSession;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
+import com.mraulio.gbcameramanager.utils.PhoneGallerySync;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
@@ -85,6 +86,21 @@ public class SaveImageAsyncTask extends AppTask<Void, Void, Void> {
         if (panoramaFrameId == null) {
             imageDao.insertManyImages(newGbcImages);
             imageDataDao.insertManyDatas(newImageDatas);
+
+            // Mirror the new photos into the phone's media store (Google
+            // Photos / system gallery). Best-effort: a failure is logged
+            // inside PhoneGallerySync and never breaks the in-app save.
+            // Panorama frames are skipped: their composite panorama is
+            // already exported to the media store by the panorama flow.
+            for (int i = 0; i < newGbcImages.size(); i++) {
+                GbcImage savedImage = newGbcImages.get(i);
+                Bitmap bitmap = bitmapList != null && i < bitmapList.size()
+                        ? bitmapList.get(i) : null;
+                if (bitmap != null && savedImage.getRotation() != 0) {
+                    bitmap = Utils.rotateBitmap(bitmap, savedImage);
+                }
+                PhoneGallerySync.insertPhoto(context, bitmap, savedImage.getHashCode());
+            }
         } else {
             if (newGbcImages.size() != 1 || newImageDatas.size() != 1) {
                 throw new IllegalStateException("A panorama frame must be saved with exactly one photo");

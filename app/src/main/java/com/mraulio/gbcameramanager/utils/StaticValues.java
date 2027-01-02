@@ -14,7 +14,7 @@ public class StaticValues {
     public static boolean exportPng = true;
     public static boolean printingEnabled = false;
     public static boolean showPaperizeButton = false;
-    public static int exportSize = 4;
+    public static int exportSize = 10;
     public static int imagesPage = 12;
     public static String languageCode;
     public static String defaultPaletteId;

@@ -661,7 +661,7 @@
                             android:src="@drawable/ic_live_dither" />
                         <Spinner
                             android:id="@+id/spLiveCameraDither"
-                            android:layout_width="92dp"
+                            android:layout_width="132dp"
                             android:layout_height="36dp"
                             android:contentDescription="@string/live_camera_dither" />
                     </LinearLayout>
@@ -678,7 +678,7 @@
                             android:src="@drawable/ic_live_edge" />
                         <Spinner
                             android:id="@+id/spLiveCameraEdge"
-                            android:layout_width="92dp"
+                            android:layout_width="132dp"
                             android:layout_height="36dp"
                             android:contentDescription="@string/live_camera_edge" />
                     </LinearLayout>
@@ -791,6 +791,35 @@
                     android:id="@+id/liveModePanorama"
                     style="@style/LiveModeChip"
                     android:text="@string/live_capture_mode_panorama" />
+            </LinearLayout>
+
+            <!-- Persistent exposure slider (owner's decision): always
+                 visible under the capture-mode selector, above the shortcut
+                 buttons row. Mirrors the settings-sheet exposure seekbar;
+                 both stay in sync through
+                 updateGbxCartLiveCameraControlsFromSettings(). -->
+            <LinearLayout
+                android:id="@+id/liveExposureQuickRow"
+                android:layout_width="match_parent"
+                android:layout_height="36dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingHorizontal="12dp"
+                android:theme="@style/ThemeOverlay.MaterialComponents.Dark">
+                <TextView
+                    android:id="@+id/tvLiveCameraExposureQuick"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:importantForAccessibility="no"
+                    android:textColor="#FFBDBDBD"
+                    android:textSize="12sp" />
+                <SeekBar
+                    android:id="@+id/sbLiveCameraExposureQuick"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:contentDescription="@string/live_camera_exposure_accessibility" />
             </LinearLayout>
 
             <TextView
@@ -960,20 +989,21 @@
                         android:padding="12dp"
                         android:src="@drawable/ic_live_settings" />
                     <!--Self-timer duration selector: cycles Off -> 3 s -> 10 s,
-                        the label is refreshed from the persisted preference-->
-                    <androidx.appcompat.widget.AppCompatButton
+                        persisted; the icon shows the state at a glance
+                        (crossed clock when off, clock with the duration
+                        in amber when armed) and the accessibility label
+                        carries the exact value.-->
+                    <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnLiveCameraSelfTimer"
-                        android:layout_width="wrap_content"
+                        android:layout_width="48dp"
                         android:layout_height="48dp"
                         android:layout_marginStart="8dp"
                         android:background="@drawable/live_control_button"
                         android:stateListAnimator="@animator/live_shutter_press"
                         android:backgroundTint="@null"
-                        android:minWidth="48dp"
-                        android:paddingHorizontal="10dp"
-                        android:text="@string/live_camera_self_timer_off_label"
-                        android:textColor="#FFFFFFFF"
-                        android:textSize="13sp" />
+                        android:padding="12dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_live_self_timer_off" />
                     <androidx.appcompat.widget.AppCompatImageButton
                         android:id="@+id/btnLiveFramingGrid"
                         android:layout_width="48dp"
@@ -1028,6 +1058,22 @@
                     android:padding="12dp"
                     android:scaleType="centerCrop"
                     android:src="@drawable/ic_gallery"
+                    android:tint="#FFFFFFFF" />
+                <!--Community gallery (owner's decision): sits between the
+                    gallery button and the capture button, opens the community
+                    screen (nav_community). People glyph instead of the
+                    publish/upload arrow, readable at 52dp.-->
+                <androidx.appcompat.widget.AppCompatImageButton
+                    android:id="@+id/btnGbxCartLiveCommunity"
+                    android:layout_width="52dp"
+                    android:layout_height="52dp"
+                    android:layout_marginStart="8dp"
+                    android:background="@drawable/live_control_button"
+                    android:stateListAnimator="@animator/live_shutter_press"
+                    android:backgroundTint="@null"
+                    android:contentDescription="@string/menu_community"
+                    android:padding="12dp"
+                    android:src="@drawable/ic_live_community"
                     android:tint="#FFFFFFFF" />
                 <Space
                     android:id="@+id/liveShutterSpacerLeft"

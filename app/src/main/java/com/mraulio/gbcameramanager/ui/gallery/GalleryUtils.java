@@ -83,6 +83,7 @@ import androidx.media3.common.util.UnstableApi;
 import com.google.android.material.button.MaterialButton;
 import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.google.android.material.chip.Chip;
+import com.google.android.material.chip.ChipGroup;
 import com.google.android.material.datepicker.MaterialDatePicker;
 
 import com.google.gson.Gson;
@@ -336,6 +337,14 @@ public class GalleryUtils {
         }
     }
 
+    /**
+     * Export/share dialog. The chips carry the export scale; the chip
+     * matching {@link StaticValues#exportSize} (x10 by default) is
+     * pre-checked so the default choice is visible, and any other chip can
+     * still be tapped to export at another scale. The rendered PNG always
+     * uses the palette assigned to each photo (its chosen palette, see
+     * {@link #loadBitmap}); the dialog offers no palette override by design.
+     */
     public static void showExportOptionsDialog(Activity activity, Context context, List<GbcImage> images, boolean crop, boolean share) {
         AlertDialog.Builder builder = new AlertDialog.Builder(context);
         View exportView = activity.getLayoutInflater().inflate(R.layout.dialog_export_options, null);
@@ -363,6 +372,8 @@ public class GalleryUtils {
         updatePngControls.run();
 
         AlertDialog exportDialog = builder.create();
+        // Keep a single checked scale chip at a time (visual default marker).
+        ((ChipGroup) exportView.findViewById(R.id.cgExportSizes)).setSingleSelection(true);
         int[] chipIds = new int[]{
                 R.id.chipExport1x, R.id.chipExport2x, R.id.chipExport3x, R.id.chipExport4x, R.id.chipExport5x,
                 R.id.chipExport6x, R.id.chipExport7x, R.id.chipExport8x, R.id.chipExport9x, R.id.chipExport10x
@@ -370,6 +381,12 @@ public class GalleryUtils {
         for (int i = 0; i < chipIds.length; i++) {
             Chip sizeChip = exportView.findViewById(chipIds[i]);
             final int exportSize = i + 1;
+            // Pre-check the default scale so the default choice is visible;
+            // tapping a chip still exports at that scale immediately.
+            sizeChip.setCheckable(true);
+            if (exportSize == StaticValues.exportSize) {
+                sizeChip.setChecked(true);
+            }
             sizeChip.setOnClickListener(v -> {
                 ExportOptions options = new ExportOptions(
                         btnExportPng.isChecked(),

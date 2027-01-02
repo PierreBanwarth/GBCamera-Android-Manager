@@ -13,19 +13,10 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingHorizontal="10dp">
-            <LinearLayout
-                android:orientation="horizontal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <!--"Save as profile" moved to the profile manager page
-                    (creation now happens there, from the current settings).-->
-                <Button
-                    android:id="@+id/btnLiveCameraDefaultPreset"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="@string/live_camera_default_preset" />
-            </LinearLayout>
+            <!--"Save as profile" moved to the profile manager page
+                (creation now happens there, from the current settings).
+                The "Restore defaults" button sits at the bottom, after every
+                setting it resets (owner's menu order).-->
             <Button
                 android:id="@+id/btnLiveCameraCopyJournal"
                 android:layout_width="match_parent"
@@ -146,39 +137,16 @@
                 android:layout_height="wrap_content"
                 android:checked="true"
                 android:text="@string/live_camera_dither_high" />
-            <LinearLayout
-                android:gravity="center_vertical"
-                android:orientation="horizontal"
+            <!--Owner's decision: the duplicated "Trame"/"Contours" dropdown
+                lists that used to sit here never received their adapters
+                (findViewById resolved to the working top-bar spinners, which
+                reuse the same ids) and were removed. The working dither and
+                edge selectors stay in the top options row of the live view.-->
+            <Button
+                android:id="@+id/btnLiveCameraDefaultPreset"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <ImageView
-                    android:id="@+id/iconLiveCameraDither"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_live_dither"
-                    android:importantForAccessibility="no"
-                    android:layout_marginEnd="6dp" />
-                <Spinner
-                    android:id="@+id/spLiveCameraDither"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/live_camera_dither" />
-                <ImageView
-                    android:id="@+id/iconLiveCameraEdge"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:src="@drawable/ic_live_edge"
-                    android:importantForAccessibility="no"
-                    android:layout_marginStart="10dp"
-                    android:layout_marginEnd="6dp" />
-                <Spinner
-                    android:id="@+id/spLiveCameraEdge"
-                    android:layout_width="0dp"
-                    android:layout_height="36dp"
-                    android:layout_weight="1"
-                    android:contentDescription="@string/live_camera_edge" />
-            </LinearLayout>
+                android:layout_height="wrap_content"
+                android:text="@string/live_camera_default_preset" />
 
         </LinearLayout>
     </ScrollView>

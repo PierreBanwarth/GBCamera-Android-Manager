@@ -2154,10 +2154,6 @@ public class GBxCartCommands {
                 + ", bandCrc32=" + bands;
     }
 
-    private static String frameStats(byte[] frame, int frameCount) {
-        return "Frame " + frameCount;
-    }
-
     private static LiveCameraSettings adjustLiveCameraSettings(byte[] frame, LiveCameraSettings currentSettings,
                                                                LiveAutoExposure.Session session,
                                                                LiveMeteringWindow meteringWindow) {
@@ -2907,7 +2903,9 @@ public class GBxCartCommands {
                     if (stackedResult != null) {
                         publishProgress(stackedResult);
                     }
-                    String status = frameStats(frame, frameCount) + String.format(Locale.ROOT, "\n%.1f capture FPS", fps);
+                    // Owner's decision: the on-screen frame counter serves no
+                    // purpose; only the capture FPS remains in the status line.
+                    String status = String.format(Locale.ROOT, "%.1f capture FPS", fps);
                     StringBuilder autoStatus = new StringBuilder();
                     settings = applyFrameAutoExposure(frame, settings, autoSession, settingsController,
                             automatic, automatic && !stackActive && recording.isActive(),

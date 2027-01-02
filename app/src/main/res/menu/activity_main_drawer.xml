@@ -14,7 +14,7 @@
             android:title="@string/menu_gallery" />
         <item
             android:id="@+id/nav_community"
-            android:icon="@drawable/ic_publish"
+            android:icon="@drawable/ic_live_community"
             android:title="@string/menu_community" />
         <item
             android:id="@+id/nav_extra_gallery"

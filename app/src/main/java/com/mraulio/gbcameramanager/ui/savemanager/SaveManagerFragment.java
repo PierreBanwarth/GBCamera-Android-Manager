@@ -41,6 +41,7 @@ import com.mraulio.gbcameramanager.ui.gallery.CustomGridViewAdapterImage;
 import com.mraulio.gbcameramanager.ui.gallery.GalleryFragment;
 import com.mraulio.gbcameramanager.telemetry.Telemetry;
 import com.mraulio.gbcameramanager.utils.LoadingDialog;
+import com.mraulio.gbcameramanager.utils.PhoneGallerySync;
 import com.mraulio.gbcameramanager.utils.StaticValues;
 import com.mraulio.gbcameramanager.utils.Utils;
 
@@ -232,6 +233,18 @@ public class SaveManagerFragment extends Fragment {
             //Need to insert first the gbcImage because of the Foreign Key
             imageDao.insertManyImages(newGbcImages);
             imageDataDao.insertManyDatas(newImageDatas);
+
+            // Mirror the imported photos into the phone's media store
+            // (Google Photos / system gallery). Best-effort, never breaks
+            // the in-app save.
+            for (GbcImage savedImage : newGbcImages) {
+                Bitmap mirrorBitmap = Utils.imageBitmapCache.get(savedImage.getHashCode());
+                if (mirrorBitmap != null && savedImage.getRotation() != 0) {
+                    mirrorBitmap = Utils.rotateBitmap(mirrorBitmap, savedImage);
+                }
+                PhoneGallerySync.insertPhoto(getContext(), mirrorBitmap,
+                        savedImage.getHashCode());
+            }
             return null;
         }
 

@@ -21,7 +21,8 @@
 - **Shoot live:** view the sensor, adjust exposure and other image settings, choose a palette or dither pattern, and use an optional framing grid or phone torch.
 - **Shoot hands-free:** pair an Insta360 Flow stabilizer over system Bluetooth and enable it in Settings — its shutter takes photos (or starts and stops video) and its zoom wheel steps the phone-camera zoom.
 - **Record video:** save an MP4 with capture timestamps, optionally with microphone audio. Recordings keep every captured frame with its capture timestamp; the live-view temporal effects stay on the preview and are never baked into the file.
-- **Manage photos:** import cartridge images, edit palettes and frames, create animations and HDR images, share, export and back up your gallery.
+- **Manage photos:** import cartridge images, edit palettes and frames, create animations and HDR images, share, export and back up your gallery. New photos and imports also land in the phone's gallery (Google Photos) automatically.
+- **Publish to the community:** send a photo — or a multi-selected batch from the gallery — to the public community gallery, with an optional title and voluntary pseudo; each photo keeps its own palette credit.
 - **Work with hardware:** use GBxCart, [Arduino Printer Emulator](https://github.com/mofosyne/arduino-gameboy-printer-emulator), compatible serial readers and a Game Boy Printer.
 - **Extract a video image:** seek to a frame and save a PNG to the phone.
 
@@ -31,9 +32,9 @@ Photos and live videos share one newest-first gallery grid. Video frames are enc
 
 1. Connect the Game Boy Camera cartridge to a supported USB reader and connect it to your Android phone.
 2. Open **Camera** in the side menu and grant USB permission if prompted. A fresh launch opens the camera automatically; without a reader plugged in it runs on the phone camera as a simulated source.
-3. Use the controls above the preview for the framing grid, dither pattern and edge mode. Select a palette and open **Settings** for exposure, automatic adjustment and video effects.
-4. Tap the white shutter for a photo, or the red shutter to start and stop video recording. Enable the microphone in **Settings** before recording if you want sound.
-5. Open **Gallery** to view photos and live videos, edit photos or extract an image from a video.
+3. Use the controls above the preview for the framing grid, the dither pattern and the edge mode. Adjust exposure with the slider right under the photo/video/panorama selector, pick a palette, and open **Settings** for gain, output voltage, contrast, selfie sensitivity (phone camera), the temporal effect, bright-light dither, automatic adjustment and the log copy.
+4. Tap the white shutter for a photo, or the red shutter to start and stop video recording. Enable the microphone in **Settings** before recording if you want sound. The clock button next to the shutter controls the self-timer (crossed clock: off).
+5. Open **Gallery** (its button shows the last photo taken) to view photos and live videos, edit photos or extract an image from a video, or the **Community** button beside it to browse the community gallery.
 
 Capture speed depends on exposure, the reader and USB transfer. The framing grid is only an overlay and does not appear in saved media.
 

@@ -368,6 +368,8 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         popup.getMenu().findItem(R.id.action_sort).setVisible(false);
         popup.getMenu().findItem(R.id.action_gbstorage_sync)
                 .setVisible(showGbStorage && selectionMode[0] && !selectedImages.isEmpty());
+        popup.getMenu().findItem(R.id.action_publish_community)
+                .setVisible(selectionMode[0] && !selectedImages.isEmpty());
         popup.setOnMenuItemClickListener(this::onOptionsItemSelected);
         popup.show();
     }
@@ -1779,6 +1781,13 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     Utils.toast(getContext(), getString(R.string.no_selected));
                 }
                 return true;
+            case R.id.action_publish_community:
+                if (selectionMode[0] && !selectedImages.isEmpty()) {
+                    publishSelectedToCommunity();
+                } else {
+                    Utils.toast(getContext(), getString(R.string.no_selected));
+                }
+                return true;
             case R.id.action_rgb:
                 if (!selectedImages.isEmpty()) {
                     if (RgbUtils.shouldUseLegacyRgbDialog(selectedImages.size()) || RgbUtils.isBatchRgbSelectionValid(RgbUtils.MODE_RGB, selectedImages.size())) {
@@ -2447,6 +2456,104 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
         if (gridView != null && gridView.getAdapter() instanceof UnifiedGalleryAdapter) {
             ((UnifiedGalleryAdapter) gridView.getAdapter()).notifyDataSetChanged();
         }
+    }
+
+    /**
+     * Batch publish of the multi-selected photos to the community gallery
+     * (multi-select mode of the phone gallery grid). The credit fields
+     * (title, pseudo) are asked once for the whole batch; each photo keeps
+     * its own palette credit, and photos are published sequentially with
+     * progress and per-item success/failure (GalleryBatchPublisher).
+     */
+    private void publishSelectedToCommunity() {
+        List<GbcImage> batch = new ArrayList<>();
+        List<Integer> orderedSelection = new ArrayList<>(selectedImages);
+        Collections.sort(orderedSelection);
+        for (int index : orderedSelection) {
+            if (index >= 0 && index < filteredGbcImages.size()) {
+                batch.add(filteredGbcImages.get(index));
+            }
+        }
+        if (batch.isEmpty()) return;
+
+        View dialogView = LayoutInflater.from(requireContext())
+                .inflate(R.layout.dialog_publish_gallery, null);
+        EditText titleInput = dialogView.findViewById(R.id.editPublishTitle);
+        EditText pseudoInput = dialogView.findViewById(R.id.editPublishPseudo);
+        pseudoInput.setText(PublishedPhotosStore.loadDisplayName(requireContext()));
+        TextView consent = dialogView.findViewById(R.id.textPublishConsent);
+        consent.setText(getString(R.string.gallery_publish_batch_consent));
+        JSONObject openedPayload = new JSONObject();
+        try {
+            openedPayload.put("batch", true);
+            openedPayload.put("count", batch.size());
+        } catch (JSONException ignored) {
+        }
+        Telemetry.record("gallery_publish_opened", openedPayload);
+        final List<GbcImage> publishBatch = batch;
+        new AlertDialog.Builder(requireContext())
+                .setTitle(getString(R.string.gallery_publish_batch_title, publishBatch.size()))
+                .setView(dialogView)
+                .setPositiveButton(R.string.gallery_publish_button, (dialog, which) -> {
+                    String pseudo = GalleryPublisher.normalizeDisplayName(pseudoInput.getText().toString());
+                    // Persist the voluntary pseudo only when the user actually publishes.
+                    PublishedPhotosStore.saveDisplayName(requireContext(), pseudo);
+                    startBatchPublish(publishBatch, titleInput.getText().toString(), pseudo);
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    private void startBatchPublish(List<GbcImage> batch, String title, String pseudo) {
+        LoadingDialog progress = new LoadingDialog(requireContext(),
+                getString(R.string.gallery_publish_batch_progress, 0, batch.size()));
+        progress.showDialog();
+        List<String> failures = new ArrayList<>();
+        GalleryBatchPublisher.publishAll(requireContext(), batch, title, pseudo,
+                new GalleryBatchPublisher.Listener() {
+                    @Override
+                    public void onItemDone(int done, int total, GbcImage image,
+                                           String photoId, String errorMessage) {
+                        progress.setLoadingDialogText(getString(
+                                R.string.gallery_publish_batch_progress, done, total));
+                        if (errorMessage != null) {
+                            String name = image.getName() == null ? "" : image.getName();
+                            failures.add(name + " — " + errorMessage);
+                        }
+                    }
+
+                    @Override
+                    public void onFinished(int published, int failed) {
+                        progress.dismissDialog();
+                        JSONObject batchPayload = new JSONObject();
+                        try {
+                            batchPayload.put("count", batch.size());
+                            batchPayload.put("success_count", published);
+                            batchPayload.put("failed_count", failed);
+                        } catch (JSONException ignored) {
+                        }
+                        Telemetry.record("gallery_publish_batch", batchPayload);
+                        if (!isAdded()) return;
+                        showBatchPublishSummary(published, failed, failures);
+                    }
+                });
+    }
+
+    /** End-of-batch summary: total published, with per-item failure details. */
+    private void showBatchPublishSummary(int published, int failed, List<String> failures) {
+        int total = published + failed;
+        String summary = getString(R.string.gallery_publish_batch_summary, published, total);
+        AlertDialog.Builder builder = new AlertDialog.Builder(requireContext())
+                .setTitle(failures.isEmpty() ? R.string.gallery_publish_success
+                        : R.string.gallery_publish_batch_failed_title)
+                .setMessage(summary)
+                .setPositiveButton(R.string.gallery_publish_dismiss, null);
+        if (!failures.isEmpty()) {
+            StringBuilder message = new StringBuilder(summary);
+            for (String failure : failures) message.append("\n• ").append(failure);
+            builder.setMessage(message);
+        }
+        builder.show();
     }
 
     private void toggleGallerySelection(int globalImageIndex) {

@@ -284,7 +284,7 @@ public class MainActivity extends AppCompatActivity implements GoogleDriveSyncMa
         Utils.configureStorage(this);
         SharedPreferences.Editor editor = StaticValues.sharedPreferences.edit();
 
-        StaticValues.exportSize = StaticValues.sharedPreferences.getInt("export_size", 4);
+        StaticValues.exportSize = StaticValues.sharedPreferences.getInt("export_size", 10);
         StaticValues.imagesPage = StaticValues.sharedPreferences.getInt("images_per_page", 12);
         StaticValues.exportPng = StaticValues.sharedPreferences.getBoolean("export_as_png", true);
         StaticValues.showPaperizeButton = StaticValues.sharedPreferences.getBoolean("show_paperize_button", false);

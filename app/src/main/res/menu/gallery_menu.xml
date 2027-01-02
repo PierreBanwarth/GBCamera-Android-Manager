@@ -74,6 +74,12 @@
         android:title="@string/gbstorage_sync_selected"
         app:showAsAction="never" />
     <item
+        android:id="@+id/action_publish_community"
+        android:orderInCategory="100"
+        android:title="@string/gallery_publish_selected"
+        android:visible="false"
+        app:showAsAction="never" />
+    <item
         android:id="@+id/action_duplicate"
         android:orderInCategory="100"
         android:title="@string/action_duplicate"

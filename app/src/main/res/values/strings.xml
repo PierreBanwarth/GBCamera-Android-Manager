@@ -18,17 +18,17 @@
     <string name="live_camera_preview">Live camera preview</string>
     <string name="live_grid_show">Show framing grid</string>
     <string name="live_grid_hide">Hide framing grid</string>
-    <string name="live_camera_dither">Dither</string>
-    <string name="live_camera_dither_high">Dither: high-light mode</string>
+    <string name="live_camera_dither">Dithering pattern</string>
+    <string name="live_camera_dither_high">Dithering: bright light</string>
     <string name="live_camera_selfie_sensitivity">Selfie sensitivity: %1$s×</string>
     <string name="live_metering_circle">Spot metering circle</string>
-    <string name="live_camera_edge">Edge</string>
+    <string name="live_camera_edge">Edge detection</string>
     <string-array name="live_camera_dither_options">
-        <item>Off</item><item>Default</item><item>2x2</item><item>Grid</item><item>Maze</item>
-        <item>Nest</item><item>Fuzz</item><item>Vertical</item><item>Horizontal</item><item>Mix</item>
+        <item>Dithering off</item><item>Standard dither</item><item>2×2 dither</item><item>Grid dither</item><item>Maze dither</item>
+        <item>Nest dither</item><item>Fuzz dither</item><item>Vertical dither</item><item>Horizontal dither</item><item>Mixed dither</item>
     </string-array>
     <string-array name="live_camera_edge_options">
-        <item>2D</item><item>Horizontal</item><item>Vertical</item><item>None</item>
+        <item>2D edges</item><item>Horizontal edges</item><item>Vertical edges</item><item>No edges</item>
     </string-array>
     <string name="live_effect_title">Temporal effect</string>
     <string name="live_effect_none">None (raw image)</string>
@@ -66,8 +66,6 @@
     <string name="live_camera_profile_indoor">Indoor</string>
     <string name="live_camera_profile_bright">Bright</string>
     <string name="live_camera_profile_dark">Dark</string>
-    <string name="live_camera_self_timer_off_label">Off</string>
-    <string name="live_camera_self_timer_seconds_label">%1$d s</string>
     <string name="live_camera_self_timer_off">Self-timer off</string>
     <string name="live_camera_self_timer_set">Self-timer: %1$d s</string>
     <string name="live_camera_profile_applied">%1$s applied</string>
@@ -135,6 +133,12 @@
     <string name="gallery_publish_share_text">My Game Boy Camera photo:</string>
     <string name="gallery_publish_open_error">Could not open the link: %1$s</string>
     <string name="gallery_publish_dismiss">Close</string>
+    <string name="gallery_publish_selected">Publish selection to the community gallery</string>
+    <string name="gallery_publish_batch_title">Publish %1$d photos to the community gallery</string>
+    <string name="gallery_publish_batch_consent">The photos are sent to the community gallery and displayed on a public web page. No account — only the photos, the optional title shared by the batch, your optional pseudo, and each photo\'s own palette.</string>
+    <string name="gallery_publish_batch_progress">Publishing %1$d/%2$d…</string>
+    <string name="gallery_publish_batch_summary">Published %1$d of %2$d photos.</string>
+    <string name="gallery_publish_batch_failed_title">Failed photos</string>
     <string name="gallery_viewer_finish_editing">Back to photo</string>
     <string name="gallery_delete_action">Delete</string>
     <string name="gallery_delete_photo_confirm">Permanently delete this Game Boy photo from the app?</string>
@@ -259,6 +263,7 @@ App will close now.</string>
     <string name="live_camera_starting">Starting GBxCart live camera...</string>
     <string name="live_camera_stopped">GBxCart live camera stopped</string>
     <string name="live_camera_exposure">Exposure: %1$s</string>
+    <string name="live_camera_exposure_accessibility">Exposure</string>
     <string name="live_camera_gain">Gain: %1$s</string>
     <string name="live_camera_voltage">Voltage out: %1$d mV</string>
     <string name="live_camera_contrast">Contrast: %1$d</string>

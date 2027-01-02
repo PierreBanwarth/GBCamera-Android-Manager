@@ -205,8 +205,9 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     /** True while the countdown expiry runs the capture itself, so
      * captureGbxCartLiveCameraPhoto() skips the arm step and fires directly. */
     private boolean selfTimerFiring;
-    /** Quick-row button cycling the duration OFF -> 3 s -> 10 s. */
-    private Button btnLiveCameraSelfTimer;
+    /** Quick-row button cycling the duration OFF -> 3 s -> 10 s; shows a
+     * clock icon (crossed when off, duration on the face when armed). */
+    private ImageButton btnLiveCameraSelfTimer;
     /** Big centered countdown over the preview while a capture waits. */
     private TextView liveSelfTimerCountdown;
     /** 1 s countdown step; elapsed time is measured with elapsedRealtime()
@@ -285,6 +286,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
     SeekBar sbGbxCartLiveCameraGain;
     SeekBar sbGbxCartLiveCameraVoltage;
     SeekBar sbGbxCartLiveCameraContrast;
+    /** Persistent exposure slider under the capture-mode selector (owner's
+     * decision): mirrors the settings-sheet seekbar; both stay in sync
+     * through updateGbxCartLiveCameraControlsFromSettings(). */
+    SeekBar sbLiveCameraExposureQuick;
+    TextView tvLiveCameraExposureQuick;
     /** SeekBar progress that shows the default 4.0 front-camera sensitivity ratio. */
     private static final int SELFIE_SENSITIVITY_DEFAULT_PROGRESS = 6;
     View layoutLiveCameraSelfieSensitivity;
@@ -695,6 +701,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         sbGbxCartLiveCameraGain = view.findViewById(R.id.sbGbxCartLiveCameraGain);
         sbGbxCartLiveCameraVoltage = view.findViewById(R.id.sbGbxCartLiveCameraVoltage);
         sbGbxCartLiveCameraContrast = view.findViewById(R.id.sbGbxCartLiveCameraContrast);
+        sbLiveCameraExposureQuick = view.findViewById(R.id.sbLiveCameraExposureQuick);
+        tvLiveCameraExposureQuick = view.findViewById(R.id.tvLiveCameraExposureQuick);
         layoutLiveCameraSelfieSensitivity = view.findViewById(R.id.layoutLiveCameraSelfieSensitivity);
         sbGbxCartLiveCameraSelfieSensitivity = view.findViewById(R.id.sbGbxCartLiveCameraSelfieSensitivity);
         tvGbxCartLiveCameraSelfieSensitivity = view.findViewById(R.id.tvGbxCartLiveCameraSelfieSensitivity);
@@ -1174,6 +1182,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             arguments.putBoolean(GalleryFragment.ARG_OPEN_LATEST_MEDIA, true);
             NavHostFragment.findNavController(this).navigate(R.id.nav_gallery, arguments);
         });
+        // Community button (owner's decision): between the gallery button and
+        // the capture button; opens the existing community screen.
+        view.findViewById(R.id.btnGbxCartLiveCommunity).setOnClickListener(v -> {
+            stopGbxCartLiveCamera(false);
+            NavHostFragment.findNavController(this).navigate(R.id.nav_community);
+        });
         setupGbxCartLiveCameraControls(view);
 
         btnReadRomName.setOnClickListener(v -> {
@@ -1465,6 +1479,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
                     (LinearLayout.LayoutParams) shutterRow.findViewById(R.id.btnGbxCartLiveGallery).getLayoutParams();
             galleryParams.setMarginStart(sideMargin);
             shutterRow.findViewById(R.id.btnGbxCartLiveGallery).setLayoutParams(galleryParams);
+            // The community button keeps its smaller gap to the gallery button.
+            LinearLayout.LayoutParams communityParams =
+                    (LinearLayout.LayoutParams) shutterRow.findViewById(R.id.btnGbxCartLiveCommunity).getLayoutParams();
+            communityParams.setMarginStart(Math.round(8 * density));
+            shutterRow.findViewById(R.id.btnGbxCartLiveCommunity).setLayoutParams(communityParams);
             LinearLayout.LayoutParams flipParams =
                     (LinearLayout.LayoutParams) shutterRow.findViewById(R.id.btnGbxCartLiveSwitchCamera).getLayoutParams();
             flipParams.setMarginEnd(sideMargin);
@@ -2879,15 +2898,28 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
         livePreferences.saveSelfTimerSeconds(next);
         updateSelfTimerButton();
+        // The icon shows the state at a glance; the toast confirms the exact
+        // duration the next shutter tap will use.
+        toast(requireContext(), next == SelfTimerState.OFF
+                ? getString(R.string.live_camera_self_timer_off)
+                : getString(R.string.live_camera_self_timer_set, next));
     }
 
-    /** Reflects the persisted duration on the quick-row button. */
+    /**
+     * Reflects the persisted duration on the quick-row clock button: crossed
+     * clock when off, clock with the duration on its face in amber when armed
+     * (same amber as the active capture-mode chip).
+     */
     private void updateSelfTimerButton() {
         if (btnLiveCameraSelfTimer == null) return;
         int duration = livePreferences.loadSelfTimerSeconds();
-        btnLiveCameraSelfTimer.setText(duration == SelfTimerState.OFF
-                ? getString(R.string.live_camera_self_timer_off_label)
-                : getString(R.string.live_camera_self_timer_seconds_label, duration));
+        btnLiveCameraSelfTimer.setImageResource(duration == SelfTimerState.OFF
+                ? R.drawable.ic_live_self_timer_off
+                : duration == SelfTimerState.DURATIONS[0]
+                ? R.drawable.ic_live_self_timer_3s
+                : R.drawable.ic_live_self_timer_10s);
+        btnLiveCameraSelfTimer.setColorFilter(duration == SelfTimerState.OFF
+                ? Color.WHITE : 0xFFFFD60A);
         btnLiveCameraSelfTimer.setContentDescription(duration == SelfTimerState.OFF
                 ? getString(R.string.live_camera_self_timer_off)
                 : getString(R.string.live_camera_self_timer_set, duration));
@@ -3891,6 +3923,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
                 if (fromUser && !updatingGbxCartLiveCameraControls) {
+                    if (seekBar == sbGbxCartLiveCameraExposure && sbLiveCameraExposureQuick != null) {
+                        // Keep the persistent quick slider in step while the
+                        // sheet slider is dragged (programmatic change, so the
+                        // quick slider's listener ignores it).
+                        sbLiveCameraExposureQuick.setMax(seekBar.getMax());
+                        sbLiveCameraExposureQuick.setProgress(progress);
+                    }
                     gbxCartLiveCameraSettings = createGbxCartLiveCameraSettingsFromControls();
                     updateGbxCartLiveCameraLabels(gbxCartLiveCameraSettings);
                 }
@@ -3931,6 +3970,48 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         sbGbxCartLiveCameraGain.setOnSeekBarChangeListener(listener);
         sbGbxCartLiveCameraVoltage.setOnSeekBarChangeListener(listener);
         sbGbxCartLiveCameraContrast.setOnSeekBarChangeListener(listener);
+        // Persistent exposure slider under the capture-mode selector: mirrors
+        // the settings-sheet seekbar. A user drag is copied into the sheet
+        // seekbar first (programmatic change, ignored by its listener) so the
+        // settings rebuild keeps reading a single source of truth.
+        sbLiveCameraExposureQuick.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser && !updatingGbxCartLiveCameraControls) {
+                    sbGbxCartLiveCameraExposure.setMax(seekBar.getMax());
+                    sbGbxCartLiveCameraExposure.setProgress(progress);
+                    gbxCartLiveCameraSettings = createGbxCartLiveCameraSettingsFromControls();
+                    updateGbxCartLiveCameraLabels(gbxCartLiveCameraSettings);
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                if (!updatingGbxCartLiveCameraControls) {
+                    gbxCartLiveCameraSettings = createGbxCartLiveCameraSettingsFromControls();
+                    livePreferences.saveSensor(gbxCartLiveCameraSettings);
+                    updateGbxCartLiveCameraControlsFromSettings(gbxCartLiveCameraSettings);
+                    JSONObject telemetryPayload = new JSONObject();
+                    try {
+                        telemetryPayload.put("control", "exposure");
+                        GBxCartCommands.LiveCameraSettings currentSettings = gbxCartLiveCameraSettings;
+                        telemetryPayload.put("exposure_us", currentSettings.exposureMicroseconds);
+                        telemetryPayload.put("gain_index", currentSettings.gainIndex);
+                        telemetryPayload.put("voltage_mv", currentSettings.voltageOutMillivolts);
+                        telemetryPayload.put("contrast_level", currentSettings.contrastLevel);
+                        telemetryPayload.put("edge_op", currentSettings.edgeOperation);
+                        telemetryPayload.put("dither_pattern", currentSettings.ditherPattern);
+                        telemetryPayload.put("dither_high", currentSettings.ditherHighLight);
+                    } catch (JSONException ignored) {
+                    }
+                    Telemetry.record("camera_settings_changed", telemetryPayload);
+                }
+            }
+        });
         cbGbxCartLiveCameraDitherHigh.setOnClickListener(v -> {
             gbxCartLiveCameraSettings = createGbxCartLiveCameraSettingsFromControls();
             livePreferences.saveSensor(gbxCartLiveCameraSettings);
@@ -4088,8 +4169,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         updatingGbxCartLiveCameraControls = true;
         GBxCartCommands.LiveCameraSettings constrained = settings.constrain();
         boolean snap = cbGbxCartLiveCameraExposureSnap.isChecked();
-        sbGbxCartLiveCameraExposure.setMax(snap ? GBxCartCommands.GB_PHOTO_EXPOSURE_MICROSECONDS.length - 1 : ((GBxCartCommands.MAX_EXPOSURE_MICROSECONDS >> 4) - 0x10));
-        sbGbxCartLiveCameraExposure.setProgress(snap ? GBxCartCommands.getGbPhotoExposureIndex(constrained.exposureMicroseconds) : ((constrained.exposureMicroseconds >> 4) - 0x10));
+        int exposureMax = snap ? GBxCartCommands.GB_PHOTO_EXPOSURE_MICROSECONDS.length - 1 : ((GBxCartCommands.MAX_EXPOSURE_MICROSECONDS >> 4) - 0x10);
+        int exposureProgress = snap ? GBxCartCommands.getGbPhotoExposureIndex(constrained.exposureMicroseconds) : ((constrained.exposureMicroseconds >> 4) - 0x10);
+        sbGbxCartLiveCameraExposure.setMax(exposureMax);
+        sbGbxCartLiveCameraExposure.setProgress(exposureProgress);
+        sbLiveCameraExposureQuick.setMax(exposureMax);
+        sbLiveCameraExposureQuick.setProgress(exposureProgress);
         sbGbxCartLiveCameraGain.setProgress(constrained.gainIndex);
         sbGbxCartLiveCameraVoltage.setProgress((constrained.voltageOutMillivolts - GBxCartCommands.MIN_VOLTAGE_OUT_MILLIVOLTS) / GBxCartCommands.VOLTAGE_OUT_STEP_MILLIVOLTS);
         spLiveCameraEdge.setSelection(constrained.edgeOperation);
@@ -4103,7 +4188,11 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
 
     private void updateGbxCartLiveCameraLabels(GBxCartCommands.LiveCameraSettings settings) {
         GBxCartCommands.LiveCameraSettings constrained = settings.constrain();
-        tvGbxCartLiveCameraExposure.setText(getString(R.string.live_camera_exposure, LiveExposureFormat.format(constrained.exposureMicroseconds)));
+        String exposureLabel = getString(R.string.live_camera_exposure, LiveExposureFormat.format(constrained.exposureMicroseconds));
+        tvGbxCartLiveCameraExposure.setText(exposureLabel);
+        if (tvLiveCameraExposureQuick != null) {
+            tvLiveCameraExposureQuick.setText(exposureLabel);
+        }
         tvGbxCartLiveCameraGain.setText(getString(R.string.live_camera_gain, GBxCartCommands.getGainLabel(constrained.gainIndex)));
         tvGbxCartLiveCameraVoltage.setText(getString(R.string.live_camera_voltage, constrained.voltageOutMillivolts));
         tvGbxCartLiveCameraContrast.setText(getString(R.string.live_camera_contrast, constrained.contrastLevel));
@@ -4133,6 +4222,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
         cbGbxCartLiveCameraExposureSnap.setEnabled(enabled);
         sbGbxCartLiveCameraExposure.setEnabled(enabled);
+        sbLiveCameraExposureQuick.setEnabled(enabled);
         sbGbxCartLiveCameraGain.setEnabled(enabled);
         sbGbxCartLiveCameraVoltage.setEnabled(enabled);
         spLiveCameraEdge.setEnabled(enabled);
@@ -4495,6 +4585,13 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             Drawable mediaDrawable = null;
             try {
                 List<GbcImage> photos = new ArrayList<>(Utils.gbcImagesList);
+                if (photos.isEmpty()) {
+                    // The gallery list is only populated by the gallery screen;
+                    // on a fresh start (live view auto-open) it is still empty,
+                    // so fall back to the database to find the last photo.
+                    // LatestMedia.pick() sorts by creation date itself.
+                    photos = new ArrayList<>(StaticValues.db.imageDao().getAll());
+                }
                 photos.removeAll(panoramaSourceMediaIds());
                 List<LiveVideoLibrary.Video> videos = LiveVideoLibrary.load(appContext);
                 LatestMedia latest = LatestMedia.pick(photos, videos);

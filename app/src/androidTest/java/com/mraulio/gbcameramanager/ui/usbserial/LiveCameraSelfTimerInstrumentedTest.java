@@ -9,6 +9,7 @@ import android.content.SharedPreferences;
 import android.os.SystemClock;
 import android.view.View;
 import android.widget.Button;
+import android.widget.ImageButton;
 import android.widget.TextView;
 
 import androidx.test.core.app.ActivityScenario;
@@ -108,7 +109,7 @@ public class LiveCameraSelfTimerInstrumentedTest {
                 // Cycle the quick-row duration button to the 3 s setting.
                 AtomicBoolean armedThreeSeconds = new AtomicBoolean(false);
                 scenario.onActivity(activity -> {
-                    Button selfTimerButton = activity.findViewById(R.id.btnLiveCameraSelfTimer);
+                    ImageButton selfTimerButton = activity.findViewById(R.id.btnLiveCameraSelfTimer);
                     String expected = activity.getString(R.string.live_camera_self_timer_set, 3);
                     for (int i = 0; i < 3
                             && !expected.contentEquals(selfTimerButton.getContentDescription());

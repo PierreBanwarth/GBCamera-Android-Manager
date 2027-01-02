@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Self-timer armed for 10 s: clock ring with a 7-segment "10" on the
+         face. Tinted amber by UsbSerialFragment when armed. -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M12,2a10,10 0 1,0 0,20a10,10 0 1,0 0,-20zM12,4.4a7.6,7.6 0 1,1 0,15.2a7.6,7.6 0 1,1 0,-15.2z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M7.6,8h1.4v8h-1.4z M11.2,8h5v8h-5z M12.6,9.4h2.2v5.2h-2.2z" />
+</vector>
