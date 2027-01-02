@@ -1,0 +1,1 @@
+Community feed videos now autoplay muted and looping, Instagram-style: a visible video starts by itself with the sound off, tap toggles the sound (a small speaker-off badge shows while muted), unmuting one video mutes the others, and playback stops for off-screen or backgrounded cards.

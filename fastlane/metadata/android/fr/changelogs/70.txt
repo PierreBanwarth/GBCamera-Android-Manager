@@ -1,0 +1,1 @@
+Les vidéos du fil communautaire démarrent automatiquement, sans son et en boucle, façon Instagram : une vidéo visible se lance toute seule muette, un toucher active le son (un petit badge haut-parleur barré indique l'état muet), démuter une vidéo coupe le son des autres, et la lecture s'arrête pour les cartes hors écran ou en arrière-plan.
