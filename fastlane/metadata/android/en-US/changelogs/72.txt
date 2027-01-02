@@ -1,0 +1,1 @@
+In the swipeable media viewer, the action icons (Share, Publish, Delete, Edit) no longer shift sideways when you swipe from one photo to the next: their slots are now reserved during the image load instead of collapsing and re-expanding.

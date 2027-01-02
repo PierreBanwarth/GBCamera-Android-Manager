@@ -1,0 +1,1 @@
+Dans la visionneuse de médias, les icônes d'action (Partager, Publier, Supprimer, Éditer) ne se décalent plus quand on passe d'une photo à l'autre : leurs emplacements sont désormais réservés pendant le chargement de l'image au lieu de s'effondrer puis de s'étendre à nouveau.
