@@ -1,0 +1,1 @@
+La vignette de la dernière photo dans le bouton galerie de la vue live est désormais recadrée au centre en carré puis découpée en vrai cercle, remplissant exactement le bouton rond (l'image carrée ne dépasse plus du cercle), et le bouton devient un cercle parfait.

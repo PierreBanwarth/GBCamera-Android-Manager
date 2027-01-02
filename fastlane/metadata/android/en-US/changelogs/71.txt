@@ -1,0 +1,1 @@
+The latest-photo thumbnail in the live view's gallery button is now center-cropped to a square and clipped to a true circle, filling the round button exactly (the square image no longer sticks out of it), and the button itself becomes a perfect circle.
