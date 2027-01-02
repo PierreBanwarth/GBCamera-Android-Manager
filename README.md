@@ -6,6 +6,30 @@
 
 **Turn a Game Boy Camera cartridge and an Android phone into a digital camera.** Plug the cartridge into a USB reader, open the app, and see the 1998 M64282FP sensor live on your phone — then shoot photos, record videos, and edit everything with authentic palettes.
 
+<table>
+<tr>
+<td width="62%" valign="top">
+
+### The 1998 sensor, live on your phone
+
+- **Shoot photos and videos** through the real Game Boy Camera sensor — exposure, gain, contrast and dithering, all adjustable live.
+- **57 authentic palettes** and a gallery that lives in your pocket: every photo also lands in your phone's gallery automatically.
+- **Publish to the community gallery** — photos AND videos, no account, straight from the app.
+- **No reader at hand?** Your phone camera becomes a simulated Game Boy Camera, exposure model included.
+
+**[Download the APK](https://github.com/PierreBanwarth/GBCamera-Android-Manager/releases/latest)** — Android 6.0+, no store, no account. Install it over an existing copy: your photos and settings are kept. The app checks for new releases by itself and offers the update.
+
+</td>
+<td width="38%" align="center" valign="middle">
+
+<a href="https://github.com/PierreBanwarth/GBCamera-Android-Manager/releases/latest"><img src="assets/download-qr.svg" alt="Game Boy-styled QR code pointing to the latest release" width="360"></a>
+
+**Point your phone camera here**<br>to grab the latest release
+
+</td>
+</tr>
+</table>
+
 | Live camera | Gallery | Photo viewer |
 |:---:|:---:|:---:|
 | ![Live camera](screenshots/live-camera.png) | ![Gallery](screenshots/gallery.png) | ![Photo viewer](screenshots/photo-viewer.png) |
@@ -22,11 +46,29 @@
 - **Shoot hands-free:** pair an Insta360 Flow stabilizer over system Bluetooth and enable it in Settings — its shutter takes photos (or starts and stops video) and its zoom wheel steps the phone-camera zoom.
 - **Record video:** save an MP4 with capture timestamps, optionally with microphone audio. Recordings keep every captured frame with its capture timestamp; the live-view temporal effects stay on the preview and are never baked into the file.
 - **Manage photos:** import cartridge images, edit palettes and frames, create animations and HDR images, share, export and back up your gallery. New photos and imports also land in the phone's gallery (Google Photos) automatically.
-- **Publish to the community:** send one post — a single photo or video (from the media viewer) or the multi-selected media from the gallery (photos and live videos, up to 6 per post) — to the public community gallery, with an optional title and voluntary pseudo; each photo keeps its own palette credit. Browse the community posts in the Community screen: videos autoplay muted and looping while on screen, Instagram-style, and tapping one toggles its sound. Like the posts and delete your own with the stored delete token.
+- **Publish to the community:** send one post — a single photo or video (from the media viewer) or the multi-selected media from the gallery (photos and live videos, up to 6 per post) — to the public community gallery, with an optional title and voluntary pseudo; each photo keeps its own palette credit. Browse the community posts in the Community screen: videos autoplay muted and looping while on screen, Instagram-style, and tapping one toggles its sound. Like the posts and delete your own with the stored delete token. See [the community gallery section](#the-community-gallery) for the full picture.
 - **Work with hardware:** use GBxCart, [Arduino Printer Emulator](https://github.com/mofosyne/arduino-gameboy-printer-emulator), compatible serial readers and a Game Boy Printer.
 - **Extract a video image:** seek to a frame and save a PNG to the phone.
 
 Photos and live videos share one newest-first gallery grid. Video frames are encoded with the active palette; when the optional raw-frame archive is enabled, a saved video can be re-encoded with another palette from the video editor. Extracted PNGs retain the encoded colors and are not editable Game Boy photos in the app.
+
+## The community gallery
+
+Everything you publish lands on a public web page — **[the GB Camera Community Gallery](https://pierrebanwarth.github.io/gbcamera-gallery/)** — that anyone can browse, no app needed.
+
+**A post is up to 6 media.** Photos and live videos travel together in one post, with an optional title and a voluntary pseudo (empty stays anonymous — there is no account anywhere in the loop). Each photo keeps its own palette as credit, so a post shows which palettes shot it.
+
+**Publishing takes one gesture.** In your gallery, long-press to select photos and videos, then *Publish selection*: the whole selection becomes a single post. A single photo or video publishes the same way from the media viewer. A toast confirms; nothing pops up.
+
+**The site reads like a feed, not a network.** One strict chronological feed — no algorithm, no "top" or "featured" anywhere. Videos autoplay muted and looping while on screen, Instagram-style; tapping one toggles its sound. Anyone can like with a heart or copy a post's link; likes never reorder anything.
+
+**You stay in control.**
+
+- Every post you publish is stored in your app under *Community → My photos*, with a private delete token — deleting your post needs no account and no moderator.
+- Your photos are mirrored to your phone's gallery (Google Photos) as you take them, so nothing lives only on the website.
+- The gallery is actively moderated: offensive posts are removed from the public feed (publishing is opt-in, per photo, explicit consent every time).
+
+**Behind the scenes:** posts are stored by a small self-hosted collector, and the public gallery is a static page — no tracking, no analytics on visitors, and the app's telemetry is strictly opt-in.
 
 ## Getting started
 
@@ -48,7 +90,7 @@ Full reader details, firmware rules and the feature matrix live in the [technica
 
 ## Download and updates
 
-Grab the signed APK from the [latest release](https://github.com/PierreBanwarth/GBCamera-Android-Manager/releases/latest) and install it over your existing copy — your photos and settings are kept. The app checks for new releases when it opens and offers the download when one is available. See the [changelog](CHANGELOG.md) for what changed.
+Grab the signed APK from the [latest release](https://github.com/PierreBanwarth/GBCamera-Android-Manager/releases/latest) — or scan the Game Boy QR code at the top of this page — and install it over your existing copy: your photos and settings are kept. The app checks for new releases when it opens and offers the download when one is available. See the [changelog](CHANGELOG.md) for what changed.
 
 ## Background
 
