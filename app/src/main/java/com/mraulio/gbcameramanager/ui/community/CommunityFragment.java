@@ -399,13 +399,28 @@ public class CommunityFragment extends Fragment {
                 DiagnosticReportUpload.SERVER_BASE_URL, item.url);
     }
 
-    /** Height of the post's media carousel: full card width, 10:9 like
-     * the published photos (the carousel shows one media at a time). */
-    private int mediaCarouselHeight(int availableWidthDp) {
+    /** Height of the post's media carousel: full card width sized to the
+     * post's own media aspect ratio (first item with known dimensions),
+     * so a photo that is not exactly 10:9 is not letterboxed with
+     * background bands (owner: the gray bands above and below the photo
+     * had to go). Aspect clamped to sane bounds; 10:9 fallback. */
+    private int mediaCarouselHeight(int availableWidthDp, CommunityGalleryClient.Post post) {
         float density = getResources().getDisplayMetrics().density;
         int width = availableWidthDp > 0 ? availableWidthDp
                 : getResources().getDisplayMetrics().widthPixels - Math.round(24 * density);
-        return Math.round(width * 0.9f);
+        float aspect = 10f / 9f;
+        if (post != null && post.items != null) {
+            for (CommunityGalleryClient.PostItem item : post.items) {
+                if (item.width > 0 && item.height > 0) {
+                    aspect = (float) item.width / (float) item.height;
+                    break;
+                }
+            }
+        }
+        // Keep the page between half-width and square-and-a-half posts so a
+        // freak dimension cannot collapse or blow up the card.
+        aspect = Math.max(0.5f, Math.min(2.0f, aspect));
+        return Math.round(width / aspect);
     }
 
     /**
@@ -422,7 +437,7 @@ public class CommunityFragment extends Fragment {
         // A rebind replaces the pages: the old tiles' attach-state
         // listeners release their playback on the removal (detached from
         // window), so nothing keeps playing from a rebound card.
-        int tileHeight = mediaCarouselHeight(rowWidthPx);
+        int tileHeight = mediaCarouselHeight(rowWidthPx, post);
         ViewGroup.LayoutParams pagerParams = holder.mediaPager.getLayoutParams();
         pagerParams.height = tileHeight;
         holder.mediaPager.setLayoutParams(pagerParams);
