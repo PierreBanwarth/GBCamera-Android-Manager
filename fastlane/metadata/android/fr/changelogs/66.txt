@@ -1,0 +1,1 @@
+Galerie communautaire : publiez plusieurs photos ET vidéos live en un seul post multi-médias (jusqu'à 6 éléments, vidéos jusqu'à 64 Mo) ; le fil communautaire affiche des cartes par post avec tous les médias, lecteur vidéo intégré, like et partage par post ; repli automatique sur l'ancien serveur photo par photo.

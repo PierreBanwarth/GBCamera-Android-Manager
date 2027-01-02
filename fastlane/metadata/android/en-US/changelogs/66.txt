@@ -1,0 +1,1 @@
+Community gallery: publish several photos AND live videos as one multi-media post (up to 6 items, videos up to 64 MB); the community feed shows post cards with all media, in-app video player, per-post like and share; graceful fallback to the previous photo-by-photo server.
