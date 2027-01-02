@@ -4695,11 +4695,23 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         }
     }
 
-    /** Light rounded corners matching the round live control buttons. */
+    /**
+     * Circular thumbnail filling the round gallery button. The bitmap is
+     * center-cropped to a square FIRST (GB photos are 160x144 and video
+     * thumbnails are 16:9 — not square), then clipped to a circle:
+     * centerCrop alone bakes the rounded corners into the bitmap's own
+     * corners, which the view's crop then cuts away, leaving a square
+     * image sticking out of the round button.
+     */
     private static Drawable roundedThumbnail(Context context, Bitmap bitmap) {
-        RoundedBitmapDrawable drawable = RoundedBitmapDrawableFactory.create(context.getResources(), bitmap);
+        int size = Math.min(bitmap.getWidth(), bitmap.getHeight());
+        Bitmap square = Bitmap.createBitmap(bitmap,
+                (bitmap.getWidth() - size) / 2, (bitmap.getHeight() - size) / 2,
+                size, size);
+        RoundedBitmapDrawable drawable =
+                RoundedBitmapDrawableFactory.create(context.getResources(), square);
         drawable.setAntiAlias(true);
-        drawable.setCornerRadius(dp(context, 8));
+        drawable.setCircular(true);
         return drawable;
     }
 
