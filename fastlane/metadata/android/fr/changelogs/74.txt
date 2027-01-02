@@ -1,0 +1,1 @@
+Les cartes du fil communautaire n'affichent plus de bandes grises au-dessus et en dessous des photos : le carrousel se dimensionne désormais selon le ratio réel du média du post, avec un fond noir pour les posts à ratios mixtes.

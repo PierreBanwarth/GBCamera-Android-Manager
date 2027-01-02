@@ -1,0 +1,1 @@
+Community feed cards no longer show gray bands above and below photos: the carousel now sizes itself to the post's actual media aspect ratio, with a black background for mixed-ratio posts.
