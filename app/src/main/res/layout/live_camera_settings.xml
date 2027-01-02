@@ -13,21 +13,81 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:paddingHorizontal="10dp">
-            <!--"Save as profile" moved to the profile manager page
-                (creation now happens there, from the current settings).
-                The "Restore defaults" button sits at the bottom, after every
-                setting it resets (owner's menu order).-->
-            <Button
-                android:id="@+id/btnLiveCameraCopyJournal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="@string/gbx_diagnostic_copy" />
+            <!-- Owner's canonical sheet order (2026-01 feedback): Reglage
+                automatique first, then the exposure group it drives (sheet
+                seekbar + "Limiter exposition gb-photo" checkbox — the source
+                of truth of the persistent live-view slider), then Gain,
+                Tension de sortie, Contraste, Sensibilite selfie, Effet
+                temporel, Trame lumiere forte, and "Retablir les reglages par
+                defaut" last, after every setting it resets.
+                The "Copier le journal" button was removed from this sheet
+                (owner's decision): diagnostics are still copied from the
+                retry/diagnostics button shown on camera failure.
+                "Save as profile" moved to the profile manager page
+                (creation now happens there, from the current settings). -->
             <CheckBox
                 android:id="@+id/cbGbxCartLiveCameraAuto"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/live_camera_auto" />
-                                    <TextView
+            <TextView
+                android:id="@+id/tvGbxCartLiveCameraExposure"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Exposure" />
+            <SeekBar
+                android:id="@+id/sbGbxCartLiveCameraExposure"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <CheckBox
+                android:id="@+id/cbGbxCartLiveCameraExposureSnap"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:checked="true"
+                android:text="@string/live_camera_exposure_snap" />
+            <TextView
+                android:id="@+id/tvGbxCartLiveCameraGain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Gain" />
+            <SeekBar
+                android:id="@+id/sbGbxCartLiveCameraGain"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <TextView
+                android:id="@+id/tvGbxCartLiveCameraVoltage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Voltage out" />
+            <SeekBar
+                android:id="@+id/sbGbxCartLiveCameraVoltage"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <TextView
+                android:id="@+id/tvGbxCartLiveCameraContrast"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:text="Contrast" />
+            <SeekBar
+                android:id="@+id/sbGbxCartLiveCameraContrast"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
+            <LinearLayout
+                android:id="@+id/layoutLiveCameraSelfieSensitivity"
+                android:orientation="vertical"
+                android:visibility="gone"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+                <TextView
+                    android:id="@+id/tvGbxCartLiveCameraSelfieSensitivity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+                <SeekBar
+                    android:id="@+id/sbGbxCartLiveCameraSelfieSensitivity"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+            </LinearLayout>
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/live_effect_title" />
@@ -74,63 +134,6 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:text="@string/live_effect_recording_hint" />
-            <CheckBox
-                android:id="@+id/cbGbxCartLiveCameraExposureSnap"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:checked="true"
-                android:text="@string/live_camera_exposure_snap" />
-            <TextView
-                android:id="@+id/tvGbxCartLiveCameraExposure"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Exposure" />
-            <SeekBar
-                android:id="@+id/sbGbxCartLiveCameraExposure"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-            <TextView
-                android:id="@+id/tvGbxCartLiveCameraGain"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Gain" />
-            <SeekBar
-                android:id="@+id/sbGbxCartLiveCameraGain"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-            <TextView
-                android:id="@+id/tvGbxCartLiveCameraVoltage"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Voltage out" />
-            <SeekBar
-                android:id="@+id/sbGbxCartLiveCameraVoltage"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-            <TextView
-                android:id="@+id/tvGbxCartLiveCameraContrast"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:text="Contrast" />
-            <SeekBar
-                android:id="@+id/sbGbxCartLiveCameraContrast"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content" />
-            <LinearLayout
-                android:id="@+id/layoutLiveCameraSelfieSensitivity"
-                android:orientation="vertical"
-                android:visibility="gone"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <TextView
-                    android:id="@+id/tvGbxCartLiveCameraSelfieSensitivity"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-                <SeekBar
-                    android:id="@+id/sbGbxCartLiveCameraSelfieSensitivity"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content" />
-            </LinearLayout>
             <CheckBox
                 android:id="@+id/cbGbxCartLiveCameraDitherHigh"
                 android:layout_width="match_parent"

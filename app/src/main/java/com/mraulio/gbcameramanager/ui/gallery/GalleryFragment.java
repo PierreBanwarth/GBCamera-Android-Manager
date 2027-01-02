@@ -721,6 +721,17 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     public boolean isVideoSelected(LiveVideoLibrary.Video video) {
                         return selectedVideos.contains(video);
                     }
+
+                    @Override
+                    public void onVideoLongClick(LiveVideoLibrary.Video video) {
+                        if (activeGallery == null) return;
+                        // Posts v2: long-press on a video tile enters the
+                        // multi-select exactly like on a photo tile, so a
+                        // video-only selection is reachable (the tile row
+                        // consumes its gestures; the GridView's
+                        // onItemLongClick never fires for videos).
+                        activeGallery.toggleVideoSelection(video);
+                    }
                 });
         gridView.setAdapter(adapter);
         if (firstVisiblePosition > 0) {
@@ -2564,6 +2575,12 @@ public class GalleryFragment extends Fragment implements SerialInputOutputManage
                     public void onPostPublished(String postId, String deleteToken) {
                         if (!isAdded()) return;
                         progress.dismissDialog();
+                        // Record the post so "My photos" can open/share and
+                        // above all DELETE it (the delete token is shown
+                        // once and never leaves this store otherwise).
+                        PublishedPhotosStore.add(requireContext(), new PublishedPhotosStore.Entry(
+                                postId, title, pseudo, deleteToken,
+                                PublishedPhotosStore.Entry.KIND_POST, System.currentTimeMillis()));
                         hideSelectionOptions(getActivity());
                         JSONObject payload = new JSONObject();
                         try {

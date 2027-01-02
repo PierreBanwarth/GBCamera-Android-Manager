@@ -24,48 +24,15 @@
             android:text="@string/community_tab_my_photos" />
     </com.google.android.material.tabs.TabLayout>
 
-    <!-- Gallery tab -->
+    <!-- Gallery tab: the feed is strictly the server order
+         (chronological) — no sort selector (owner decision 2027-01:
+         likes everywhere, sorting nowhere). -->
     <LinearLayout
         android:id="@+id/communityGalleryPane"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:orientation="vertical"
         android:visibility="visible">
-
-        <!-- Sort selector for the gallery tab: the live view's mode-selector
-             identity (white capitals, dot separators, active item in amber on
-             a translucent amber pill) at a slimmer app-chrome scale. -->
-        <LinearLayout
-            android:id="@+id/communitySortBar"
-            android:layout_width="match_parent"
-            android:layout_height="40dp"
-            android:background="@color/gbcamera_black"
-            android:gravity="center"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tvSortRecent"
-                style="@style/CommunitySortChip"
-                android:text="@string/community_sort_recent" />
-
-            <TextView
-                style="@style/LiveModeDot"
-                android:text="&#8226;" />
-
-            <TextView
-                android:id="@+id/tvSortLikes"
-                style="@style/CommunitySortChip"
-                android:text="@string/community_sort_likes" />
-
-            <TextView
-                style="@style/LiveModeDot"
-                android:text="&#8226;" />
-
-            <TextView
-                android:id="@+id/tvSortFeatured"
-                style="@style/CommunitySortChip"
-                android:text="@string/community_sort_featured" />
-        </LinearLayout>
 
         <FrameLayout
             android:layout_width="match_parent"

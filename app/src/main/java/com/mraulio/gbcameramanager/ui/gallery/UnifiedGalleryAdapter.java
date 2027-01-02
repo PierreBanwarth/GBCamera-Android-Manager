@@ -34,6 +34,16 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
         default boolean isVideoSelected(LiveVideoLibrary.Video video) {
             return false;
         }
+
+        /**
+         * Long-press on one live video tile (posts v2): enters/extends the
+         * multi-select. The video tile row owns its click listener
+         * ({@link #onVideoClick}), so the GridView's onItemLongClick never
+         * fires for videos — the row must also own the long-press, exactly
+         * like it owns the tap.
+         */
+        default void onVideoLongClick(LiveVideoLibrary.Video video) {
+        }
     }
 
     private final Context context;
@@ -183,6 +193,12 @@ final class UnifiedGalleryAdapter extends BaseAdapter {
         setMediaRowHeight(row, position, parent);
         row.setContentDescription(context.getString(R.string.live_video_thumbnail, item.video.name));
         row.setOnClickListener(view -> listener.onVideoClick(item.video));
+        row.setOnLongClickListener(view -> {
+            listener.onVideoLongClick(item.video);
+            // Consumed: without a long-click consumer the row would fall
+            // back to its click listener on release and open the viewer.
+            return true;
+        });
         return row;
     }
 

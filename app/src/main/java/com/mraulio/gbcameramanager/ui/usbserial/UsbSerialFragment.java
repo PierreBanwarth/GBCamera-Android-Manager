@@ -291,6 +291,12 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
      * through updateGbxCartLiveCameraControlsFromSettings(). */
     SeekBar sbLiveCameraExposureQuick;
     TextView tvLiveCameraExposureQuick;
+    /** Row holding the persistent exposure slider and its label. Owner's
+     * decision: hidden entirely while "Reglage automatique" (auto) is on —
+     * the auto loop drives the exposure, so the manual slider is not just
+     * disabled but removed from the live view; it comes back when auto is
+     * turned off (updateGbxCartLiveCameraManualEnabled()). */
+    LinearLayout liveExposureQuickRow;
     /** SeekBar progress that shows the default 4.0 front-camera sensitivity ratio. */
     private static final int SELFIE_SENSITIVITY_DEFAULT_PROGRESS = 6;
     View layoutLiveCameraSelfieSensitivity;
@@ -656,7 +662,6 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         usbConnectionDot = view.findViewById(R.id.usbConnectionDot);
         updateUsbConnectionStatus(detectUsbConnectionState());
         btnLiveCameraCopyDiagnostics = view.findViewById(R.id.btnLiveCameraCopyDiagnostics);
-        view.findViewById(R.id.btnLiveCameraCopyJournal).setOnClickListener(v -> copyGbxDiagnostics());
         view.findViewById(R.id.btnUsbReaderPicker).setOnClickListener(v -> showUsbReaderPicker());
         btnLiveCameraCopyDiagnostics.setOnClickListener(v -> copyGbxDiagnostics());
         GBxCartCommands.setDiagnosticListener(message -> tv.post(() -> {
@@ -703,6 +708,7 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         sbGbxCartLiveCameraContrast = view.findViewById(R.id.sbGbxCartLiveCameraContrast);
         sbLiveCameraExposureQuick = view.findViewById(R.id.sbLiveCameraExposureQuick);
         tvLiveCameraExposureQuick = view.findViewById(R.id.tvLiveCameraExposureQuick);
+        liveExposureQuickRow = view.findViewById(R.id.liveExposureQuickRow);
         layoutLiveCameraSelfieSensitivity = view.findViewById(R.id.layoutLiveCameraSelfieSensitivity);
         sbGbxCartLiveCameraSelfieSensitivity = view.findViewById(R.id.sbGbxCartLiveCameraSelfieSensitivity);
         tvGbxCartLiveCameraSelfieSensitivity = view.findViewById(R.id.tvGbxCartLiveCameraSelfieSensitivity);
@@ -1390,8 +1396,8 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         ScrollView quickColumnScroller = view.findViewById(R.id.liveQuickColumnScroller);
         LinearLayout buttonsStack = view.findViewById(R.id.liveButtonsStack);
         LinearLayout shutterSlot = view.findViewById(R.id.liveShutterSlot);
-        View shutterSpacerLeft = view.findViewById(R.id.liveShutterSpacerLeft);
-        View shutterSpacerRight = view.findViewById(R.id.liveShutterSpacerRight);
+        LinearLayout shutterLeftGroup = view.findViewById(R.id.liveShutterLeftGroup);
+        LinearLayout shutterRightGroup = view.findViewById(R.id.liveShutterRightGroup);
         View carousel = view.findViewById(R.id.liveCameraPaletteCarousel);
 
         float density = getResources().getDisplayMetrics().density;
@@ -1421,16 +1427,18 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             stackColumnChildren(quickRow, spacing);
             moveView(quickRow, buttonsStack, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            // The shutter row turns into the capture column: it fills the
-            // slot height and the same weighted spacers that spread the
-            // portrait row now spread gallery, shutter and selfie over the
-            // column. The portrait side margins must go, or the row gravity
-            // pushes the children out of the column and onto the quick
-            // controls.
-            shutterSpacerLeft.setVisibility(View.VISIBLE);
-            shutterSpacerRight.setVisibility(View.VISIBLE);
+            // The shutter row turns into the capture column: the same two
+            // weighted side groups that center the shutter in the portrait
+            // row now spread it over the column — gallery/community stacked
+            // over the top half, selfie pinned at the bottom, shutter exactly
+            // centered vertically. The selfie button's portrait side margin
+            // must go, or it would sit off-center in the narrow column.
             shutterRow.setOrientation(LinearLayout.VERTICAL);
             clearRowSideMargins(shutterRow);
+            setShutterSideGroupParams(shutterLeftGroup, true, Gravity.CENTER_HORIZONTAL);
+            setShutterSideGroupParams(shutterRightGroup, true,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            setMarginEnd(shutterRightGroup.findViewById(R.id.btnGbxCartLiveSwitchCamera), 0);
             moveView(shutterRow, shutterSlot, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
             moveView(carousel, previewFrame, new FrameLayout.LayoutParams(
@@ -1469,25 +1477,17 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             stackColumnChildren(quickRow, 0);
             moveView(quickRow, quickStrip, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-            shutterSpacerLeft.setVisibility(View.VISIBLE);
-            shutterSpacerRight.setVisibility(View.VISIBLE);
             shutterRow.setOrientation(LinearLayout.HORIZONTAL);
             stackColumnChildren(shutterRow, 0);
-            // Bring back the portrait side margins the column pass cleared.
+            // Back to the balanced row: two weighted side groups center the
+            // shutter, the left group spreads gallery/community evenly in
+            // the left space, the right group keeps the selfie button
+            // exactly where it always sat (16dp from the right edge).
+            setShutterSideGroupParams(shutterLeftGroup, false, Gravity.CENTER_VERTICAL);
+            setShutterSideGroupParams(shutterRightGroup, false,
+                    Gravity.END | Gravity.CENTER_VERTICAL);
             int sideMargin = Math.round(16 * density);
-            LinearLayout.LayoutParams galleryParams =
-                    (LinearLayout.LayoutParams) shutterRow.findViewById(R.id.btnGbxCartLiveGallery).getLayoutParams();
-            galleryParams.setMarginStart(sideMargin);
-            shutterRow.findViewById(R.id.btnGbxCartLiveGallery).setLayoutParams(galleryParams);
-            // The community button keeps its smaller gap to the gallery button.
-            LinearLayout.LayoutParams communityParams =
-                    (LinearLayout.LayoutParams) shutterRow.findViewById(R.id.btnGbxCartLiveCommunity).getLayoutParams();
-            communityParams.setMarginStart(Math.round(8 * density));
-            shutterRow.findViewById(R.id.btnGbxCartLiveCommunity).setLayoutParams(communityParams);
-            LinearLayout.LayoutParams flipParams =
-                    (LinearLayout.LayoutParams) shutterRow.findViewById(R.id.btnGbxCartLiveSwitchCamera).getLayoutParams();
-            flipParams.setMarginEnd(sideMargin);
-            shutterRow.findViewById(R.id.btnGbxCartLiveSwitchCamera).setLayoutParams(flipParams);
+            setMarginEnd(shutterRightGroup.findViewById(R.id.btnGbxCartLiveSwitchCamera), sideMargin);
             moveView(shutterRow, controls, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, shutterRowHeight));
             // The settings sheet goes back to overlaying the preview bottom.
@@ -1578,6 +1578,46 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
         if (lp instanceof LinearLayout.LayoutParams) {
             ((LinearLayout.LayoutParams) lp).setMarginStart(marginPx);
             child.setLayoutParams(lp);
+        }
+    }
+
+    /** Sets just the end margin of a LinearLayout child. */
+    private static void setMarginEnd(View child, int marginPx) {
+        ViewGroup.LayoutParams lp = child.getLayoutParams();
+        if (lp instanceof LinearLayout.LayoutParams) {
+            ((LinearLayout.LayoutParams) lp).setMarginEnd(marginPx);
+            child.setLayoutParams(lp);
+        }
+    }
+
+    /**
+     * Re-shapes one side group of the balanced shutter row for the current
+     * orientation. Both groups carry the same weight so the shutter stays
+     * exactly centered on the row/column axis. In the portrait row the left
+     * group's two cells grow horizontally (gallery and community spread
+     * symmetrically over the left space, each button centered in its cell);
+     * in the landscape column the cells grow vertically (gallery above
+     * community over the top half, selfie dropped to the bottom).
+     */
+    private static void setShutterSideGroupParams(LinearLayout group, boolean landscape,
+                                                  int groupGravity) {
+        group.setOrientation(landscape ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+        group.setGravity(groupGravity);
+        LinearLayout.LayoutParams groupParams = (LinearLayout.LayoutParams) group.getLayoutParams();
+        groupParams.width = landscape ? ViewGroup.LayoutParams.MATCH_PARENT : 0;
+        groupParams.height = landscape ? 0 : ViewGroup.LayoutParams.MATCH_PARENT;
+        groupParams.weight = 1f;
+        group.setLayoutParams(groupParams);
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!(child instanceof FrameLayout)) continue;
+            LinearLayout.LayoutParams cellParams = (LinearLayout.LayoutParams) child.getLayoutParams();
+            cellParams.width = landscape ? ViewGroup.LayoutParams.MATCH_PARENT
+                    : ViewGroup.LayoutParams.WRAP_CONTENT;
+            cellParams.height = landscape ? ViewGroup.LayoutParams.WRAP_CONTENT
+                    : ViewGroup.LayoutParams.MATCH_PARENT;
+            cellParams.weight = 1f;
+            child.setLayoutParams(cellParams);
         }
     }
 
@@ -4219,6 +4259,14 @@ public class UsbSerialFragment extends Fragment implements SerialInputOutputMana
             btnGbxCartLiveAuto.setAlpha(enabled ? 0.45f : 1f);
             btnGbxCartLiveAuto.setContentDescription(getString(enabled
                     ? R.string.live_camera_auto_off : R.string.live_camera_auto_on));
+        }
+        // Owner's decision: while auto runs, the persistent exposure slider
+        // and its label are HIDDEN (not merely disabled) — the row comes back
+        // the moment auto is turned off. The settings-sheet exposure seekbar
+        // keeps its existing behavior: disabled but visible, so the sheet
+        // still shows the exposure the auto loop computes.
+        if (liveExposureQuickRow != null) {
+            liveExposureQuickRow.setVisibility(enabled ? View.VISIBLE : View.GONE);
         }
         cbGbxCartLiveCameraExposureSnap.setEnabled(enabled);
         sbGbxCartLiveCameraExposure.setEnabled(enabled);

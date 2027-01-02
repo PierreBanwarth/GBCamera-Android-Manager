@@ -141,6 +141,7 @@
     <string name="gallery_publish_batch_failed_title">Failed photos</string>
     <string name="gallery_publish_post_max_items">A community post holds at most %1$d media (you selected %2$d)</string>
     <string name="gallery_publish_video_too_large">Video %1$s is too large to publish (max 64 Mo)</string>
+    <string name="gallery_publish_video_legacy">The community server does not support videos yet; publish the video as part of a selection from the gallery grid instead.</string>
     <string name="gallery_publish_post_progress">Publishing the post…</string>
     <string name="gallery_publish_post_success">Post published to the community gallery</string>
     <string name="gallery_publish_post_summary">All the selected media were published as one post.</string>
@@ -766,9 +767,6 @@ App will close now.</string>
     <string name="menu_community">Community</string>
     <string name="community_tab_gallery">Gallery</string>
     <string name="community_tab_my_photos">My photos</string>
-    <string name="community_sort_recent">Recent</string>
-    <string name="community_sort_likes">Top likes</string>
-    <string name="community_sort_featured">Featured</string>
     <string name="community_load_more">Load more</string>
     <string name="community_loading">Loading…</string>
     <string name="community_retry">Retry</string>

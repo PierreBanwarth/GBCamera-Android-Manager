@@ -62,15 +62,17 @@ import java.util.Set;
  *     theme and a passive like count; a post detail dialog adds the like
  *     button and the share actions. When the collector predates the
  *     posts endpoint, the legacy photo feed is loaded and each photo is
- *     rendered as a one-item post (featured sorts then stay
- *     server-side);</li>
+ *     rendered as a one-item post. The feed is strictly the server
+ *     order (chronological) — no sort selector, no client-side likes
+ *     sorting (owner decision 2027-01: likes everywhere, sorting
+ *     nowhere);</li>
  * <li>"My photos" — the publications of this install (merged from the
  *     local {@link PublishedPhotosStore}, which keeps the delete tokens
  *     and whether the id is a post or a legacy photo, and the collector's
  *     /mine endpoint), with view/share/delete actions.</li>
  * </ul>
- * Telemetry only carries coarse facts (sort, has_display_name,
- * result) — never titles, pseudos or delete tokens.
+ * Telemetry only carries coarse facts (has_display_name, result) —
+ * never titles, pseudos or delete tokens.
  */
 public class CommunityFragment extends Fragment {
 
@@ -87,8 +89,6 @@ public class CommunityFragment extends Fragment {
     private static final int THUMBNAIL_TARGET_PX = 512;
     /** Detail dialog image decode target. */
     private static final int DETAIL_TARGET_PX = 1280;
-    /** Amber of the live view's active mode label (UsbSerialFragment). */
-    private static final int LIVE_MODE_AMBER = 0xFFFFD60A;
 
     /** Small volumes: a simple in-memory thumbnail cache is enough. */
     private static final LruCache<String, Bitmap> thumbnailCache =
@@ -101,10 +101,9 @@ public class CommunityFragment extends Fragment {
 
     // Gallery tab state
     private final List<CommunityGalleryClient.Post> galleryPosts = new ArrayList<>();
-    private String currentSort = CommunityGalleryClient.SORT_RECENT;
     private int galleryTotal = 0;
     private boolean galleryLoading = false;
-    /** Sort changed while a load was in flight: reload once it finishes. */
+    /** A reset was requested while a load was in flight: reload once it finishes. */
     private boolean galleryReloadPending = false;
     /**
      * True once the collector answered on the posts endpoint (multi-media
@@ -118,10 +117,6 @@ public class CommunityFragment extends Fragment {
 
     /** Post ids this install already liked (client-side liked state). */
     private final Set<String> likedPostIds = new HashSet<>();
-
-    private TextView tvSortRecent;
-    private TextView tvSortLikes;
-    private TextView tvSortFeatured;
 
     private RecyclerView galleryFeed;
     private RecyclerView myPhotosList;
@@ -177,10 +172,6 @@ public class CommunityFragment extends Fragment {
         tvMyPhotosState = view.findViewById(R.id.tvCommunityMyPhotosState);
 
         wireTabs(view);
-        tvSortRecent = view.findViewById(R.id.tvSortRecent);
-        tvSortLikes = view.findViewById(R.id.tvSortLikes);
-        tvSortFeatured = view.findViewById(R.id.tvSortFeatured);
-        wireSortRow();
 
         // Feed rendering (one post per row, like the site's feed).
         galleryFeed.setLayoutManager(new LinearLayoutManager(getContext()));
@@ -196,12 +187,7 @@ public class CommunityFragment extends Fragment {
         btnGalleryRetry.setOnClickListener(v -> loadGallery(true));
 
         // Telemetry: the community browser was opened (coarse facts only).
-        JSONObject opened = new JSONObject();
-        try {
-            opened.put("sort", currentSort);
-        } catch (JSONException ignored) {
-        }
-        Telemetry.record("community_browser_opened", opened);
+        Telemetry.record("community_browser_opened", new JSONObject());
 
         loadGallery(true);
         return view;
@@ -228,50 +214,6 @@ public class CommunityFragment extends Fragment {
             public void onTabReselected(TabLayout.Tab tab) {
             }
         });
-    }
-
-    /**
-     * Sort selector in the live view's capture-mode style (UsbSerialFragment):
-     * white capitals with dot separators, the active sort in amber on a
-     * translucent amber pill ({@code live_mode_pill}). The style itself
-     * (LiveModeChip) handles the per-locale capitalization via textAllCaps.
-     */
-    private void wireSortRow() {
-        View.OnClickListener listener = v -> {
-            String sort;
-            if (v.getId() == R.id.tvSortLikes) {
-                sort = CommunityGalleryClient.SORT_LIKES;
-            } else if (v.getId() == R.id.tvSortFeatured) {
-                sort = CommunityGalleryClient.SORT_FEATURED;
-            } else {
-                sort = CommunityGalleryClient.SORT_RECENT;
-            }
-            if (!sort.equals(currentSort)) {
-                currentSort = sort;
-                updateSortSelectionUi();
-                loadGallery(true);
-            }
-        };
-        tvSortRecent.setOnClickListener(listener);
-        tvSortLikes.setOnClickListener(listener);
-        tvSortFeatured.setOnClickListener(listener);
-        updateSortSelectionUi();
-    }
-
-    /** Mirrors UsbSerialFragment.updateCaptureModeUi: amber + pill for the active label. */
-    private void updateSortSelectionUi() {
-        TextView[] labels = {tvSortRecent, tvSortLikes, tvSortFeatured};
-        String[] sorts = {CommunityGalleryClient.SORT_RECENT,
-                CommunityGalleryClient.SORT_LIKES, CommunityGalleryClient.SORT_FEATURED};
-        for (int i = 0; i < labels.length; i++) {
-            boolean selected = sorts[i].equals(currentSort);
-            labels[i].setTextColor(selected ? LIVE_MODE_AMBER : 0xFFFFFFFF);
-            // Translucent amber pill behind the active label
-            labels[i].setBackgroundResource(selected ? R.drawable.live_mode_pill : 0);
-        }
-        // The posts endpoint has no featured flag: that sort only exists on
-        // the legacy photo feed.
-        tvSortFeatured.setVisibility(galleryPostsMode ? View.GONE : View.VISIBLE);
     }
 
     /** Feed card margins: ~12dp sides, ~10dp vertical gap between cards. */
@@ -319,7 +261,10 @@ public class CommunityFragment extends Fragment {
         }
         galleryLoading = true;
         showGalleryState(getString(R.string.community_loading), false);
-        CommunityGalleryClient.listFeed(currentSort, PAGE_LIMIT, offset,
+        // Strictly the server order (chronological); the sort parameter
+        // only exists for the legacy fallback URL, which always asks for
+        // "recent".
+        CommunityGalleryClient.listFeed(CommunityGalleryClient.SORT_RECENT, PAGE_LIMIT, offset,
                 new CommunityGalleryClient.Listener<CommunityGalleryClient.Feed>() {
                     @Override
                     public void onSuccess(CommunityGalleryClient.Feed feed) {
@@ -330,27 +275,12 @@ public class CommunityFragment extends Fragment {
                             loadGallery(true);
                             return;
                         }
-                        boolean modeChanged = feed.postsMode != galleryPostsMode;
                         galleryPostsMode = feed.postsMode;
                         if (resetPage) {
                             galleryPosts.clear();
                         }
                         galleryPosts.addAll(feed.posts);
                         galleryTotal = feed.total;
-                        // The posts endpoint only paginates chronologically;
-                        // the like sort is applied client-side on what is
-                        // loaded.
-                        if (galleryPostsMode
-                                && CommunityGalleryClient.SORT_LIKES.equals(currentSort)) {
-                            sortGalleryByLikes();
-                        }
-                        if (modeChanged) {
-                            if (galleryPostsMode
-                                    && CommunityGalleryClient.SORT_FEATURED.equals(currentSort)) {
-                                currentSort = CommunityGalleryClient.SORT_RECENT;
-                            }
-                            updateSortSelectionUi();
-                        }
                         galleryAdapter.notifyDataSetChanged();
                         if (galleryPosts.isEmpty()) {
                             showGalleryState(getString(R.string.community_empty), false);
@@ -376,15 +306,6 @@ public class CommunityFragment extends Fragment {
                         }
                     }
                 });
-    }
-
-    private void sortGalleryByLikes() {
-        Collections.sort(galleryPosts, new Comparator<CommunityGalleryClient.Post>() {
-            @Override
-            public int compare(CommunityGalleryClient.Post left, CommunityGalleryClient.Post right) {
-                return Integer.compare(right.likes, left.likes);
-            }
-        });
     }
 
     private void showGalleryState(String message, boolean showRetry) {
@@ -519,7 +440,8 @@ public class CommunityFragment extends Fragment {
                     @Override
                     public void onFailure(String message) {
                         // Placeholder stays; the volumes are small and the
-                        // user can pull to reload by changing sort.
+                        // user can retry with the error button or by
+                        // reopening the screen.
                     }
                 });
     }

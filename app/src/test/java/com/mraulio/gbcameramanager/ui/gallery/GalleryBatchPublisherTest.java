@@ -248,6 +248,96 @@ public class GalleryBatchPublisherTest {
                 GalleryPostPublisher.buildPalettesCsv(captured[0]));
     }
 
+    // ------------------------------------------------------------------
+    // Videos in the ONE-post path (posts v2): a video-only or mixed
+    // selection must reach the posts endpoint with the videos as video
+    // media items, not be filtered down to photos.
+    // ------------------------------------------------------------------
+
+    /** Fake video media mirroring the production Media.video contract. */
+    private static GalleryPostPublisher.Media videoMedia(int index, long length) {
+        return new GalleryPostPublisher.Media(GalleryPostPublisher.KIND_VIDEO, "",
+                "video_" + index + ".mp4", "video/mp4",
+                new MultipartFormWriter.ByteSource() {
+                    @Override
+                    public long length() {
+                        return length;
+                    }
+
+                    @Override
+                    public java.io.InputStream open() {
+                        return new java.io.ByteArrayInputStream(new byte[0]);
+                    }
+                });
+    }
+
+    @Test
+    public void videoOnlySelectionPublishesOnePostWithTheVideo() {
+        List<LiveVideoLibrary.Video> videos = Arrays.asList(
+                new LiveVideoLibrary.Video("GBCamera_Live_x.mp4", null));
+        RecordingSelectionListener listener = new RecordingSelectionListener();
+        List<GalleryPostPublisher.Media> captured[] = new List[1];
+        GalleryBatchPublisher.publishSelection(null, new ArrayList<>(), videos, "T", "P",
+                "install-1", listener,
+                (photos, vids) -> {
+                    org.junit.Assert.assertTrue(photos.isEmpty());
+                    org.junit.Assert.assertEquals(videos, vids);
+                    return Arrays.asList(videoMedia(0, 1024));
+                },
+                (media, postListener) -> {
+                    captured[0] = media;
+                    postListener.onPublished("post-v", "tok-v");
+                },
+                (image, itemListener) -> {
+                    throw new AssertionError("legacy step must not run");
+                });
+        org.junit.Assert.assertEquals("post-v", listener.postId);
+        org.junit.Assert.assertEquals("tok-v", listener.postToken);
+        org.junit.Assert.assertNull(listener.failure);
+        org.junit.Assert.assertEquals(1, captured[0].size());
+        org.junit.Assert.assertEquals(GalleryPostPublisher.KIND_VIDEO,
+                captured[0].get(0).kind);
+        // One (empty) palette entry per media, aligned with the video part.
+        org.junit.Assert.assertEquals("", GalleryPostPublisher.buildPalettesCsv(captured[0]));
+    }
+
+    @Test
+    public void mixedSelectionKeepsVideosInTheOnePostMedia() {
+        List<GbcImage> photos = Arrays.asList(image("a", "A"));
+        List<LiveVideoLibrary.Video> videos = Arrays.asList(
+                new LiveVideoLibrary.Video("GBCamera_Live_x.mp4", null),
+                new LiveVideoLibrary.Video("GBCamera_Live_y.mp4", null));
+        RecordingSelectionListener listener = new RecordingSelectionListener();
+        List<GalleryPostPublisher.Media> captured[] = new List[1];
+        GalleryBatchPublisher.publishSelection(null, photos, videos, "T", "P",
+                "install-1", listener,
+                (p, v) -> {
+                    // The builder must see the whole selection, photos and
+                    // videos, in the documented order (photos then videos).
+                    org.junit.Assert.assertEquals(photos, p);
+                    org.junit.Assert.assertEquals(videos, v);
+                    return Arrays.asList(fakeMedia(0, "pal-a"),
+                            videoMedia(1, 1024), videoMedia(2, 2048));
+                },
+                (media, postListener) -> {
+                    captured[0] = media;
+                    postListener.onPublished("post-m", "tok-m");
+                },
+                (image, itemListener) -> {
+                    throw new AssertionError("legacy step must not run");
+                });
+        org.junit.Assert.assertEquals("post-m", listener.postId);
+        org.junit.Assert.assertNull(listener.failure);
+        org.junit.Assert.assertEquals(3, captured[0].size());
+        org.junit.Assert.assertEquals(GalleryPostPublisher.KIND_PHOTO, captured[0].get(0).kind);
+        org.junit.Assert.assertEquals(GalleryPostPublisher.KIND_VIDEO, captured[0].get(1).kind);
+        org.junit.Assert.assertEquals(GalleryPostPublisher.KIND_VIDEO, captured[0].get(2).kind);
+        org.junit.Assert.assertEquals("video_1.mp4", captured[0].get(1).filename);
+        org.junit.Assert.assertEquals("video_2.mp4", captured[0].get(2).filename);
+        org.junit.Assert.assertEquals("pal-a,,",
+                GalleryPostPublisher.buildPalettesCsv(captured[0]));
+    }
+
     @Test
     public void selectionGuardRejectsMoreThanSixMedia() {
         List<GbcImage> photos = Arrays.asList(image("a", "A"));

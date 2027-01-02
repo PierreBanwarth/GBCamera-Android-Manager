@@ -121,6 +121,7 @@
     <string name="gallery_publish_batch_failed_title">Photos en échec</string>
     <string name="gallery_publish_post_max_items">Un post communautaire contient au plus %1$d médias (%2$d sélectionnés)</string>
     <string name="gallery_publish_video_too_large">La vidéo %1$s est trop lourde pour être publiée (max 64 Mo)</string>
+    <string name="gallery_publish_video_legacy">Le serveur communautaire ne gère pas encore les vidéos ; publiez la vidéo depuis une sélection dans la grille de la galerie.</string>
     <string name="gallery_publish_post_progress">Publication du post…</string>
     <string name="gallery_publish_post_success">Post publié dans la galerie communautaire</string>
     <string name="gallery_publish_post_summary">Tous les médias sélectionnés ont été publiés en un seul post.</string>
@@ -580,9 +581,6 @@
     <string name="menu_community">Communauté</string>
     <string name="community_tab_gallery">Galerie</string>
     <string name="community_tab_my_photos">Mes photos</string>
-    <string name="community_sort_recent">Récentes</string>
-    <string name="community_sort_likes">Top likes</string>
-    <string name="community_sort_featured">Mises en avant</string>
     <string name="community_load_more">Charger plus</string>
     <string name="community_loading">Chargement…</string>
     <string name="community_retry">Réessayer</string>
