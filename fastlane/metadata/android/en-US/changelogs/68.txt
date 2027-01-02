@@ -1,0 +1,1 @@
+Publishing to the community gallery no longer pops a dialog on success: a simple toast confirms the post is published, from the grid multi-select and from the viewer (photo or video). A dialog appears only when something failed, listing the per-item errors. View online and share remain available from the Community screen's "My photos" tab.
